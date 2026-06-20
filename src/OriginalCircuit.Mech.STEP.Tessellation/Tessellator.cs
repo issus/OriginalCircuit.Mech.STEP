@@ -127,7 +127,11 @@ public sealed class Tessellator
 
     private void TessellateFace(MeshBuilder mb, FaceTopology face, Rgba? bodyColor)
     {
-        if (face.Surface is not { } surface || SurfaceEvaluators.Create(surface) is not { } eval)
+        // Resolve raw face geometry so complex (rational B-spline) surfaces are seen too.
+        StepInstance? surfaceGeometry = face.Face.Entity.Parameters.Count > 2 && face.Face.Entity.Parameters[2] is StepReference sr
+            ? _model.Resolve(sr.Id)
+            : face.Surface;
+        if (SurfaceEvaluators.Create(surfaceGeometry, _model) is not { } eval)
         {
             UnsupportedFaceCount++;
             return;

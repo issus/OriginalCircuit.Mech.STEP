@@ -20,8 +20,22 @@ public interface ICurveEvaluator
 public static class CurveEvaluators
 {
     /// <summary>
+    /// Creates an evaluator for any supported curve geometry instance — analytic (line, circle,
+    /// ellipse) or B-spline (including rational complex instances). Returns null if unsupported.
+    /// </summary>
+    public static ICurveEvaluator? Create(OriginalCircuit.Mech.STEP.Schema.StepInstance? geometry, StepModel model)
+    {
+        if (NurbsBuilder.TryCurve(geometry, model) is { } nurbs)
+        {
+            return nurbs;
+        }
+
+        return geometry is Curve curve ? Create(curve, model) : null;
+    }
+
+    /// <summary>
     /// Creates an evaluator for an analytic curve, or null if the curve type is not yet
-    /// supported (e.g. a B-spline curve, handled in a later milestone).
+    /// supported (e.g. a B-spline curve, handled via the instance overload).
     /// </summary>
     public static ICurveEvaluator? Create(Curve curve, StepModel model)
     {

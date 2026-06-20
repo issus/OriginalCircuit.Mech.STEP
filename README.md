@@ -34,7 +34,7 @@ example, lossless STEP editing with no geometry or renderer):
 | --- | --- | --- |
 | `OriginalCircuit.Mech.STEP.Core` | Part 21 tokenizer + lossless, ordered, ID-keyed model + byte-faithful re-serializer | ✅ M0 |
 | `OriginalCircuit.Mech.STEP.Schema` | EXPRESS-generated typed entities + reference-resolving typed graph (view over Core) | ✅ M1 |
-| `OriginalCircuit.Mech.STEP.Geometry` | Double-precision math, placement→matrix, analytic surface/curve evaluators (NURBS later) | ✅ M2 |
+| `OriginalCircuit.Mech.STEP.Geometry` | Double-precision math, placement→matrix, analytic + B-spline/NURBS surface & curve evaluators | ✅ M2/M4 |
 | `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution, watertight edge sampling | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | ✅ M2 |

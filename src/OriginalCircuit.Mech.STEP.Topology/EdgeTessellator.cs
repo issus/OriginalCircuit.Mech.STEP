@@ -1,3 +1,4 @@
+using OriginalCircuit.Mech.STEP.Core;
 using OriginalCircuit.Mech.STEP.Geometry;
 using OriginalCircuit.Mech.STEP.Schema;
 using SMath = System.Math;
@@ -41,7 +42,11 @@ public sealed class EdgeTessellator
         Vec3 p1 = VertexPosition(edge.EdgeEnd);
         bool closed = p0.ApproximatelyEquals(p1, 1e-9);
 
-        ICurveEvaluator? eval = edge.EdgeGeometry is { } curve ? CurveEvaluators.Create(curve, _model) : null;
+        // Resolve the raw edge geometry so complex (rational B-spline) curves are seen too.
+        StepInstance? geometry = edge.Entity.Parameters.Count > 3 && edge.Entity.Parameters[3] is StepReference gr
+            ? _model.Resolve(gr.Id)
+            : edge.EdgeGeometry;
+        ICurveEvaluator? eval = CurveEvaluators.Create(geometry, _model);
 
         switch (eval)
         {
@@ -56,10 +61,59 @@ public sealed class EdgeTessellator
                 return SampleArc(e.Evaluate, t0, t1, r, edge.SameSense, closed, p0, p1);
             }
 
+            case NurbsCurve nurbs:
+            {
+                (double tMin, double tMax) = nurbs.Domain;
+                List<Vec3> pts = AdaptiveSample(nurbs.Evaluate, tMin, tMax);
+                if (pts.Count >= 2)
+                {
+                    pts[0] = p0;
+                    pts[^1] = p1;
+                }
+
+                return pts;
+            }
+
             default:
-                // LINE and (for now) unsupported curves are represented by their chord.
+                // LINE (and any still-unsupported curve) is represented by its chord.
                 return [p0, p1];
         }
+    }
+
+    /// <summary>Recursively subdivides a parameter interval until the chord meets the tolerance.</summary>
+    private List<Vec3> AdaptiveSample(Func<double, Vec3> f, double t0, double t1)
+    {
+        var pts = new List<Vec3> { f(t0) };
+        Recurse(t0, t1, f(t0), f(t1), 0);
+        return pts;
+
+        void Recurse(double a, double b, Vec3 pa, Vec3 pb, int depth)
+        {
+            double mid = (a + b) / 2;
+            Vec3 pm = f(mid);
+            if (depth < 18 && DistanceToSegment(pm, pa, pb) > _options.ChordTolerance)
+            {
+                Recurse(a, mid, pa, pm, depth + 1);
+                Recurse(mid, b, pm, pb, depth + 1);
+            }
+            else
+            {
+                pts.Add(pb);
+            }
+        }
+    }
+
+    private static double DistanceToSegment(Vec3 p, Vec3 a, Vec3 b)
+    {
+        Vec3 ab = b - a;
+        double len2 = ab.LengthSquared;
+        if (len2 < 1e-18)
+        {
+            return (p - a).Length;
+        }
+
+        double t = SMath.Clamp((p - a).Dot(ab) / len2, 0, 1);
+        return (p - (a + (ab * t))).Length;
     }
 
     private IReadOnlyList<Vec3> SampleArc(
