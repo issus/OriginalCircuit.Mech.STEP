@@ -38,7 +38,7 @@ example, lossless STEP editing with no geometry or renderer):
 | `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution, watertight edge sampling | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | ✅ M2 |
-| `OriginalCircuit.Mech.STEP.Render` | Software raster (PNG), SVG top-down, wireframe | ⏳ |
+| `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG top-down/2D, wireframe | ✅ M5 |
 
 ## Quick start (Core)
 

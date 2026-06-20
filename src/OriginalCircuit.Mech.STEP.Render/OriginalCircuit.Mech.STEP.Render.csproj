@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Render: pure-managed software rendering of tessellated meshes. Z-buffer triangle
+    rasteriser to PNG (PNG written by hand using the BCL deflate; no native/image deps),
+    SVG top-down/2D export, and wireframe edge export.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Render</PackageId>
+    <Description>Pure-managed software rendering for OriginalCircuit.Mech.STEP: z-buffer raster to PNG, SVG 2D/top-down, and wireframe export from tessellated meshes.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Render</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Tessellation\OriginalCircuit.Mech.STEP.Tessellation.csproj" />
+  </ItemGroup>
+
+</Project>
