@@ -14,6 +14,15 @@ public interface ISurfaceEvaluator
 
     /// <summary>The outward unit normal at <c>(u, v)</c>.</summary>
     Vec3 Normal(double u, double v);
+
+    /// <summary>
+    /// The parameters <c>(u, v)</c> that (closest-)map to a world point. The inverse of
+    /// <see cref="Evaluate"/>; used to trim a face boundary into the surface's parameter space.
+    /// </summary>
+    (double U, double V) ProjectToUv(Vec3 worldPoint);
+
+    /// <summary>True if the surface is periodic in <c>u</c> with the returned period (e.g. 2π).</summary>
+    bool IsPeriodicU(out double period);
 }
 
 /// <summary>Builds <see cref="ISurfaceEvaluator"/>s from typed STEP surfaces.</summary>
@@ -48,6 +57,20 @@ public sealed class PlaneSurface(Frame frame) : ISurfaceEvaluator
 
     /// <inheritdoc/>
     public Vec3 Normal(double u, double v) => Frame.Z;
+
+    /// <inheritdoc/>
+    public (double U, double V) ProjectToUv(Vec3 worldPoint)
+    {
+        Vec3 local = worldPoint - Frame.Origin;
+        return (local.Dot(Frame.X), local.Dot(Frame.Y));
+    }
+
+    /// <inheritdoc/>
+    public bool IsPeriodicU(out double period)
+    {
+        period = 0;
+        return false;
+    }
 }
 
 /// <summary><c>CYLINDRICAL_SURFACE</c>: radius R about the local Z axis.</summary>
@@ -65,6 +88,20 @@ public sealed class CylinderSurface(Frame frame, double radius) : ISurfaceEvalua
 
     /// <inheritdoc/>
     public Vec3 Normal(double u, double v) => Radial(u);
+
+    /// <inheritdoc/>
+    public (double U, double V) ProjectToUv(Vec3 worldPoint)
+    {
+        Vec3 local = worldPoint - Frame.Origin;
+        return (SMath.Atan2(local.Dot(Frame.Y), local.Dot(Frame.X)), local.Dot(Frame.Z));
+    }
+
+    /// <inheritdoc/>
+    public bool IsPeriodicU(out double period)
+    {
+        period = 2 * SMath.PI;
+        return true;
+    }
 
     private Vec3 Radial(double u) => (Frame.X * SMath.Cos(u)) + (Frame.Y * SMath.Sin(u));
 }
@@ -92,6 +129,20 @@ public sealed class ConeSurface(Frame frame, double radius, double semiAngle) : 
     public Vec3 Normal(double u, double v) =>
         ((Radial(u) * SMath.Cos(SemiAngle)) - (Frame.Z * SMath.Sin(SemiAngle))).Normalized();
 
+    /// <inheritdoc/>
+    public (double U, double V) ProjectToUv(Vec3 worldPoint)
+    {
+        Vec3 local = worldPoint - Frame.Origin;
+        return (SMath.Atan2(local.Dot(Frame.Y), local.Dot(Frame.X)), local.Dot(Frame.Z));
+    }
+
+    /// <inheritdoc/>
+    public bool IsPeriodicU(out double period)
+    {
+        period = 2 * SMath.PI;
+        return true;
+    }
+
     private Vec3 Radial(double u) => (Frame.X * SMath.Cos(u)) + (Frame.Y * SMath.Sin(u));
 }
 
@@ -112,6 +163,25 @@ public sealed class SphereSurface(Frame frame, double radius) : ISurfaceEvaluato
 
     /// <inheritdoc/>
     public Vec3 Normal(double u, double v) => Outward(u, v);
+
+    /// <inheritdoc/>
+    public (double U, double V) ProjectToUv(Vec3 worldPoint)
+    {
+        Vec3 local = worldPoint - Frame.Origin;
+        double lx = local.Dot(Frame.X);
+        double ly = local.Dot(Frame.Y);
+        double lz = local.Dot(Frame.Z);
+        double r = local.Length;
+        double v = r < 1e-12 ? 0 : SMath.Asin(SMath.Clamp(lz / r, -1.0, 1.0));
+        return (SMath.Atan2(ly, lx), v);
+    }
+
+    /// <inheritdoc/>
+    public bool IsPeriodicU(out double period)
+    {
+        period = 2 * SMath.PI;
+        return true;
+    }
 
     private Vec3 Outward(double u, double v)
     {
@@ -145,6 +215,25 @@ public sealed class TorusSurface(Frame frame, double majorRadius, double minorRa
     /// <inheritdoc/>
     public Vec3 Normal(double u, double v) =>
         ((Radial(u) * SMath.Cos(v)) + (Frame.Z * SMath.Sin(v))).Normalized();
+
+    /// <inheritdoc/>
+    public (double U, double V) ProjectToUv(Vec3 worldPoint)
+    {
+        Vec3 local = worldPoint - Frame.Origin;
+        double lx = local.Dot(Frame.X);
+        double ly = local.Dot(Frame.Y);
+        double lz = local.Dot(Frame.Z);
+        double u = SMath.Atan2(ly, lx);
+        double rho = SMath.Sqrt((lx * lx) + (ly * ly)) - MajorRadius;
+        return (u, SMath.Atan2(lz, rho));
+    }
+
+    /// <inheritdoc/>
+    public bool IsPeriodicU(out double period)
+    {
+        period = 2 * SMath.PI;
+        return true;
+    }
 
     private Vec3 Radial(double u) => (Frame.X * SMath.Cos(u)) + (Frame.Y * SMath.Sin(u));
 }

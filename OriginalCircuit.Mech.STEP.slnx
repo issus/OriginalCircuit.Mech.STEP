@@ -4,6 +4,8 @@
     <Project Path="src/OriginalCircuit.Mech.STEP.Core/OriginalCircuit.Mech.STEP.Core.csproj" />
     <Project Path="src/OriginalCircuit.Mech.STEP.Geometry/OriginalCircuit.Mech.STEP.Geometry.csproj" />
     <Project Path="src/OriginalCircuit.Mech.STEP.Schema/OriginalCircuit.Mech.STEP.Schema.csproj" />
+    <Project Path="src/OriginalCircuit.Mech.STEP.Tessellation/OriginalCircuit.Mech.STEP.Tessellation.csproj" />
+    <Project Path="src/OriginalCircuit.Mech.STEP.Topology/OriginalCircuit.Mech.STEP.Topology.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OriginalCircuit.Mech.STEP.Assembly.Tests/OriginalCircuit.Mech.STEP.Assembly.Tests.csproj" />
@@ -11,6 +13,7 @@
     <Project Path="tests/OriginalCircuit.Mech.STEP.Geometry.Tests/OriginalCircuit.Mech.STEP.Geometry.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.Schema.Tests/OriginalCircuit.Mech.STEP.Schema.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.SchemaGen.Tests/OriginalCircuit.Mech.STEP.SchemaGen.Tests.csproj" />
+    <Project Path="tests/OriginalCircuit.Mech.STEP.Tessellation.Tests/OriginalCircuit.Mech.STEP.Tessellation.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/OriginalCircuit.Mech.STEP.SchemaGen/OriginalCircuit.Mech.STEP.SchemaGen.csproj" />
