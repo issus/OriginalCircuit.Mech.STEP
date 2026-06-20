@@ -17,6 +17,10 @@ public sealed class Camera
         View = view;
         Projection = projection;
         _viewProj = projection * view;
+
+        Matrix4 invView = view.Inverse();
+        Eye = invView.TransformPoint(Vec3.Zero);
+        Forward = invView.TransformDirection(new Vec3(0, 0, -1)).Normalized();
     }
 
     /// <summary>The world→view transform.</summary>
@@ -24,6 +28,12 @@ public sealed class Camera
 
     /// <summary>The view→clip transform.</summary>
     public Matrix4 Projection { get; }
+
+    /// <summary>The camera position in world space.</summary>
+    public Vec3 Eye { get; }
+
+    /// <summary>The world-space view direction (from the eye toward the scene).</summary>
+    public Vec3 Forward { get; }
 
     /// <summary>A right-handed look-at view matrix (camera looks from <paramref name="eye"/> toward <paramref name="target"/>).</summary>
     public static Matrix4 LookAt(Vec3 eye, Vec3 target, Vec3 up)
