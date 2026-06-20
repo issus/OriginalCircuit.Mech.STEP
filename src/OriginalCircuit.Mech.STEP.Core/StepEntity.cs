@@ -38,7 +38,7 @@ public sealed class StepSimpleRecord
 /// </remarks>
 public sealed class StepEntity
 {
-    private readonly string _source;
+    private readonly string? _source;
     private readonly int _rawStart;
     private readonly int _rawEnd;
 
@@ -58,6 +58,26 @@ public sealed class StepEntity
         _rawEnd = rawEnd;
     }
 
+    private StepEntity(long id, bool isComplex, IReadOnlyList<StepSimpleRecord> records)
+    {
+        Id = id;
+        IsComplex = isComplex;
+        Records = records;
+        _source = null;
+        IsDirty = true;
+    }
+
+    /// <summary>
+    /// Creates a new, in-memory simple entity (not yet attached to a file). It is marked dirty,
+    /// so the writer serializes it from these records rather than from any source text.
+    /// </summary>
+    public static StepEntity Create(long id, string keyword, IReadOnlyList<StepValue> parameters) =>
+        new(id, isComplex: false, [new StepSimpleRecord(keyword, parameters)]);
+
+    /// <summary>Creates a new, in-memory complex entity from its records.</summary>
+    public static StepEntity CreateComplex(long id, IReadOnlyList<StepSimpleRecord> records) =>
+        new(id, isComplex: true, records);
+
     /// <summary>The instance id (the digits after <c>#</c>). Preserved exactly on write.</summary>
     public long Id { get; }
 
@@ -67,8 +87,15 @@ public sealed class StepEntity
     /// </summary>
     public bool IsComplex { get; }
 
+    /// <summary>
+    /// True if this instance was created or modified through the API. Dirty (and newly created)
+    /// instances are re-serialized from their <see cref="Records"/>; clean ones keep their exact
+    /// original bytes.
+    /// </summary>
+    public bool IsDirty { get; private set; }
+
     /// <summary>The record(s) making up this instance. One for a simple instance.</summary>
-    public IReadOnlyList<StepSimpleRecord> Records { get; }
+    public IReadOnlyList<StepSimpleRecord> Records { get; private set; }
 
     /// <summary>
     /// The type keyword of a simple instance. For a complex instance this returns the
@@ -84,11 +111,37 @@ public sealed class StepEntity
         Records.Count > 0 ? Records[0].Parameters : Array.Empty<StepValue>();
 
     /// <summary>
-    /// The exact source text of this instance, from <c>#id</c> through the terminating
-    /// <c>;</c> (leading whitespace/comments are not included). This is what the writer
-    /// emits for an unmodified instance.
+    /// The source text of this instance, from <c>#id</c> through the terminating <c>;</c>.
+    /// For an unmodified parsed instance this is its exact original bytes; for a created or
+    /// modified instance it is freshly serialized from <see cref="Records"/>.
     /// </summary>
-    public string RawText => _source.Substring(_rawStart, _rawEnd - _rawStart);
+    public string RawText => IsDirty || _source is null
+        ? Part21.Part21Writer.WriteEntity(this)
+        : _source.Substring(_rawStart, _rawEnd - _rawStart);
+
+    /// <summary>
+    /// Replaces the parameters of a simple instance and marks it dirty. Unmodified instances in
+    /// the same file remain byte-stable on the next write.
+    /// </summary>
+    public void SetParameters(IReadOnlyList<StepValue> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (IsComplex)
+        {
+            throw new InvalidOperationException("Cannot set parameters on a complex instance; replace its records.");
+        }
+
+        Records = [new StepSimpleRecord(Keyword, parameters)];
+        IsDirty = true;
+    }
+
+    /// <summary>Replaces a single parameter of a simple instance and marks it dirty.</summary>
+    public void SetParameter(int index, StepValue value)
+    {
+        var copy = Parameters.ToArray();
+        copy[index] = value ?? throw new ArgumentNullException(nameof(value));
+        SetParameters(copy);
+    }
 
     /// <summary>Start index of this instance's raw text within the source.</summary>
     internal int RawStart => _rawStart;

@@ -32,6 +32,9 @@ public sealed class StepFile
     private readonly List<Part21Element> _elements;
     private readonly int _epilogueStart;
     private readonly Dictionary<long, StepEntity> _index;
+    private readonly List<StepEntity> _dataEntities;
+    private readonly string _newLine;
+    private long _maxId;
 
     private StepFile(Part21ParseResult result)
     {
@@ -39,8 +42,17 @@ public sealed class StepFile
         _elements = result.Elements;
         _epilogueStart = result.EpilogueStart;
         _index = result.Index;
+        _dataEntities = result.DataEntities;
         Header = new StepHeader(result.HeaderEntities);
-        Entities = result.DataEntities;
+
+        _newLine = _source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        foreach (long id in _index.Keys)
+        {
+            if (id > _maxId)
+            {
+                _maxId = id;
+            }
+        }
     }
 
     /// <summary>The typed view over the file's <c>HEADER</c> section.</summary>
@@ -50,13 +62,91 @@ public sealed class StepFile
     /// The <c>DATA</c>-section entity instances in their original file order. This ordered,
     /// ID-keyed table is the source of truth for serialization.
     /// </summary>
-    public IReadOnlyList<StepEntity> Entities { get; }
+    public IReadOnlyList<StepEntity> Entities => _dataEntities;
 
     /// <summary>Looks up a data instance by its id in O(1); returns null if absent.</summary>
     public StepEntity? GetEntity(long id) => _index.TryGetValue(id, out StepEntity? e) ? e : null;
 
     /// <summary>True if a data instance with the given id exists.</summary>
     public bool ContainsEntity(long id) => _index.ContainsKey(id);
+
+    // ---- mutation ----------------------------------------------------------
+
+    /// <summary>Returns an unused entity id (one greater than the current maximum).</summary>
+    public long AllocateId() => ++_maxId;
+
+    /// <summary>
+    /// Attaches a created entity (see <see cref="StepEntity.Create"/>) to the <c>DATA</c> section,
+    /// appended after the existing instances. The id must be unused. Returns the entity.
+    /// </summary>
+    public StepEntity Add(StepEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (_index.ContainsKey(entity.Id))
+        {
+            throw new InvalidOperationException($"An entity with id #{entity.Id} already exists.");
+        }
+
+        _index[entity.Id] = entity;
+        _dataEntities.Add(entity);
+        if (entity.Id > _maxId)
+        {
+            _maxId = entity.Id;
+        }
+
+        var element = new Part21Element(Part21ElementKind.DataEntity, Part21Element.SyntheticSpan, Part21Element.SyntheticSpan)
+        {
+            DataEntity = entity,
+            SyntheticSeparator = _newLine,
+        };
+
+        _elements.Insert(DataSectionEndIndex(), element);
+        return entity;
+    }
+
+    /// <summary>Creates a simple entity, attaches it, and returns it.</summary>
+    public StepEntity AddEntity(string keyword, params StepValue[] parameters) =>
+        Add(StepEntity.Create(AllocateId(), keyword, parameters));
+
+    /// <summary>Removes the data instance with the given id. Returns true if it existed.</summary>
+    public bool RemoveEntity(long id)
+    {
+        if (!_index.Remove(id, out StepEntity? entity))
+        {
+            return false;
+        }
+
+        _dataEntities.Remove(entity);
+        _elements.RemoveAll(e => ReferenceEquals(e.DataEntity, entity));
+        return true;
+    }
+
+    private int DataSectionEndIndex()
+    {
+        bool inData = false;
+        for (int i = 0; i < _elements.Count; i++)
+        {
+            if (_elements[i].Kind == Part21ElementKind.DataStart)
+            {
+                inData = true;
+            }
+            else if (inData && _elements[i].Kind == Part21ElementKind.SectionEnd)
+            {
+                return i; // insert before the DATA section's ENDSEC
+            }
+        }
+
+        // No DATA section terminator found; insert before the end tag, else at the end.
+        for (int i = 0; i < _elements.Count; i++)
+        {
+            if (_elements[i].Kind == Part21ElementKind.EndTag)
+            {
+                return i;
+            }
+        }
+
+        return _elements.Count;
+    }
 
     // ---- parsing -----------------------------------------------------------
 
@@ -101,6 +191,25 @@ public sealed class StepFile
         ReadOnlySpan<char> src = _source;
         foreach (Part21Element element in _elements)
         {
+            if (element.DataEntity is { } entity)
+            {
+                if (element.SyntheticSeparator is { } separator)
+                {
+                    // An entity added through the API: write the separator + fresh serialization.
+                    writer.Write(separator);
+                    writer.Write(entity.RawText);
+                    continue;
+                }
+
+                if (entity.IsDirty)
+                {
+                    // A modified original: keep its leading trivia, reformat the entity text.
+                    writer.Write(src.Slice(element.RawStart, entity.RawStart - element.RawStart));
+                    writer.Write(entity.RawText);
+                    continue;
+                }
+            }
+
             writer.Write(src.Slice(element.RawStart, element.RawEnd - element.RawStart));
         }
 

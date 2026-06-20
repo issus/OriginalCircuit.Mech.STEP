@@ -9,6 +9,43 @@ namespace OriginalCircuit.Mech.STEP.Core;
 /// </summary>
 public abstract class StepValue
 {
+    /// <summary>Creates a reference value <c>#id</c>.</summary>
+    public static StepReference Ref(long id) => new(id);
+
+    /// <summary>Creates a string value, escaping embedded quotes per Part 21.</summary>
+    public static StepString Text(string value) =>
+        new((value ?? string.Empty).Replace("'", "''", StringComparison.Ordinal));
+
+    /// <summary>Creates an integer value.</summary>
+    public static StepInteger Int(long value) =>
+        new(value, value.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>Creates a real value, formatted with a decimal point as Part 21 requires.</summary>
+    public static StepReal Real(double value) => new(value, FormatReal(value));
+
+    /// <summary>Creates an enumeration value (the symbol without dots), e.g. <c>Enum("T")</c>.</summary>
+    public static StepEnumeration Enum(string name) => new(name);
+
+    /// <summary>Creates an aggregate value <c>(...)</c>.</summary>
+    public static StepList List(params StepValue[] items) => new(items);
+
+    /// <summary>Creates an aggregate value <c>(...)</c> from a sequence.</summary>
+    public static StepList List(IEnumerable<StepValue> items) => new([.. items]);
+
+    /// <summary>The unset/omitted optional value <c>$</c>.</summary>
+    public static StepUnset Unset => StepUnset.Instance;
+
+    /// <summary>Formats a double as a Part 21 real literal (always containing a decimal point).</summary>
+    internal static string FormatReal(double value)
+    {
+        string s = value.ToString("R", CultureInfo.InvariantCulture);
+        if (s.IndexOf('.') < 0 && s.IndexOf('E') < 0 && s.IndexOf('e') < 0)
+        {
+            s += ".";
+        }
+
+        return s;
+    }
 }
 
 /// <summary>A reference to another entity instance, e.g. <c>#123</c>.</summary>
