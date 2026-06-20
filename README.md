@@ -1,0 +1,75 @@
+# OriginalCircuit.Mech.STEP
+
+A pure-managed **C# / .NET 10** library for reading, modifying, creating, and rendering
+**STEP** (ISO 10303-21) models. No native dependencies, no P/Invoke — it runs identically
+on Windows, Linux, and macOS. MIT licensed.
+
+It is designed to underpin 3D component-body generation and PCB visualisation, but is fully
+generic and reusable by anyone working with STEP data.
+
+> **Scope note:** glTF export lives in a separate library (`OriginalCircuit.Mech.GLTF`) and is
+> intentionally *not* part of this repository. This library produces a clean public
+> mesh/material/node tessellation contract for that external consumer to build on.
+
+## Design principles
+
+- **Lossless, near-exact round-trip is the defining guarantee.** Parsing a file and writing
+  it back reproduces the original **byte-for-byte** (the file is treated as Latin-1 so any
+  byte content survives). Entity ids and `DATA`-section ordering are preserved exactly, and
+  entity types the library does not yet understand still round-trip verbatim. The ordered,
+  ID-keyed entity table is the source of truth for serialization; the typed object graph is a
+  *view* over it.
+- **Pure managed, zero native dependencies.** All maths (linear algebra, NURBS) is
+  hand-rolled or uses pure-managed BCL types.
+- **The schema is data.** Typed AP214 entity classes are generated from the EXPRESS schema,
+  not hand-written. AP203/AP242 can be added without rearchitecting.
+- **Clean-room.** Algorithms may be learned from open-source kernels; no code is copied.
+
+## Packages
+
+The library ships as several NuGet packages so consumers take only what they need (for
+example, lossless STEP editing with no geometry or renderer):
+
+| Package | Responsibility | Status |
+| --- | --- | --- |
+| `OriginalCircuit.Mech.STEP.Core` | Part 21 tokenizer + lossless, ordered, ID-keyed model + byte-faithful re-serializer | ✅ M0 |
+| `OriginalCircuit.Mech.STEP.Schema` | EXPRESS-generated typed entities + typed graph (view over Core) | ⏳ |
+| `OriginalCircuit.Mech.STEP.Geometry` | Surface/curve evaluators, placement→matrix, NURBS | ⏳ |
+| `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution | ⏳ |
+| `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour (the public mesh contract) | ⏳ |
+| `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | ⏳ |
+| `OriginalCircuit.Mech.STEP.Render` | Software raster (PNG), SVG top-down, wireframe | ⏳ |
+
+## Quick start (Core)
+
+```csharp
+using OriginalCircuit.Mech.STEP.Core;
+
+// Parse (byte-exact, lossless).
+StepFile model = StepFile.Load("part.step");
+
+Console.WriteLine(model.Header.Name);                 // FILE_NAME
+Console.WriteLine(model.Header.SchemaIdentifiers[0]); // e.g. AUTOMOTIVE_DESIGN { ... 214 ... }
+Console.WriteLine(model.Entities.Count);              // ordered DATA-section instances
+
+StepEntity? e = model.GetEntity(10);                  // O(1) id lookup
+Console.WriteLine(e?.Keyword);                        // e.g. CARTESIAN_POINT
+
+// Write it back — byte-for-byte identical to the original.
+model.Save("part.out.step");
+```
+
+## Build & test
+
+```bash
+dotnet build
+dotnet test
+```
+
+The round-trip golden test (`tests/.../RoundTripTests.cs`) parses each committed fixture,
+re-serializes it, and asserts byte equality. It is the project's defining test and is kept
+green at every step.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
