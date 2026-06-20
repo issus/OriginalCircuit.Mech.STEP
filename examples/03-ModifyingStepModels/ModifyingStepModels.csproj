@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ModifyingStepModels</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Editing a file needs only Core: the lossless, byte-stable mutation API. -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Core\OriginalCircuit.Mech.STEP.Core.csproj" />
+  </ItemGroup>
+
+</Project>

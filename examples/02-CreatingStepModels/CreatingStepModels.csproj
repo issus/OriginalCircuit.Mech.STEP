@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>CreatingStepModels</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Build pulls in Core + Geometry transitively. Schema is added only so we can
+         reload and verify what we wrote. -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Build\OriginalCircuit.Mech.STEP.Build.csproj" />
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Schema\OriginalCircuit.Mech.STEP.Schema.csproj" />
+  </ItemGroup>
+
+</Project>

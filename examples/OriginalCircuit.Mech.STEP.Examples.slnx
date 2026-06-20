@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/examples/">
+    <Project Path="01-LoadingStepModels/LoadingStepModels.csproj" />
+    <Project Path="02-CreatingStepModels/CreatingStepModels.csproj" />
+    <Project Path="03-ModifyingStepModels/ModifyingStepModels.csproj" />
+    <Project Path="04-RenderingRealistic/RenderingRealistic.csproj" />
+    <Project Path="05-RenderingOutline/RenderingOutline.csproj" />
+    <Project Path="06-TessellationToObj/TessellationToObj.csproj" />
+    <Project Path="07-AssemblyInspector/AssemblyInspector.csproj" />
+    <Project Path="08-GeometryAndNurbs/GeometryAndNurbs.csproj" />
+    <Project Path="09-MultiViewSvg/MultiViewSvg.csproj" />
+    <Project Path="10-BlazorStepViewer/BlazorStepViewer.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Assembly/OriginalCircuit.Mech.STEP.Assembly.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Build/OriginalCircuit.Mech.STEP.Build.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Core/OriginalCircuit.Mech.STEP.Core.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Geometry/OriginalCircuit.Mech.STEP.Geometry.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Render/OriginalCircuit.Mech.STEP.Render.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Schema/OriginalCircuit.Mech.STEP.Schema.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Tessellation/OriginalCircuit.Mech.STEP.Tessellation.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Topology/OriginalCircuit.Mech.STEP.Topology.csproj" />
+  </Folder>
+</Solution>

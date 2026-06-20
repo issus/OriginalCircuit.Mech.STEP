@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>GeometryAndNurbs</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Geometry holds the curve/surface evaluators and NURBS math; it brings Schema/Core along. -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Geometry\OriginalCircuit.Mech.STEP.Geometry.csproj" />
+  </ItemGroup>
+
+</Project>

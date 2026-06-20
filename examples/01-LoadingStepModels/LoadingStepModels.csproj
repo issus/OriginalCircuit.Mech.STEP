@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>LoadingStepModels</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Loading + inspecting a file needs only Core (lossless model) and Schema (typed graph). -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Core\OriginalCircuit.Mech.STEP.Core.csproj" />
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Schema\OriginalCircuit.Mech.STEP.Schema.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TessellationToObj</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Tessellation is the public mesh contract; it brings Geometry/Schema/Assembly/Core along. -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Tessellation\OriginalCircuit.Mech.STEP.Tessellation.csproj" />
+  </ItemGroup>
+
+</Project>
