@@ -29,8 +29,23 @@ public interface ISurfaceEvaluator
 public static class SurfaceEvaluators
 {
     /// <summary>
+    /// Creates an evaluator for any supported surface geometry instance — analytic (plane,
+    /// cylinder, cone, sphere, torus) or B-spline (including rational complex instances).
+    /// Returns null if unsupported.
+    /// </summary>
+    public static ISurfaceEvaluator? Create(OriginalCircuit.Mech.STEP.Schema.StepInstance? geometry, StepModel model)
+    {
+        if (NurbsBuilder.TrySurface(geometry, model) is { } nurbs)
+        {
+            return nurbs;
+        }
+
+        return geometry is Surface surface ? Create(surface) : null;
+    }
+
+    /// <summary>
     /// Creates an evaluator for an analytic surface, or null if the surface type is not yet
-    /// supported (e.g. a B-spline surface, handled in a later milestone).
+    /// supported (e.g. a B-spline surface, handled via the instance overload).
     /// </summary>
     public static ISurfaceEvaluator? Create(Surface surface)
     {
