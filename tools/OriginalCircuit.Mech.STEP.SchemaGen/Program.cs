@@ -1,11 +1,13 @@
 using System.Globalization;
 using OriginalCircuit.Mech.STEP.Core;
+using OriginalCircuit.Mech.STEP.SchemaGen.Emit;
 using OriginalCircuit.Mech.STEP.SchemaGen.Express;
 
 // Usage:
 //   schemagen <schema.exp>                          parse + print stats
 //   schemagen <schema.exp> --dump <entity_name>     print an entity's flattened attributes
 //   schemagen <schema.exp> --validate <step files>  check param count == flattened attr count
+//   schemagen <schema.exp> --emit <output dir>      generate the typed Schema C# files
 string schemaPath = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal)
     ? args[0]
     : "schemas/AP214E3_2010.exp";
@@ -51,6 +53,15 @@ if (dump >= 0 && dump + 1 < args.Length)
     {
         Console.WriteLine($"\n(no entity named '{name}')");
     }
+}
+
+int emit = Array.IndexOf(args, "--emit");
+if (emit >= 0 && emit + 1 < args.Length)
+{
+    string outDir = args[emit + 1];
+    string summary = new CSharpEmitter(schema).Emit(outDir);
+    Console.WriteLine($"\nGenerated into {outDir}: {summary}");
+    return 0;
 }
 
 int validate = Array.IndexOf(args, "--validate");

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Schema: the typed AP214 entity layer. The entity classes, enums and the registry under
+    Generated/ are produced from the EXPRESS schema by the SchemaGen tool (see CONTRIBUTING
+    for the regeneration command); the runtime (StepModel, StepInstance, value helpers) is
+    hand-written. This is a typed *view* over Core's ordered entity table and never drives
+    serialization.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Schema</PackageId>
+    <Description>Typed AP214 (AUTOMOTIVE_DESIGN) entity layer for OriginalCircuit.Mech.STEP: EXPRESS-generated entity classes and a reference-resolving typed graph over the lossless Core model.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Schema</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Core\OriginalCircuit.Mech.STEP.Core.csproj" />
+  </ItemGroup>
+
+</Project>

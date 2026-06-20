@@ -33,7 +33,7 @@ example, lossless STEP editing with no geometry or renderer):
 | Package | Responsibility | Status |
 | --- | --- | --- |
 | `OriginalCircuit.Mech.STEP.Core` | Part 21 tokenizer + lossless, ordered, ID-keyed model + byte-faithful re-serializer | ✅ M0 |
-| `OriginalCircuit.Mech.STEP.Schema` | EXPRESS-generated typed entities + typed graph (view over Core) | ⏳ |
+| `OriginalCircuit.Mech.STEP.Schema` | EXPRESS-generated typed entities + reference-resolving typed graph (view over Core) | ✅ M1 |
 | `OriginalCircuit.Mech.STEP.Geometry` | Surface/curve evaluators, placement→matrix, NURBS | ⏳ |
 | `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution | ⏳ |
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour (the public mesh contract) | ⏳ |
@@ -58,6 +58,25 @@ Console.WriteLine(e?.Keyword);                        // e.g. CARTESIAN_POINT
 // Write it back — byte-for-byte identical to the original.
 model.Save("part.out.step");
 ```
+
+## Typed graph (Schema)
+
+```csharp
+using OriginalCircuit.Mech.STEP.Schema;
+
+StepModel model = StepModel.Load("part.step");
+
+foreach (CartesianPoint p in model.OfType<CartesianPoint>())
+    Console.WriteLine($"#{p.Id} {p.Name}: ({string.Join(", ", p.Coordinates)})");
+
+foreach (ManifoldSolidBrep brep in model.OfType<ManifoldSolidBrep>())
+foreach (Face face in brep.Outer!.CfsFaces)   // references resolve to typed instances
+    Console.WriteLine(face.Keyword);
+```
+
+The typed entity classes are generated from the AP214 EXPRESS schema; the graph resolves
+`#id` references to typed objects on demand. It is a read-only view, so `model.File` still
+round-trips byte-for-byte.
 
 ## Build & test
 
