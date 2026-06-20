@@ -4,5 +4,9 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OriginalCircuit.Mech.STEP.Core.Tests/OriginalCircuit.Mech.STEP.Core.Tests.csproj" />
+    <Project Path="tests/OriginalCircuit.Mech.STEP.SchemaGen.Tests/OriginalCircuit.Mech.STEP.SchemaGen.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/OriginalCircuit.Mech.STEP.SchemaGen/OriginalCircuit.Mech.STEP.SchemaGen.csproj" />
   </Folder>
 </Solution>
