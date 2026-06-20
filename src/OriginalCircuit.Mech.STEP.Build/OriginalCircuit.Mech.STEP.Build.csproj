@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Build: the creation API. A fluent builder for constructing new STEP models, geometry and
+    solids programmatically (used to generate component bodies), on top of Core's mutation
+    primitives. Modifying an existing model and re-serializing keeps unmodified entities
+    byte-stable (that lives in Core); this layer adds AP214-aware construction helpers.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Build</PackageId>
+    <Description>Creation/builder API for OriginalCircuit.Mech.STEP: construct new STEP models, geometry, and solids (e.g. boxes) programmatically.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Build</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Geometry\OriginalCircuit.Mech.STEP.Geometry.csproj" />
+  </ItemGroup>
+
+</Project>

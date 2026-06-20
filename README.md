@@ -32,13 +32,14 @@ example, lossless STEP editing with no geometry or renderer):
 
 | Package | Responsibility | Status |
 | --- | --- | --- |
-| `OriginalCircuit.Mech.STEP.Core` | Part 21 tokenizer + lossless, ordered, ID-keyed model + byte-faithful re-serializer | ✅ M0 |
+| `OriginalCircuit.Mech.STEP.Core` | Part 21 tokenizer + lossless, ordered, ID-keyed model + byte-faithful re-serializer + byte-stable mutation | ✅ M0/M6 |
 | `OriginalCircuit.Mech.STEP.Schema` | EXPRESS-generated typed entities + reference-resolving typed graph (view over Core) | ✅ M1 |
 | `OriginalCircuit.Mech.STEP.Geometry` | Double-precision math, placement→matrix, analytic + B-spline/NURBS surface & curve evaluators | ✅ M2/M4 |
 | `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution, watertight edge sampling | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | ✅ M2 |
 | `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG top-down/2D, wireframe | ✅ M5 |
+| `OriginalCircuit.Mech.STEP.Build` | Fluent creation API: build new models, geometry, and solids (e.g. boxes) | ✅ M6 |
 
 ## Quick start (Core)
 
@@ -77,6 +78,24 @@ foreach (Face face in brep.Outer!.CfsFaces)   // references resolve to typed ins
 The typed entity classes are generated from the AP214 EXPRESS schema; the graph resolves
 `#id` references to typed objects on demand. It is a read-only view, so `model.File` still
 round-trips byte-for-byte.
+
+## Create & modify
+
+```csharp
+using OriginalCircuit.Mech.STEP.Build;
+
+// Build a new solid from scratch.
+StepBuilder b = StepBuilder.NewModel("my part");
+b.AddBox(width: 4, height: 6, depth: 2);
+b.File.Save("box.step");
+
+// Edit an existing model — only the touched instance is reserialized; every other
+// instance keeps its exact original bytes.
+StepFile f = StepFile.Load("part.step");
+f.GetEntity(10)!.SetParameters([StepValue.Text(""),
+    StepValue.List(StepValue.Real(1.0), StepValue.Real(2.0), StepValue.Real(3.0))]);
+f.Save("part.edited.step");
+```
 
 ## Build & test
 

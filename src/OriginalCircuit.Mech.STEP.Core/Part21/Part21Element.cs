@@ -36,6 +36,9 @@ internal enum Part21ElementKind
 /// </summary>
 internal sealed class Part21Element
 {
+    /// <summary>Sentinel for <see cref="RawStart"/>/<see cref="RawEnd"/> on synthetic (API-created) elements.</summary>
+    public const int SyntheticSpan = -1;
+
     public Part21Element(Part21ElementKind kind, int rawStart, int rawEnd)
     {
         Kind = kind;
@@ -53,6 +56,13 @@ internal sealed class Part21Element
 
     /// <summary>The parsed data entity, when <see cref="Kind"/> is <see cref="Part21ElementKind.DataEntity"/>.</summary>
     public StepEntity? DataEntity { get; init; }
+
+    /// <summary>
+    /// For an entity added through the API (no source span), the separator text written before
+    /// the entity (typically a newline). When set, the writer emits this plus the entity's
+    /// freshly serialized text instead of slicing the source.
+    /// </summary>
+    public string? SyntheticSeparator { get; init; }
 
     /// <summary>The parsed header entity, when <see cref="Kind"/> is <see cref="Part21ElementKind.HeaderEntity"/>.</summary>
     public StepHeaderEntity? HeaderEntity { get; init; }

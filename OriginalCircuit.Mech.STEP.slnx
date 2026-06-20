@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/OriginalCircuit.Mech.STEP.Assembly/OriginalCircuit.Mech.STEP.Assembly.csproj" />
+    <Project Path="src/OriginalCircuit.Mech.STEP.Build/OriginalCircuit.Mech.STEP.Build.csproj" />
     <Project Path="src/OriginalCircuit.Mech.STEP.Core/OriginalCircuit.Mech.STEP.Core.csproj" />
     <Project Path="src/OriginalCircuit.Mech.STEP.Geometry/OriginalCircuit.Mech.STEP.Geometry.csproj" />
     <Project Path="src/OriginalCircuit.Mech.STEP.Render/OriginalCircuit.Mech.STEP.Render.csproj" />
@@ -10,6 +11,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OriginalCircuit.Mech.STEP.Assembly.Tests/OriginalCircuit.Mech.STEP.Assembly.Tests.csproj" />
+    <Project Path="tests/OriginalCircuit.Mech.STEP.Build.Tests/OriginalCircuit.Mech.STEP.Build.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.Core.Tests/OriginalCircuit.Mech.STEP.Core.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.Geometry.Tests/OriginalCircuit.Mech.STEP.Geometry.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.Render.Tests/OriginalCircuit.Mech.STEP.Render.Tests.csproj" />
