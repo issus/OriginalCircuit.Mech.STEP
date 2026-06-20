@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Geometry: double-precision linear algebra, AXIS2_PLACEMENT -> 4x4 transforms, and the
+    analytic surface/curve evaluators (and later NURBS). Hand-written, pure-managed math.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Geometry</PackageId>
+    <Description>Double-precision geometry evaluators for OriginalCircuit.Mech.STEP: placement-to-matrix, analytic surfaces (plane, cylinder, cone, sphere, torus) and curves (line, circle, ellipse), with B-spline/NURBS support.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Geometry</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Schema\OriginalCircuit.Mech.STEP.Schema.csproj" />
+  </ItemGroup>
+
+</Project>

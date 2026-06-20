@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Assembly: the product / shape-representation graph. Resolves
+    NEXT_ASSEMBLY_USAGE_OCCURRENCE + ITEM_DEFINED_TRANSFORMATION chains into world-space
+    transforms for every component occurrence.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Assembly</PackageId>
+    <Description>Assembly/product graph resolution for OriginalCircuit.Mech.STEP: flattens NEXT_ASSEMBLY_USAGE_OCCURRENCE hierarchies and resolves nested placements into world transforms.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Assembly</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Geometry\OriginalCircuit.Mech.STEP.Geometry.csproj" />
+  </ItemGroup>
+
+</Project>
