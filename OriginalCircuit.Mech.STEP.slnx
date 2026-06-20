@@ -1,10 +1,14 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/OriginalCircuit.Mech.STEP.Assembly/OriginalCircuit.Mech.STEP.Assembly.csproj" />
     <Project Path="src/OriginalCircuit.Mech.STEP.Core/OriginalCircuit.Mech.STEP.Core.csproj" />
+    <Project Path="src/OriginalCircuit.Mech.STEP.Geometry/OriginalCircuit.Mech.STEP.Geometry.csproj" />
     <Project Path="src/OriginalCircuit.Mech.STEP.Schema/OriginalCircuit.Mech.STEP.Schema.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/OriginalCircuit.Mech.STEP.Assembly.Tests/OriginalCircuit.Mech.STEP.Assembly.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.Core.Tests/OriginalCircuit.Mech.STEP.Core.Tests.csproj" />
+    <Project Path="tests/OriginalCircuit.Mech.STEP.Geometry.Tests/OriginalCircuit.Mech.STEP.Geometry.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.Schema.Tests/OriginalCircuit.Mech.STEP.Schema.Tests.csproj" />
     <Project Path="tests/OriginalCircuit.Mech.STEP.SchemaGen.Tests/OriginalCircuit.Mech.STEP.SchemaGen.Tests.csproj" />
   </Folder>

@@ -1,0 +1,111 @@
+using OriginalCircuit.Mech.STEP.Schema;
+using SMath = System.Math;
+
+namespace OriginalCircuit.Mech.STEP.Geometry;
+
+/// <summary>
+/// Evaluates a parametric curve: the world point and tangent at parameter <c>t</c>. Angular
+/// parameters are in radians, matching STEP.
+/// </summary>
+public interface ICurveEvaluator
+{
+    /// <summary>The world-space point at parameter <c>t</c>.</summary>
+    Vec3 Evaluate(double t);
+
+    /// <summary>The (unnormalised) tangent at parameter <c>t</c>.</summary>
+    Vec3 Tangent(double t);
+}
+
+/// <summary>Builds <see cref="ICurveEvaluator"/>s from typed STEP curves.</summary>
+public static class CurveEvaluators
+{
+    /// <summary>
+    /// Creates an evaluator for an analytic curve, or null if the curve type is not yet
+    /// supported (e.g. a B-spline curve, handled in a later milestone).
+    /// </summary>
+    public static ICurveEvaluator? Create(Curve curve, StepModel model)
+    {
+        switch (curve)
+        {
+            case Line line:
+            {
+                Vec3 origin = Placements.ToVec3(line.Pnt);
+                Vector? vec = line.Dir;
+                Vec3 dir = vec is null
+                    ? Vec3.Zero
+                    : Placements.ToVec3(vec.Orientation).Normalized() * vec.Magnitude;
+                return new LineCurve(origin, dir);
+            }
+
+            case Circle circle:
+            {
+                Frame frame = Placements.ToFrame(Placements.ResolvePlacement(circle.Position, model));
+                return new CircleCurve(frame, circle.Radius);
+            }
+
+            case Ellipse ellipse:
+            {
+                Frame frame = Placements.ToFrame(Placements.ResolvePlacement(ellipse.Position, model));
+                return new EllipseCurve(frame, ellipse.SemiAxis1, ellipse.SemiAxis2);
+            }
+
+            default:
+                return null;
+        }
+    }
+}
+
+/// <summary><c>LINE</c>: P(t) = origin + t·direction.</summary>
+public sealed class LineCurve(Vec3 origin, Vec3 direction) : ICurveEvaluator
+{
+    /// <summary>The line's base point.</summary>
+    public Vec3 Origin { get; } = origin;
+
+    /// <summary>The line's direction (length encodes the parameterisation scale).</summary>
+    public Vec3 Direction { get; } = direction;
+
+    /// <inheritdoc/>
+    public Vec3 Evaluate(double t) => Origin + (Direction * t);
+
+    /// <inheritdoc/>
+    public Vec3 Tangent(double t) => Direction;
+}
+
+/// <summary><c>CIRCLE</c>: P(t) = O + R·(cos t·X + sin t·Y).</summary>
+public sealed class CircleCurve(Frame frame, double radius) : ICurveEvaluator
+{
+    /// <summary>The circle's frame (the curve lies in the X–Y plane).</summary>
+    public Frame Frame { get; } = frame;
+
+    /// <summary>The radius.</summary>
+    public double Radius { get; } = radius;
+
+    /// <inheritdoc/>
+    public Vec3 Evaluate(double t) =>
+        Frame.Origin + (Frame.X * (Radius * SMath.Cos(t))) + (Frame.Y * (Radius * SMath.Sin(t)));
+
+    /// <inheritdoc/>
+    public Vec3 Tangent(double t) =>
+        (Frame.X * (-Radius * SMath.Sin(t))) + (Frame.Y * (Radius * SMath.Cos(t)));
+}
+
+/// <summary><c>ELLIPSE</c>: P(t) = O + a·cos t·X + b·sin t·Y.</summary>
+public sealed class EllipseCurve(Frame frame, double semiAxis1, double semiAxis2) : ICurveEvaluator
+{
+    /// <summary>The ellipse's frame (the curve lies in the X–Y plane).</summary>
+    public Frame Frame { get; } = frame;
+
+    /// <summary>The first semi-axis (along local X).</summary>
+    public double SemiAxis1 { get; } = semiAxis1;
+
+    /// <summary>The second semi-axis (along local Y).</summary>
+    public double SemiAxis2 { get; } = semiAxis2;
+
+    /// <inheritdoc/>
+    public Vec3 Evaluate(double t) =>
+        Frame.Origin + (Frame.X * (SemiAxis1 * SMath.Cos(t))) + (Frame.Y * (SemiAxis2 * SMath.Sin(t)));
+
+    /// <inheritdoc/>
+    public Vec3 Tangent(double t) =>
+        (Frame.X * (-SemiAxis1 * SMath.Sin(t))) + (Frame.Y * (SemiAxis2 * SMath.Cos(t)));
+}
