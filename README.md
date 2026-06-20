@@ -38,7 +38,7 @@ example, lossless STEP editing with no geometry or renderer):
 | `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution, watertight edge sampling | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | ✅ M3 |
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | ✅ M2 |
-| `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG top-down/2D, wireframe | ✅ M5 |
+| `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | ✅ M5 |
 | `OriginalCircuit.Mech.STEP.Build` | Fluent creation API: build new models, geometry, and solids (e.g. boxes) | ✅ M6 |
 
 ## Quick start (Core)
@@ -96,6 +96,23 @@ f.GetEntity(10)!.SetParameters([StepValue.Text(""),
     StepValue.List(StepValue.Real(1.0), StepValue.Real(2.0), StepValue.Real(3.0))]);
 f.Save("part.edited.step");
 ```
+
+## Outline / 2D documentation drawings
+
+```csharp
+using OriginalCircuit.Mech.STEP.Render;
+
+StepModel model = StepModel.Load("part.step");
+var opts = new OutlineOptions { Width = 1200, Height = 900, Orthographic = true }; // top-down by default
+
+// Black feature edges (B-rep edges + silhouettes) with hidden-line removal.
+OutlineRenderer.RenderRasterModel(model, opts).SavePng("part-outline.png");
+File.WriteAllText("part-outline.svg", OutlineRenderer.RenderSvgModel(model, opts));
+```
+
+Outline rendering draws only feature edges — boundaries, edges between B-rep faces, and
+smooth-surface silhouettes — and removes edges hidden from the view, so it produces clean
+component outlines suitable for PCB documentation as raster or scalable vector.
 
 ## Build & test
 
