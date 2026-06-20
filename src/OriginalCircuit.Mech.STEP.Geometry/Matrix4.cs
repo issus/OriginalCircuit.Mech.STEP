@@ -65,6 +65,16 @@ public readonly struct Matrix4 : IEquatable<Matrix4>
         (_m10 * d.X) + (_m11 * d.Y) + (_m12 * d.Z),
         (_m20 * d.X) + (_m21 * d.Y) + (_m22 * d.Z));
 
+    /// <summary>
+    /// Transforms a point including the homogeneous w (uses the full 4×4, including the bottom
+    /// row), for projection matrices where w ≠ 1. Caller performs the perspective divide.
+    /// </summary>
+    public (double X, double Y, double Z, double W) Transform4(Vec3 p) => (
+        (_m00 * p.X) + (_m01 * p.Y) + (_m02 * p.Z) + _m03,
+        (_m10 * p.X) + (_m11 * p.Y) + (_m12 * p.Z) + _m13,
+        (_m20 * p.X) + (_m21 * p.Y) + (_m22 * p.Z) + _m23,
+        (_m30 * p.X) + (_m31 * p.Y) + (_m32 * p.Z) + _m33);
+
     /// <summary>Matrix product. <c>(a * b)</c> applies <c>b</c> first, then <c>a</c>.</summary>
     public static Matrix4 operator *(Matrix4 a, Matrix4 b) => new(
         (a._m00 * b._m00) + (a._m01 * b._m10) + (a._m02 * b._m20) + (a._m03 * b._m30),
