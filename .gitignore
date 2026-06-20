@@ -404,3 +404,6 @@ FodyWeavers.xsd
 /dev
 nul
 
+
+# Output produced by running the examples in examples/ (see examples/README.md)
+/output/

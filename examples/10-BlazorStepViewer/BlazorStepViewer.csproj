@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>BlazorStepViewer</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Render\OriginalCircuit.Mech.STEP.Render.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Bundle the shared sample models so the "Try a sample" buttons work out of the box. -->
+    <None Include="..\SampleModels\*.step" Link="SampleModels\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,153 @@
+@page "/"
+@rendermode InteractiveServer
+@using System.Text
+@using OriginalCircuit.Mech.STEP.Geometry
+
+<PageTitle>STEP Multi-View Viewer</PageTitle>
+
+<header>
+    <h1>STEP Multi-View Viewer</h1>
+    <p class="sub">
+        Drop a <code>.step</code> / <code>.stp</code> file to generate its three orthographic views
+        (front, top, right) and an isometric view as outline SVGs — rendered entirely server-side by
+        <strong>OriginalCircuit.Mech.STEP</strong>, no GPU and no native dependencies.
+    </p>
+</header>
+
+<section class="dropzone @(_busy ? "busy" : null)">
+    <InputFile OnChange="OnFileSelected" accept=".step,.stp" class="dropzone-input" />
+    <div class="dropzone-label">
+        @if (_busy)
+        {
+            <span class="spinner"></span>
+            <span>Rendering @_fileName …</span>
+        }
+        else
+        {
+            <span class="big">Drop a STEP file here</span>
+            <span class="hint">or click to browse</span>
+        }
+    </div>
+</section>
+
+@if (_samples.Count > 0)
+{
+    <div class="samples">
+        <span>Or try a sample:</span>
+        @foreach (string sample in _samples)
+        {
+            <button type="button" disabled="@_busy" @onclick="() => LoadSample(sample)">
+                @System.IO.Path.GetFileNameWithoutExtension(sample)
+            </button>
+        }
+    </div>
+}
+
+@if (_result is { Success: false } failed)
+{
+    <div class="error">
+        <strong>Could not process @_fileName.</strong>
+        <div>@failed.Error</div>
+    </div>
+}
+
+@if (_result is { Success: true } r)
+{
+    <section class="meta">
+        <h2>@_fileName</h2>
+        <dl>
+            <div><dt>Schema</dt><dd>@(r.Schema ?? "—")</dd></div>
+            <div><dt>Entities</dt><dd>@r.EntityCount.ToString("N0")</dd></div>
+            <div><dt>Faces meshed</dt><dd>@r.TriangulatedFaces.ToString("N0")</dd></div>
+            <div><dt>Faces skipped</dt><dd>@r.UnsupportedFaces.ToString("N0")</dd></div>
+            <div><dt>Triangles</dt><dd>@r.Triangles.ToString("N0")</dd></div>
+            <div><dt>Size (mm)</dt><dd>@Dim(r.SizeMm)</dd></div>
+        </dl>
+        @if (r.Triangles == 0)
+        {
+            <p class="warn">
+                No meshable geometry was found (this model may be built entirely from B-spline
+                surfaces, which are not yet tessellated). The views below will be empty.
+            </p>
+        }
+    </section>
+
+    <section class="views">
+        @foreach ((string name, string svg) in r.Views)
+        {
+            <figure class="view">
+                <figcaption>
+                    <span>@name</span>
+                    <a class="dl" download="@($"{BaseName}-{name.ToLowerInvariant()}.svg")"
+                       href="@DataUri(svg)">download SVG</a>
+                </figcaption>
+                <div class="svg-host">
+                    @((MarkupString)svg)
+                </div>
+            </figure>
+        }
+    </section>
+}
+
+@code {
+    private StepViewResult? _result;
+    private string _fileName = "";
+    private bool _busy;
+    private List<string> _samples = new();
+
+    private string BaseName => string.IsNullOrEmpty(_fileName) ? "model" : System.IO.Path.GetFileNameWithoutExtension(_fileName);
+
+    protected override void OnInitialized()
+    {
+        // Sample STEP files are copied next to the app (see the .csproj). Offer them as buttons.
+        string dir = System.IO.Path.Combine(AppContext.BaseDirectory, "SampleModels");
+        if (Directory.Exists(dir))
+        {
+            _samples = Directory.GetFiles(dir, "*.step").OrderBy(f => f).ToList();
+        }
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        await ProcessAsync(e.File.Name, async () =>
+        {
+            using var ms = new MemoryStream();
+            await e.File.OpenReadStream(maxAllowedSize: 64L * 1024 * 1024).CopyToAsync(ms);
+            return ms.ToArray();
+        });
+    }
+
+    private async Task LoadSample(string path)
+    {
+        await ProcessAsync(System.IO.Path.GetFileName(path), () => Task.FromResult(File.ReadAllBytes(path)));
+    }
+
+    private async Task ProcessAsync(string name, Func<Task<byte[]>> readBytes)
+    {
+        _busy = true;
+        _fileName = name;
+        _result = null;
+        StateHasChanged();
+
+        try
+        {
+            byte[] bytes = await readBytes();
+            // Tessellation/rendering is CPU work — run it off the UI thread.
+            _result = await Task.Run(() => StepViewService.Generate(bytes));
+        }
+        catch (Exception ex)
+        {
+            _result = new StepViewResult { Success = false, Error = ex.Message };
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Dim(Vec3 size) =>
+        $"{size.X:0.##} × {size.Y:0.##} × {size.Z:0.##}";
+
+    private static string DataUri(string svg) =>
+        "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+}

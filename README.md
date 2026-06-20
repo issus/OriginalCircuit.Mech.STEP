@@ -114,6 +114,30 @@ Outline rendering draws only feature edges — boundaries, edges between B-rep f
 smooth-surface silhouettes — and removes edges hidden from the view, so it produces clean
 component outlines suitable for PCB documentation as raster or scalable vector.
 
+## Examples
+
+The [`examples/`](examples) folder has ten runnable, self-contained projects — each with its own
+README — covering the whole library, plus a drag-and-drop web app:
+
+| # | Example | Shows |
+| --- | --- | --- |
+| 01 | [Loading STEP models](examples/01-LoadingStepModels) | Parse, inspect, typed queries, byte-exact round-trip |
+| 02 | [Creating STEP models](examples/02-CreatingStepModels) | Build solids from scratch + the raw entity API |
+| 03 | [Modifying STEP models](examples/03-ModifyingStepModels) | Byte-stable editing (tiny edit → tiny diff) |
+| 04 | [Realistic rendering](examples/04-RenderingRealistic) | Shaded PNGs with cameras and lighting |
+| 05 | [Outline rendering](examples/05-RenderingOutline) | Hidden-line drawings as PNG and SVG |
+| 06 | [Tessellation → OBJ](examples/06-TessellationToObj) | The public mesh contract; OBJ + MTL export |
+| 07 | [Assembly inspector](examples/07-AssemblyInspector) | Product tree + world transforms |
+| 08 | [Geometry & NURBS](examples/08-GeometryAndNurbs) | Curve/surface/NURBS evaluation |
+| 09 | [Multi-view SVG](examples/09-MultiViewSvg) | Front/top/right/isometric SVG sheet (headless) |
+| 10 | [Blazor STEP viewer](examples/10-BlazorStepViewer) | Drop a STEP file → 3-view + isometric SVGs in the browser |
+
+```bash
+dotnet run --project examples/04-RenderingRealistic        # any console example
+dotnet run --project examples/10-BlazorStepViewer          # web app at http://localhost:5080
+dotnet build examples/OriginalCircuit.Mech.STEP.Examples.slnx   # build them all
+```
+
 ## Build & test
 
 ```bash

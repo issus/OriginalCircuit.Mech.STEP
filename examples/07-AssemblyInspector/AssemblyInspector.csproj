@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AssemblyInspector</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Assembly resolves the product graph + world transforms; it brings Schema/Geometry/Core. -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Assembly\OriginalCircuit.Mech.STEP.Assembly.csproj" />
+  </ItemGroup>
+
+</Project>

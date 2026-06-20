@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>RenderingRealistic</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Render pulls in Tessellation, Geometry, Schema, Topology, Assembly and Core transitively. -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Render\OriginalCircuit.Mech.STEP.Render.csproj" />
+  </ItemGroup>
+
+</Project>

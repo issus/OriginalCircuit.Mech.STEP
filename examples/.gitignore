@@ -1,0 +1,6 @@
+# Build output
+bin/
+obj/
+
+# Files produced when you run the examples (each example writes to ./output)
+output/
