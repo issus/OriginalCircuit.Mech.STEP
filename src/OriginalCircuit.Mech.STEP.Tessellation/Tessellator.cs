@@ -61,9 +61,16 @@ public sealed class Tessellator
     /// <summary>The number of faces successfully triangulated.</summary>
     public int TriangulatedFaceCount { get; private set; }
 
+    /// <summary>Per-face outcome of the most recent shell/representation tessellation (diagnostics).</summary>
+    public List<FaceTessellationInfo> FaceLog { get; } = [];
+
+    /// <summary>The outcome of tessellating one face.</summary>
+    public sealed record FaceTessellationInfo(long FaceId, string Surface, int Loops, int OuterPoints, int Triangles, string Status);
+
     /// <summary>Tessellates a single connected face set (e.g. a CLOSED_SHELL).</summary>
     public TriangleMesh TessellateShell(ConnectedFaceSet shell, Rgba? bodyColor = null)
     {
+        FaceLog.Clear();
         var mb = new MeshBuilder();
         foreach (FaceTopology face in TopologyTraversal.Faces(shell, _edges))
         {
@@ -131,37 +138,37 @@ public sealed class Tessellator
         StepInstance? surfaceGeometry = face.Face.Entity.Parameters.Count > 2 && face.Face.Entity.Parameters[2] is StepReference sr
             ? _model.Resolve(sr.Id)
             : face.Surface;
+        string surfaceName = surfaceGeometry is StepComplexInstance cx
+            ? "(" + string.Join("+", cx.Records.Select(r => r.Keyword)) + ")"
+            : surfaceGeometry?.Keyword ?? "(none)";
+        int outerPoints = face.Loops.FirstOrDefault(l => l.IsOuter)?.Points.Count
+            ?? (face.Loops.Count > 0 ? face.Loops[0].Points.Count : 0);
+
         if (SurfaceEvaluators.Create(surfaceGeometry, _model) is not { } eval)
         {
             UnsupportedFaceCount++;
+            FaceLog.Add(new FaceTessellationInfo(face.Face.Id, surfaceName, face.Loops.Count, outerPoints, 0, "unsupported"));
             return;
         }
 
         if (face.Loops.Count == 0)
         {
+            FaceLog.Add(new FaceTessellationInfo(face.Face.Id, surfaceName, 0, 0, 0, "no-loops"));
             return;
         }
 
         bool periodic = eval.IsPeriodicU(out double period);
 
-        var uv = new List<(double U, double V)>();
-        var positions = new List<Vec3>();
-        var normals = new List<Vec3>();
-        var outerIndices = new List<int>();
-        var holeIndices = new List<List<int>>();
-
-        // Outer first so holes can be aligned to its parameter range.
-        IEnumerable<BoundaryLoop> ordered = face.Loops
-            .OrderByDescending(l => l.IsOuter)
-            .ThenByDescending(l => l.Points.Count);
-        double outerAnchorU = double.NaN;
-        bool outerAssigned = false;
-
-        foreach (BoundaryLoop loop in ordered)
+        // Project each loop to UV (continuity-unwrapped per loop on periodic surfaces) and keep
+        // its absolute UV area. The outer loop is the largest-area one: some files (e.g. the DFN)
+        // use only FACE_BOUND with no FACE_OUTER_BOUND flag, so we cannot rely on IsOuter alone.
+        var loops = new List<(List<(double U, double V)> Uv, List<Vec3> Pos, List<Vec3> Nrm, bool IsOuter, double Area)>();
+        foreach (BoundaryLoop loop in face.Loops)
         {
-            var ring = new List<int>(loop.Points.Count);
-            double prevU = outerAssigned ? outerAnchorU : double.NaN;
-
+            var lu = new List<(double U, double V)>(loop.Points.Count);
+            var lp = new List<Vec3>(loop.Points.Count);
+            var ln = new List<Vec3>(loop.Points.Count);
+            double prevU = double.NaN;
             foreach (Vec3 p in loop.Points)
             {
                 (double u, double v) = eval.ProjectToUv(p);
@@ -169,7 +176,7 @@ public sealed class Tessellator
                 {
                     if (double.IsNaN(prevU))
                     {
-                        prevU = u; // anchor the first point
+                        prevU = u;
                     }
                     else
                     {
@@ -184,17 +191,76 @@ public sealed class Tessellator
                     n = -n;
                 }
 
-                ring.Add(uv.Count);
-                uv.Add((u, v));
-                positions.Add(p);
-                normals.Add(n);
+                lu.Add((u, v));
+                lp.Add(p);
+                ln.Add(n);
             }
 
-            if (!outerAssigned)
+            loops.Add((lu, lp, ln, loop.IsOuter, System.Math.Abs(SignedArea(lu))));
+        }
+
+        int outerLoop = -1;
+        for (int i = 0; i < loops.Count; i++)
+        {
+            if (loops[i].IsOuter && (outerLoop < 0 || loops[i].Area > loops[outerLoop].Area))
+            {
+                outerLoop = i;
+            }
+        }
+
+        if (outerLoop < 0)
+        {
+            for (int i = 0; i < loops.Count; i++)
+            {
+                if (outerLoop < 0 || loops[i].Area > loops[outerLoop].Area)
+                {
+                    outerLoop = i;
+                }
+            }
+        }
+
+        // On periodic surfaces, shift each hole's U into the outer loop's period window so holes
+        // and outer share one continuous parameter range before triangulation.
+        if (periodic && outerLoop >= 0)
+        {
+            double outerMeanU = MeanU(loops[outerLoop].Uv);
+            for (int i = 0; i < loops.Count; i++)
+            {
+                if (i == outerLoop)
+                {
+                    continue;
+                }
+
+                double shift = System.Math.Round((outerMeanU - MeanU(loops[i].Uv)) / period) * period;
+                if (shift != 0)
+                {
+                    for (int k = 0; k < loops[i].Uv.Count; k++)
+                    {
+                        loops[i].Uv[k] = (loops[i].Uv[k].U + shift, loops[i].Uv[k].V);
+                    }
+                }
+            }
+        }
+
+        var uv = new List<(double U, double V)>();
+        var positions = new List<Vec3>();
+        var normals = new List<Vec3>();
+        List<int> outerIndices = [];
+        var holeIndices = new List<List<int>>();
+        for (int i = 0; i < loops.Count; i++)
+        {
+            var ring = new List<int>(loops[i].Uv.Count);
+            for (int k = 0; k < loops[i].Uv.Count; k++)
+            {
+                ring.Add(uv.Count);
+                uv.Add(loops[i].Uv[k]);
+                positions.Add(loops[i].Pos[k]);
+                normals.Add(loops[i].Nrm[k]);
+            }
+
+            if (i == outerLoop)
             {
                 outerIndices = ring;
-                outerAnchorU = ring.Count > 0 ? uv[ring[0]].U : 0;
-                outerAssigned = true;
             }
             else
             {
@@ -205,37 +271,116 @@ public sealed class Tessellator
         List<int> tris = Triangulator2D.Triangulate(uv, outerIndices, holeIndices);
         if (tris.Count == 0)
         {
+            FaceLog.Add(new FaceTessellationInfo(face.Face.Id, surfaceName, face.Loops.Count, outerPoints, 0, "zero-triangles"));
             return;
         }
 
         Rgba color = _colors.ColorFor(face.Face.Id) ?? bodyColor ?? DefaultColor;
         var material = new Material(color);
 
-        int baseIndex = mb.VertexCount;
+        // Weld this face's own vertices by 3D position so the parameter-space seam (u = ±π) and
+        // pole duplicates collapse to shared vertices, giving a manifold face interior.
+        var weld = new int[positions.Count];
+        var weldedPos = new List<Vec3>(positions.Count);
+        var weldedNrm = new List<Vec3>(positions.Count);
+        var lookup = new Dictionary<(long, long, long), int>();
         for (int i = 0; i < positions.Count; i++)
         {
-            mb.AddVertex(positions[i], normals[i]);
+            (long, long, long) key = Quantize(positions[i]);
+            if (lookup.TryGetValue(key, out int existing))
+            {
+                weld[i] = existing;
+            }
+            else
+            {
+                weld[i] = weldedPos.Count;
+                lookup[key] = weldedPos.Count;
+                weldedPos.Add(positions[i]);
+                weldedNrm.Add(normals[i]);
+            }
+        }
+
+        int baseIndex = mb.VertexCount;
+        for (int i = 0; i < weldedPos.Count; i++)
+        {
+            mb.AddVertex(weldedPos[i], weldedNrm[i]);
         }
 
         mb.BeginPart(material, face.Face.Id);
+        int emitted = 0;
         for (int t = 0; t < tris.Count; t += 3)
         {
-            int a = baseIndex + tris[t];
-            int b = baseIndex + tris[t + 1];
-            int c = baseIndex + tris[t + 2];
+            int wa = weld[tris[t]];
+            int wb = weld[tris[t + 1]];
+            int wc = weld[tris[t + 2]];
+            if (wa == wb || wb == wc || wc == wa)
+            {
+                continue; // collapsed to a sliver after welding
+            }
+
+            Vec3 geoNormal = (weldedPos[wb] - weldedPos[wa]).Cross(weldedPos[wc] - weldedPos[wa]);
+            if (geoNormal.LengthSquared < 1e-20)
+            {
+                continue; // degenerate (e.g. at a pole)
+            }
+
+            int a = baseIndex + wa;
+            int b = baseIndex + wb;
+            int c = baseIndex + wc;
 
             // Orient the triangle so its geometric normal agrees with the vertex (surface) normal.
-            Vec3 geoNormal = (positions[tris[t + 1]] - positions[tris[t]]).Cross(positions[tris[t + 2]] - positions[tris[t]]);
-            if (geoNormal.Dot(normals[tris[t]]) < 0)
+            if (geoNormal.Dot(weldedNrm[wa]) < 0)
             {
                 (b, c) = (c, b);
             }
 
             mb.AddTriangle(a, b, c);
+            emitted++;
         }
 
         mb.EndPart();
         TriangulatedFaceCount++;
+        FaceLog.Add(new FaceTessellationInfo(face.Face.Id, surfaceName, face.Loops.Count, outerPoints, emitted, "ok"));
+    }
+
+    private static (long, long, long) Quantize(Vec3 p)
+    {
+        // ~1e-6 model-unit grid: collapses exactly-coincident seam/pole vertices without merging
+        // genuinely distinct points on these mm-scale parts.
+        const double scale = 1e6;
+        return (
+            (long)System.Math.Round(p.X * scale),
+            (long)System.Math.Round(p.Y * scale),
+            (long)System.Math.Round(p.Z * scale));
+    }
+
+    private static double SignedArea(List<(double U, double V)> loop)
+    {
+        double area = 0;
+        for (int i = 0; i < loop.Count; i++)
+        {
+            (double U, double V) a = loop[i];
+            (double U, double V) b = loop[(i + 1) % loop.Count];
+            area += (a.U * b.V) - (b.U * a.V);
+        }
+
+        return area * 0.5;
+    }
+
+    private static double MeanU(List<(double U, double V)> loop)
+    {
+        if (loop.Count == 0)
+        {
+            return 0;
+        }
+
+        double sum = 0;
+        foreach ((double u, double _) in loop)
+        {
+            sum += u;
+        }
+
+        return sum / loop.Count;
     }
 
     private static double Unwrap(double u, double reference, double period)

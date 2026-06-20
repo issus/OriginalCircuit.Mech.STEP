@@ -168,12 +168,17 @@ internal static class Triangulator2D
     {
         var triangles = new List<int>();
         var idx = new List<int>(polygon);
-        int guard = idx.Count * idx.Count + 10;
+        int guard = (idx.Count * idx.Count) + 10;
 
         while (idx.Count >= 3 && guard-- > 0)
         {
-            bool earClipped = false;
             int n = idx.Count;
+
+            // Choose the BEST valid ear (smallest longest-edge) rather than the first. This
+            // avoids fanning a thin high-aspect strip (e.g. a short cylinder wall) off a single
+            // corner — which would otherwise chord flat "lids" across the surface.
+            int bestI = -1;
+            double bestScore = double.MaxValue;
             for (int i = 0; i < n; i++)
             {
                 int i0 = idx[(i - 1 + n) % n];
@@ -185,46 +190,111 @@ internal static class Triangulator2D
 
                 if (Cross(a, b, c) <= 1e-14)
                 {
-                    continue; // reflex or collinear (not a convex ear)
+                    continue; // reflex or collinear: not a convex ear
                 }
 
-                bool contains = false;
-                for (int j = 0; j < n; j++)
-                {
-                    int ij = idx[j];
-                    if (ij == i0 || ij == i1 || ij == i2)
-                    {
-                        continue;
-                    }
-
-                    if (PointInTriangle(v[ij], a, b, c))
-                    {
-                        contains = true;
-                        break;
-                    }
-                }
-
-                if (contains)
+                if (ContainsAnyVertex(v, idx, n, i0, i1, i2, a, b, c))
                 {
                     continue;
                 }
 
-                triangles.Add(i0);
-                triangles.Add(i1);
-                triangles.Add(i2);
-                idx.RemoveAt(i);
-                earClipped = true;
-                break;
+                double score = LongestEdgeSquared(a, b, c);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestI = i;
+                }
             }
 
-            if (!earClipped)
+            if (bestI < 0)
             {
-                break; // degenerate remainder; stop rather than loop forever
+                // No convex ear found (degenerate/near-collinear remainder). Clip the corner with
+                // the largest absolute cross product to keep making progress instead of leaving a
+                // hole; tiny degenerate triangles are harmless.
+                bestI = FallbackCorner(v, idx, n);
+                if (bestI < 0)
+                {
+                    break;
+                }
             }
+
+            int p0 = idx[(bestI - 1 + n) % n];
+            int p1 = idx[bestI];
+            int p2 = idx[(bestI + 1) % n];
+            triangles.Add(p0);
+            triangles.Add(p1);
+            triangles.Add(p2);
+            idx.RemoveAt(bestI);
         }
 
         return triangles;
     }
+
+    private static bool ContainsAnyVertex(
+        IReadOnlyList<(double U, double V)> v, List<int> idx, int n,
+        int i0, int i1, int i2, (double U, double V) a, (double U, double V) b, (double U, double V) c)
+    {
+        for (int j = 0; j < n; j++)
+        {
+            int ij = idx[j];
+            if (ij == i0 || ij == i1 || ij == i2)
+            {
+                continue;
+            }
+
+            (double U, double V) p = v[ij];
+
+            // Skip vertices that coincide in position with an ear corner. Hole bridges introduce
+            // duplicate vertices at the same coordinates; comparing only by list index leaves
+            // those duplicates blocking every ear, which breaks any polygon with >1 hole.
+            if (Coincident(p, a) || Coincident(p, b) || Coincident(p, c))
+            {
+                continue;
+            }
+
+            if (PointInTriangle(p, a, b, c))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int FallbackCorner(IReadOnlyList<(double U, double V)> v, List<int> idx, int n)
+    {
+        int best = -1;
+        double bestAbs = -1;
+        for (int i = 0; i < n; i++)
+        {
+            double area = System.Math.Abs(Cross(v[idx[(i - 1 + n) % n]], v[idx[i]], v[idx[(i + 1) % n]]));
+            if (area > bestAbs)
+            {
+                bestAbs = area;
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    private static double LongestEdgeSquared((double U, double V) a, (double U, double V) b, (double U, double V) c)
+    {
+        double ab = Dist2(a, b);
+        double bc = Dist2(b, c);
+        double ca = Dist2(c, a);
+        return System.Math.Max(ab, System.Math.Max(bc, ca));
+    }
+
+    private static double Dist2((double U, double V) a, (double U, double V) b)
+    {
+        double du = a.U - b.U;
+        double dv = a.V - b.V;
+        return (du * du) + (dv * dv);
+    }
+
+    private static bool Coincident((double U, double V) a, (double U, double V) b) =>
+        System.Math.Abs(a.U - b.U) < 1e-9 && System.Math.Abs(a.V - b.V) < 1e-9;
 
     private static double Cross((double U, double V) a, (double U, double V) b, (double U, double V) c) =>
         ((b.U - a.U) * (c.V - a.V)) - ((b.V - a.V) * (c.U - a.U));

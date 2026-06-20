@@ -8,13 +8,13 @@ public sealed class TessellationOptions
 {
     /// <summary>
     /// Maximum allowed chord deviation between the true curve/surface and the mesh, in model
-    /// units (mm for these parts). Smaller is finer. Default 0.05 mm, suitable for mm-scale
-    /// electronics components.
+    /// units (mm for these parts). Smaller is finer. Default 0.02 mm: adaptive, so sub-mm pins
+    /// and large barrels both round out smoothly on mm-scale electronics components.
     /// </summary>
-    public double ChordTolerance { get; init; } = 0.05;
+    public double ChordTolerance { get; init; } = 0.02;
 
     /// <summary>Minimum number of segments used for a full circle/curved span.</summary>
-    public int MinCurveSegments { get; init; } = 6;
+    public int MinCurveSegments { get; init; } = 8;
 
     /// <summary>Upper bound on segments for any single curved span (runaway guard).</summary>
     public int MaxCurveSegments { get; init; } = 360;
