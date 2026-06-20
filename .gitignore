@@ -167,7 +167,9 @@ AutoTest.Net/
 .sass-cache/
 
 # Installshield output folder
-[Ee]xpress/
+# NOTE: the stock VisualStudio.gitignore lists "[Ee]xpress/" here. Removed on purpose:
+# this project is built around the EXPRESS (ISO 10303-11) schema language and legitimately
+# has source directories named Express/. We do not use InstallShield.
 
 # DocProject is a documentation generator add-in
 DocProject/buildhelp/

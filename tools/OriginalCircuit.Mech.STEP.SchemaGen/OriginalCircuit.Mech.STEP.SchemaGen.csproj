@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    EXPRESS (ISO 10303-11) -> C# generator. A build-time dev tool: it parses the AP214
+    EXPRESS schema and emits the typed entity classes for OriginalCircuit.Mech.STEP.Schema.
+    Not shipped as a package.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>OriginalCircuit.Mech.STEP.SchemaGen</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OriginalCircuit.Mech.STEP.SchemaGen.Tests" />
+  </ItemGroup>
+
+  <!-- Referenced only for the validate cross-check (param count vs flattened attributes). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Core\OriginalCircuit.Mech.STEP.Core.csproj" />
+  </ItemGroup>
+
+</Project>
