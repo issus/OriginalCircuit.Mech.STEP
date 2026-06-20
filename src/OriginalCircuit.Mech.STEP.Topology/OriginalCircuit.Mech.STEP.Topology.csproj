@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Topology: traverses the B-rep shell/face/loop/edge graph and resolves all orientation
+    flags into oriented 3D boundary polylines per face. Edge polylines are sampled once per
+    edge (shared between the two adjacent faces) so the resulting boundaries are watertight.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Topology</PackageId>
+    <Description>B-rep topology traversal for OriginalCircuit.Mech.STEP: shell/face/loop/edge walking with orientation resolution into watertight oriented boundary polylines.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Topology</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Geometry\OriginalCircuit.Mech.STEP.Geometry.csproj" />
+  </ItemGroup>
+
+</Project>

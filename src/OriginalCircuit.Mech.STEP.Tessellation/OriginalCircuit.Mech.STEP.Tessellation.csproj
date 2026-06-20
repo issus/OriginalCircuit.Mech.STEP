@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tessellation: B-rep -> watertight triangle mesh with per-face colour, plus the scene-node
+    hierarchy. Its public mesh/material/node types are the stable contract consumed by the
+    external OriginalCircuit.Mech.GLTF library; design changes here are contract changes.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Tessellation</PackageId>
+    <Description>B-rep tessellation for OriginalCircuit.Mech.STEP: converts solids to watertight triangle meshes with per-face materials and a scene-node hierarchy. This mesh contract is the input for the external OriginalCircuit.Mech.GLTF library.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Tessellation</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OriginalCircuit.Mech.STEP.Tessellation.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Topology\OriginalCircuit.Mech.STEP.Topology.csproj" />
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Assembly\OriginalCircuit.Mech.STEP.Assembly.csproj" />
+  </ItemGroup>
+
+</Project>
