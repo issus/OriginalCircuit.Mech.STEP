@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OriginalCircuit.Mech.STEP.Core/OriginalCircuit.Mech.STEP.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OriginalCircuit.Mech.STEP.Core.Tests/OriginalCircuit.Mech.STEP.Core.Tests.csproj" />
+  </Folder>
+</Solution>

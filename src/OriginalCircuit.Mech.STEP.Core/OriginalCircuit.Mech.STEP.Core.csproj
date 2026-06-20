@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Core: Part21 (ISO 10303-21) tokenizer + lossless, ordered, ID-keyed
+    syntactic model + byte-faithful re-serializer. Knows nothing about AP214
+    semantics. This is the foundation every other package sits on, and it can
+    be consumed standalone for lossless STEP editing with no geometry.
+
+    Common settings (TargetFramework, Nullable, analyzers, package metadata)
+    come from Directory.Build.props at the repo root.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Core</PackageId>
+    <Description>Pure-managed, lossless reader/writer for the ISO 10303-21 (STEP Part 21) exchange structure: tokenizer, ordered ID-keyed entity table, and byte-faithful re-serialization. Foundation of the OriginalCircuit.Mech.STEP library.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OriginalCircuit.Mech.STEP.Core.Tests" />
+  </ItemGroup>
+
+</Project>
