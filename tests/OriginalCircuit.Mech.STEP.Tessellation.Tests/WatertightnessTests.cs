@@ -47,8 +47,10 @@ public sealed class WatertightnessTests
         Comparer<(long, long, long)>.Default.Compare(a, b);
 
     [Theory]
-    [InlineData("connector-molex-734150963.step")] // closed solid: planes + cylinders + cones
-    [InlineData("bspline-simple-keystone.step")]   // closed solid incl. B-spline surfaces
+    [InlineData("connector-molex-734150963.step")]  // closed solid: planes + cylinders + cones
+    [InlineData("bspline-simple-keystone.step")]    // closed solid incl. B-spline surfaces
+    [InlineData("bga-micron-96ball.step")]          // 96 ball caps + multi-hole cap planes
+    [InlineData("bspline-rational-mallory.step")]   // closed solid incl. v-periodic B-spline bands
     public void Closed_solid_meshes_are_watertight_manifolds(string fixture)
     {
         var tess = new Tessellator(StepModel.Load(Path(fixture)));
@@ -70,18 +72,17 @@ public sealed class WatertightnessTests
     [Fact]
     public void Cap_face_with_multiple_holes_triangulates_completely()
     {
-        // The BGA has planar cap faces pierced by many circular holes (where ball/pin barrels
-        // meet the cap). Regression for the multi-hole triangulation fix: no large boundary gap.
+        // The BGA has planar cap faces pierced by ~48 circular holes each (where ball barrels meet
+        // the cap). The bridged ear-clip overlapped triangles there; the constrained-Delaunay
+        // fallback closes them cleanly, so the whole multi-hole cap is now watertight.
         var tess = new Tessellator(StepModel.Load(Path("bga-micron-96ball.step")));
         SceneNode scene = tess.TessellateScene();
 
         TriangleMesh mesh = scene.Children.First(c => c.Mesh is not null).Mesh!;
-        (int boundary, _) = EdgeStats(mesh);
+        (int boundary, int nonManifold) = EdgeStats(mesh);
 
-        // Before the fix this was ~208 open edges (whole hole rings missing). A few open edges
-        // remain on the large multi-hole cap plane (a separate ear-clipping limitation), but the
-        // hole rings themselves close.
-        Assert.True(boundary < 16, $"expected the cap holes to close, got {boundary} boundary edges");
+        Assert.Equal(0, boundary);
+        Assert.Equal(0, nonManifold);
     }
 
     [Fact]

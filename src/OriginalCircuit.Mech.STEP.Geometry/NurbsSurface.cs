@@ -18,20 +18,29 @@ public sealed class NurbsSurface : ISurfaceEvaluator
     private readonly double[,] _weights;
     private readonly int _nu; // last u control-point index
     private readonly int _nv; // last v control-point index
+    private readonly bool _uClosed;
+    private readonly bool _vClosed;
 
-    /// <summary>Creates a B-spline surface. <paramref name="weights"/> may be null (non-rational).</summary>
+    /// <summary>Creates a B-spline surface. <paramref name="weights"/> may be null (non-rational).
+    /// <paramref name="uClosed"/>/<paramref name="vClosed"/> mark the STEP <c>u_closed</c>/
+    /// <c>v_closed</c> flags: a closed direction is periodic, so its boundary seam must be unwrapped
+    /// and stitched when tessellating.</summary>
     public NurbsSurface(
         int degreeU,
         int degreeV,
         IReadOnlyList<IReadOnlyList<Vec3>> controlPoints,
         double[] uKnots,
         double[] vKnots,
-        IReadOnlyList<IReadOnlyList<double>>? weights = null)
+        IReadOnlyList<IReadOnlyList<double>>? weights = null,
+        bool uClosed = false,
+        bool vClosed = false)
     {
         _pu = degreeU;
         _pv = degreeV;
         _uKnots = uKnots;
         _vKnots = vKnots;
+        _uClosed = uClosed;
+        _vClosed = vClosed;
 
         int rows = controlPoints.Count;
         int cols = rows > 0 ? controlPoints[0].Count : 0;
@@ -159,7 +168,28 @@ public sealed class NurbsSurface : ISurfaceEvaluator
     /// <inheritdoc/>
     public bool IsPeriodicU(out double period)
     {
-        period = 0;
-        return false; // B-spline surfaces here are clamped/non-periodic.
+        if (!_uClosed)
+        {
+            period = 0;
+            return false;
+        }
+
+        ((double uMin, double uMax), _) = Domain;
+        period = uMax - uMin;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public bool IsPeriodicV(out double period)
+    {
+        if (!_vClosed)
+        {
+            period = 0;
+            return false;
+        }
+
+        (_, (double vMin, double vMax)) = Domain;
+        period = vMax - vMin;
+        return true;
     }
 }

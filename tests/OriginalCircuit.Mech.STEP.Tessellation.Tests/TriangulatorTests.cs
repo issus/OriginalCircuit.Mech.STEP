@@ -62,4 +62,65 @@ public sealed class TriangulatorTests
         Assert.True(ccw);
         Assert.Equal(4, count); // 6-vertex simple polygon -> 4 triangles
     }
+
+    [Fact]
+    public void Many_holes_triangulate_without_overlap_or_gap()
+    {
+        // A row of square holes hugging the bottom edge defeats bridged ear-clipping (bridges
+        // collide, producing overlapping triangles); the constrained-Delaunay fallback must
+        // recover a valid mesh. Net area = 100 - 5*(0.5*0.5) = 98.75.
+        var verts = new List<(double, double)> { (0, 0), (10, 0), (10, 10), (0, 10) };
+        var holes = new List<int[]>();
+        for (int i = 0; i < 5; i++)
+        {
+            double x0 = 1 + (i * 1.8);
+            int b = verts.Count;
+            verts.Add((x0, 0.25));
+            verts.Add((x0, 0.75));
+            verts.Add((x0 + 0.5, 0.75));
+            verts.Add((x0 + 0.5, 0.25));
+            holes.Add([b, b + 1, b + 2, b + 3]); // CW
+        }
+
+        AssertValidTriangulation(verts.ToArray(), [0, 1, 2, 3], holes.ToArray(), 98.75);
+    }
+
+    [Fact]
+    public void Constrained_delaunay_directly_triangulates_a_square_with_a_hole()
+    {
+        // Exercises the fallback path in isolation. 4x4 outer, 2x2 hole -> net area 12.
+        (double, double)[] verts =
+        [
+            (0, 0), (4, 0), (4, 4), (0, 4),
+            (1, 1), (1, 3), (3, 3), (3, 1),
+        ];
+        List<int> tris = ConstrainedDelaunay.Triangulate(verts, [0, 1, 2, 3], [(IReadOnlyList<int>)[4, 5, 6, 7]]);
+        AssertValid(verts, tris, 12.0);
+    }
+
+    private static void AssertValidTriangulation((double, double)[] verts, int[] outer, int[][] holes, double expectedArea)
+    {
+        List<int> tris = Triangulator2D.Triangulate(verts, outer, holes.Select(h => (IReadOnlyList<int>)h).ToList());
+        AssertValid(verts, tris, expectedArea);
+    }
+
+    /// <summary>Asserts the triangulation is a valid partition: every triangle CCW, net area as
+    /// expected, and no directed edge repeated (which would mean overlapping/duplicate triangles).</summary>
+    private static void AssertValid((double, double)[] verts, List<int> tris, double expectedArea)
+    {
+        Assert.True(tris.Count > 0, "no triangles produced");
+
+        var directed = new HashSet<((double, double), (double, double))>();
+        double area = 0;
+        for (int t = 0; t < tris.Count; t += 3)
+        {
+            (double, double) a = verts[tris[t]], b = verts[tris[t + 1]], c = verts[tris[t + 2]];
+            Assert.True(Cross(a, b, c) > 0, "triangle is not CCW");
+            area += Cross(a, b, c) / 2;
+            Assert.True(directed.Add((a, b)) && directed.Add((b, c)) && directed.Add((c, a)),
+                "a directed edge repeated -> overlapping or duplicate triangle");
+        }
+
+        Assert.Equal(expectedArea, area, 6);
+    }
 }

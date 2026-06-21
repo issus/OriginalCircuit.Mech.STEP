@@ -52,7 +52,9 @@ public static class NurbsBuilder
                 Vec3[][] ctrl = bss.ControlPointsList.Select(row => row.Select(Placements.ToVec3).ToArray()).ToArray();
                 double[] uKnots = BSplineMath.ExpandKnots(bss.UKnots, bss.UMultiplicities);
                 double[] vKnots = BSplineMath.ExpandKnots(bss.VKnots, bss.VMultiplicities);
-                return new NurbsSurface(bss.UDegree, bss.VDegree, ctrl, uKnots, vKnots);
+                return new NurbsSurface(
+                    bss.UDegree, bss.VDegree, ctrl, uKnots, vKnots,
+                    uClosed: bss.UClosed == StepLogical.True, vClosed: bss.VClosed == StepLogical.True);
             }
 
             case StepComplexInstance complex when Record(complex, "B_SPLINE_SURFACE_WITH_KNOTS") is { } withKnots
@@ -68,7 +70,11 @@ public static class NurbsBuilder
                 double[][]? weights = Record(complex, "RATIONAL_B_SPLINE_SURFACE") is { } rational
                     ? ReadDoubleGrid(rational.Parameters, 0)
                     : null;
-                return new NurbsSurface(uDeg, vDeg, ctrl, uKnots, vKnots, weights);
+                // In the complex form the B_SPLINE_SURFACE record has no leading name, so
+                // u_closed/v_closed are parameters 4 and 5.
+                return new NurbsSurface(
+                    uDeg, vDeg, ctrl, uKnots, vKnots, weights,
+                    uClosed: ReadLogicalTrue(basic.Parameters, 4), vClosed: ReadLogicalTrue(basic.Parameters, 5));
             }
 
             default:
@@ -91,6 +97,9 @@ public static class NurbsBuilder
 
     private static int ReadInt(IReadOnlyList<StepValue> p, int i) =>
         i < p.Count && p[i] is StepInteger v ? (int)v.Value : 0;
+
+    private static bool ReadLogicalTrue(IReadOnlyList<StepValue> p, int i) =>
+        i < p.Count && p[i] is StepEnumeration e && string.Equals(e.Name, "T", StringComparison.Ordinal);
 
     private static int[] ReadInts(IReadOnlyList<StepValue> p, int i) =>
         i < p.Count && p[i] is StepList list

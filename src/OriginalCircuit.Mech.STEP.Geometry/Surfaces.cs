@@ -23,6 +23,17 @@ public interface ISurfaceEvaluator
 
     /// <summary>True if the surface is periodic in <c>u</c> with the returned period (e.g. 2π).</summary>
     bool IsPeriodicU(out double period);
+
+    /// <summary>
+    /// True if the surface is periodic in <c>v</c> with the returned period. Defaults to false; the
+    /// analytic surfaces here are periodic (if at all) only in <c>u</c>, but a closed B-spline can
+    /// be periodic in <c>v</c>.
+    /// </summary>
+    bool IsPeriodicV(out double period)
+    {
+        period = 0;
+        return false;
+    }
 }
 
 /// <summary>Builds <see cref="ISurfaceEvaluator"/>s from typed STEP surfaces.</summary>
