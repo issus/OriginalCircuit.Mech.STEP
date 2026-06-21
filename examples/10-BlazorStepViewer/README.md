@@ -1,19 +1,26 @@
-# 10 · Blazor STEP viewer (3-view + isometric SVGs)
+# 10 · Blazor STEP viewer (3-view + isometric)
 
 A small **ASP.NET Core Blazor Server** web app: drop a STEP file in the browser and instantly get
-its **three orthographic views** (front, top, right) plus an **isometric view**, rendered as
-outline SVGs — all server-side, pure-managed, no GPU.
+its **three orthographic views** (front, top, right) plus an **isometric view** — as either clean
+**outline** drawings (SVG) or shaded **realistic** renders (PNG), switchable with a toggle. All
+server-side, pure-managed, no GPU.
 
-![what it looks like](docs/screenshot.png)
+| Outline | Realistic |
+| --- | --- |
+| ![outline mode](docs/screenshot.png) | ![realistic mode](docs/screenshot-realistic.png) |
 
 ## What it shows
 
 - A complete **Blazor Web App** (Interactive Server render mode) consuming the library.
 - **Drag-and-drop / file-picker upload** with `<InputFile>` (styled as a drop zone).
+- A **render-style toggle** (Outline ↔ Realistic) that re-renders the already-loaded model with no
+  re-upload.
 - Parsing uploaded bytes with **`StepFile.ParseBytes`**, tessellating once, and rendering four
-  outline SVGs with **`OutlineRenderer.RenderSvg`** (see `Services/StepViewService.cs`).
+  views per style (see `Services/StepViewService.cs`):
+  - **Outline** → vector SVG via `OutlineRenderer.RenderSvg` (hidden-line removed).
+  - **Realistic** → shaded PNG via `Renderer.Render` (Lambert shading, 2× super-sampled).
 - Reporting model metadata (schema, entity count, meshed/skipped faces, triangle count, size).
-- Showing SVGs inline (`MarkupString`) and offering per-view **download** links via data URIs.
+- Showing SVGs inline (`MarkupString`) or PNGs via `<img>`, with per-view **download** links.
 - "Try a sample" buttons backed by the bundled sample models.
 
 ## Run it
@@ -33,21 +40,25 @@ StepFile file = StepFile.ParseBytes(stepBytes);   // parse uploaded bytes (lossl
 var model = new StepModel(file);
 
 var tess = new Tessellator(model);
-SceneNode scene = tess.TessellateScene();          // tessellate once...
+SceneNode scene = tess.TessellateScene();          // tessellate once, reuse for all views
 
-// ...then render four outline SVGs, one per view direction:
-var opts = new OutlineOptions
-{
-    Orthographic = true,
-    ViewDirection = new Vec3(0, 1, 0),   // front (top = (0,0,-1), right = (-1,0,0))
-    Up = new Vec3(0, 0, 1),
-    Background = new Rgba(0, 0, 0, 0),   // transparent
-};
-string svg = OutlineRenderer.RenderSvg(scene, opts);
+// Each view is the same scene from a different direction. Front = +Y, top = -Z, right = -X,
+// isometric = (-1,-1,-0.8). Then, per the chosen style:
+
+// Outline → vector SVG with hidden-line removal:
+var outline = new OutlineOptions { Orthographic = true, ViewDirection = dir, Up = up,
+                                   Background = new Rgba(0, 0, 0, 0) };
+string svg = OutlineRenderer.RenderSvg(scene, outline);
+
+// Realistic → shaded PNG (perspective for the isometric view):
+var shaded = new RenderOptions { Width = w, Height = h, Orthographic = !isometric,
+                                 ViewDirection = dir, Up = up, Ambient = 0.35 };
+byte[] png = Renderer.Render(scene, shaded).ToPng();
 ```
 
 The page ([`Components/Pages/Home.razor`](Components/Pages/Home.razor)) reads the uploaded stream,
-calls the service off the UI thread with `Task.Run`, and renders the returned SVG strings inline.
+calls the service off the UI thread with `Task.Run`, keeps the uploaded bytes so the **Outline /
+Realistic** toggle can re-render instantly, and shows each view inline (SVG) or via `<img>` (PNG).
 
 Because rendering is pure-managed and deterministic, this same code runs unchanged in a container,
 behind a queue, or as a batch job — see the headless equivalent in
@@ -61,7 +72,7 @@ behind a queue, or as a batch job — see the headless equivalent in
 ├─ Components/
 │  ├─ App.razor / Routes.razor      # document + router
 │  ├─ Layout/MainLayout.razor
-│  └─ Pages/Home.razor              # the drop-zone UI (interactive server)
-├─ Services/StepViewService.cs      # STEP bytes -> four view SVGs
+│  └─ Pages/Home.razor              # the drop-zone UI + style toggle (interactive server)
+├─ Services/StepViewService.cs      # STEP bytes -> four views (outline SVG or shaded PNG)
 └─ wwwroot/app.css                  # styling
 ```
