@@ -69,9 +69,9 @@ Core ─ Schema ─ Geometry ─ Topology ─ Tessellation ─ Render
 - **Mesh** to triangles (e.g. to feed a glTF exporter)? → `Tessellation`.
 - **Render** to PNG/SVG/outline? → `Render`.
 
-> Tessellation and rendering currently mesh **analytic** faces (plane, cylinder, cone, sphere,
-> torus). Faces on B-spline surfaces are skipped (and counted), never dropped — so models built
-> mostly from NURBS surfaces render sparsely. The BGA, DFN, and Molex samples render richly.
+> Tessellation meshes both **analytic** surfaces (plane, cylinder, cone, sphere, torus) and
+> **B-spline/NURBS** surfaces, so all five bundled samples tessellate and render. Any face the
+> mesher can't handle is counted (reported as "skipped"), never silently dropped.
 
 ## Recommended path
 
