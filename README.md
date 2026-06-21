@@ -30,16 +30,16 @@ generic and reusable by anyone working with STEP data.
 The library ships as several NuGet packages so consumers take only what they need (for
 example, lossless STEP editing with no geometry or renderer):
 
-| Package | Responsibility | Status |
+| Package | Responsibility |
 | --- | --- | --- |
-| `OriginalCircuit.Mech.STEP.Core` | Part 21 tokenizer + lossless, ordered, ID-keyed model + byte-faithful re-serializer + byte-stable mutation | ✅ M0/M6 |
-| `OriginalCircuit.Mech.STEP.Schema` | EXPRESS-generated typed entities + reference-resolving typed graph (view over Core) | ✅ M1 |
-| `OriginalCircuit.Mech.STEP.Geometry` | Double-precision math, placement→matrix, analytic + B-spline/NURBS surface & curve evaluators | ✅ M2/M4 |
-| `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution, watertight edge sampling | ✅ M3 |
-| `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | ✅ M3 |
-| `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | ✅ M2 |
-| `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | ✅ M5 |
-| `OriginalCircuit.Mech.STEP.Build` | Fluent creation API: build new models, geometry, and solids (e.g. boxes) | ✅ M6 |
+| `OriginalCircuit.Mech.STEP.Core` | Part 21 tokenizer + lossless, ordered, ID-keyed model + byte-faithful re-serializer + byte-stable mutation |
+| `OriginalCircuit.Mech.STEP.Schema` | EXPRESS-generated typed entities + reference-resolving typed graph (view over Core) |
+| `OriginalCircuit.Mech.STEP.Geometry` | Double-precision math, placement→matrix, analytic + B-spline/NURBS surface & curve evaluators | 
+| `OriginalCircuit.Mech.STEP.Topology` | Shell/face/loop traversal, orientation resolution, watertight edge sampling | 
+| `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | 
+| `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | 
+| `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | 
+| `OriginalCircuit.Mech.STEP.Build` | Fluent creation API: build new models, geometry, and solids (e.g. boxes) | 
 
 ## Quick start (Core)
 
