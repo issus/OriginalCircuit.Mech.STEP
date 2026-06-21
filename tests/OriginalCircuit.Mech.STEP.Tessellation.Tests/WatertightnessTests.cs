@@ -12,26 +12,39 @@ public sealed class WatertightnessTests
 {
     private static string Path(string name) => System.IO.Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
+    // Quantise a position to an exact integer grid (1e-6 model units). Used as the vertex key for
+    // edge counting. A *tuple* key (not a hashed scalar) is essential: an XOR-of-scalars hash
+    // collides for the symmetrically repeated geometry in these parts (e.g. the 96 mirrored BGA
+    // balls), which silently fuses distinct edges and reports phantom non-manifold counts.
+    private static (long, long, long) Quantize(Vec3 p) => (
+        (long)System.Math.Round(p.X * 1e6),
+        (long)System.Math.Round(p.Y * 1e6),
+        (long)System.Math.Round(p.Z * 1e6));
+
     private static (int Boundary, int NonManifold) EdgeStats(TriangleMesh mesh)
     {
-        long Key(Vec3 p) => ((long)System.Math.Round(p.X * 1e6) * 73856093)
-            ^ ((long)System.Math.Round(p.Y * 1e6) * 19349663)
-            ^ ((long)System.Math.Round(p.Z * 1e6) * 83492791);
-
-        var use = new Dictionary<(long, long), int>();
+        var use = new Dictionary<((long, long, long), (long, long, long)), int>();
         for (int t = 0; t < mesh.Indices.Count; t += 3)
         {
-            long[] k = [Key(mesh.Positions[mesh.Indices[t]]), Key(mesh.Positions[mesh.Indices[t + 1]]), Key(mesh.Positions[mesh.Indices[t + 2]])];
+            (long, long, long)[] k =
+            [
+                Quantize(mesh.Positions[mesh.Indices[t]]),
+                Quantize(mesh.Positions[mesh.Indices[t + 1]]),
+                Quantize(mesh.Positions[mesh.Indices[t + 2]]),
+            ];
             for (int e = 0; e < 3; e++)
             {
-                long a = k[e], b = k[(e + 1) % 3];
-                var key = a < b ? (a, b) : (b, a);
+                (long, long, long) a = k[e], b = k[(e + 1) % 3];
+                var key = Compare(a, b) < 0 ? (a, b) : (b, a);
                 use[key] = use.GetValueOrDefault(key) + 1;
             }
         }
 
         return (use.Values.Count(c => c == 1), use.Values.Count(c => c > 2));
     }
+
+    private static int Compare((long, long, long) a, (long, long, long) b) =>
+        Comparer<(long, long, long)>.Default.Compare(a, b);
 
     [Theory]
     [InlineData("connector-molex-734150963.step")] // closed solid: planes + cylinders + cones
@@ -65,8 +78,73 @@ public sealed class WatertightnessTests
         TriangleMesh mesh = scene.Children.First(c => c.Mesh is not null).Mesh!;
         (int boundary, _) = EdgeStats(mesh);
 
-        // Before the fix this was ~208 open edges (whole hole rings missing). Now near-zero
-        // (a handful at sphere poles remains a known parameterization limit).
+        // Before the fix this was ~208 open edges (whole hole rings missing). A few open edges
+        // remain on the large multi-hole cap plane (a separate ear-clipping limitation), but the
+        // hole rings themselves close.
         Assert.True(boundary < 16, $"expected the cap holes to close, got {boundary} boundary edges");
+    }
+
+    [Fact]
+    public void Spherical_ball_faces_tessellate_as_watertight_caps()
+    {
+        // The 96 BGA solder balls are SPHERICAL_SURFACE faces whose boundary dips to the pole
+        // along a degenerate meridian "slit"; ear-clipping that in UV folds over the pole
+        // singularity and produced 48 non-manifold edges. The structured polar-cap tessellation
+        // must leave every sphere-incident edge manifold (shared by exactly two triangles).
+        var tess = new Tessellator(StepModel.Load(Path("bga-micron-96ball.step")));
+        SceneNode scene = tess.TessellateScene();
+
+        var sphericalFaces = tess.FaceLog
+            .Where(f => f.Surface.Contains("SPHERICAL", StringComparison.Ordinal))
+            .Select(f => f.FaceId)
+            .ToHashSet();
+        Assert.Equal(96, sphericalFaces.Count);
+
+        foreach (SceneNode node in scene.Children)
+        {
+            if (node.Mesh is not { } mesh)
+            {
+                continue;
+            }
+
+            Assert.Equal(0, NonManifoldEdgesIncidentToFaces(mesh, sphericalFaces));
+        }
+    }
+
+    /// <summary>
+    /// Counts non-manifold edges (shared by more than two triangles) that touch at least one
+    /// triangle originating from one of <paramref name="faceIds"/>.
+    /// </summary>
+    private static int NonManifoldEdgesIncidentToFaces(TriangleMesh mesh, HashSet<long> faceIds)
+    {
+        var triFace = new long[mesh.TriangleCount];
+        foreach (MeshPart part in mesh.Parts)
+        {
+            for (int t = part.IndexOffset / 3; t < (part.IndexOffset + part.IndexCount) / 3; t++)
+            {
+                triFace[t] = part.SourceFaceId;
+            }
+        }
+
+        var use = new Dictionary<((long, long, long), (long, long, long)), (int Count, bool Touches)>();
+        for (int t = 0; t < mesh.TriangleCount; t++)
+        {
+            bool touches = faceIds.Contains(triFace[t]);
+            (long, long, long)[] k =
+            [
+                Quantize(mesh.Positions[mesh.Indices[(t * 3) + 0]]),
+                Quantize(mesh.Positions[mesh.Indices[(t * 3) + 1]]),
+                Quantize(mesh.Positions[mesh.Indices[(t * 3) + 2]]),
+            ];
+            for (int e = 0; e < 3; e++)
+            {
+                (long, long, long) a = k[e], b = k[(e + 1) % 3];
+                var key = Compare(a, b) < 0 ? (a, b) : (b, a);
+                (int Count, bool Touches) cur = use.GetValueOrDefault(key);
+                use[key] = (cur.Count + 1, cur.Touches || touches);
+            }
+        }
+
+        return use.Values.Count(v => v.Count > 2 && v.Touches);
     }
 }

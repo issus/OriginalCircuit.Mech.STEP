@@ -157,6 +157,16 @@ public sealed class Tessellator
             return;
         }
 
+        // A sphere face that wraps the pole (a solder-ball cap) is singular in UV at the pole and
+        // cannot be ear-clipped without folding over itself. Tessellate it as a structured polar
+        // cap (latitude rings fanned to the pole) instead. Returns false for non-cap spheres.
+        if (eval is SphereSurface sphere
+            && TryBuildPolarCap(sphere, face, out List<Vec3> capPos, out List<Vec3> capNrm, out List<int> capTris))
+        {
+            EmitWelded(mb, face, bodyColor, surfaceName, outerPoints, capPos, capNrm, capTris);
+            return;
+        }
+
         bool periodic = eval.IsPeriodicU(out double period);
 
         // Project each loop to UV (continuity-unwrapped per loop on periodic surfaces) and keep
@@ -275,11 +285,21 @@ public sealed class Tessellator
             return;
         }
 
+        EmitWelded(mb, face, bodyColor, surfaceName, outerPoints, positions, normals, tris);
+    }
+
+    /// <summary>
+    /// Welds a face's triangulation by 3D position (collapsing the parameter-space seam and any
+    /// pole duplicates), orients each triangle outward by its surface normal, and appends it to
+    /// the mesh as one material part.
+    /// </summary>
+    private void EmitWelded(
+        MeshBuilder mb, FaceTopology face, Rgba? bodyColor, string surfaceName, int outerPoints,
+        List<Vec3> positions, List<Vec3> normals, List<int> tris)
+    {
         Rgba color = _colors.ColorFor(face.Face.Id) ?? bodyColor ?? DefaultColor;
         var material = new Material(color);
 
-        // Weld this face's own vertices by 3D position so the parameter-space seam (u = ±π) and
-        // pole duplicates collapse to shared vertices, giving a manifold face interior.
         var weld = new int[positions.Count];
         var weldedPos = new List<Vec3>(positions.Count);
         var weldedNrm = new List<Vec3>(positions.Count);
@@ -341,6 +361,181 @@ public sealed class Tessellator
         mb.EndPart();
         TriangulatedFaceCount++;
         FaceLog.Add(new FaceTessellationInfo(face.Face.Id, surfaceName, face.Loops.Count, outerPoints, emitted, "ok"));
+    }
+
+    /// <summary>One projected boundary-ring vertex of a spherical cap: its UV and 3D position.</summary>
+    private readonly record struct CapVertex(double U, double V, Vec3 Pos);
+
+    /// <summary>
+    /// Attempts to tessellate a spherical face that encircles one pole (a solder-ball cap) as a
+    /// structured polar cap. The boundary loop is the latitude ring plus a degenerate meridian
+    /// "slit" down to the pole and back; that slit is stripped to recover the clean ring, then
+    /// latitude bands are generated from the ring to the pole. Returns false (so the caller falls
+    /// back to ear-clipping) for spheres that are not a simple single-pole cap.
+    /// </summary>
+    private bool TryBuildPolarCap(
+        SphereSurface sphere, FaceTopology face,
+        out List<Vec3> positions, out List<Vec3> normals, out List<int> tris)
+    {
+        positions = [];
+        normals = [];
+        tris = [];
+
+        // A cap is a single boundary loop; holes (a pierced cap) keep the ear-clipping path.
+        if (face.Loops.Count != 1)
+        {
+            return false;
+        }
+
+        IReadOnlyList<Vec3> raw = face.Loops[0].Points;
+        if (raw.Count < 4)
+        {
+            return false;
+        }
+
+        const double halfPi = System.Math.PI / 2;
+        const double poleEps = 1e-3; // radians from ±π/2 that still counts as "at the pole"
+
+        // Project the boundary to UV and find which pole (if any) it reaches.
+        var ring = new List<CapVertex>(raw.Count);
+        double minV = double.MaxValue, maxV = double.MinValue;
+        foreach (Vec3 p in raw)
+        {
+            (double u, double v) = sphere.ProjectToUv(p);
+            ring.Add(new CapVertex(u, v, p));
+            minV = System.Math.Min(minV, v);
+            maxV = System.Math.Max(maxV, v);
+        }
+
+        bool south = minV <= -halfPi + poleEps;
+        bool north = maxV >= halfPi - poleEps;
+        if (south == north)
+        {
+            return false; // reaches both poles or neither: not a simple cap
+        }
+
+        double vPole = south ? -halfPi : halfPi;
+
+        // Collapse the meridian slit and the pole vertex, leaving the clean latitude ring.
+        StripSpurs(ring);
+        if (ring.Count < 3)
+        {
+            return false;
+        }
+
+        // The remaining ring must be a near-constant-latitude circle clear of the pole; anything
+        // else (a tilted or irregular cut) is left to the general ear-clipping path.
+        double rMinV = double.MaxValue, rMaxV = double.MinValue;
+        foreach (CapVertex c in ring)
+        {
+            if (System.Math.Abs(System.Math.Abs(c.V) - halfPi) < poleEps)
+            {
+                return false; // a pole vertex survived: not a clean ring
+            }
+
+            rMinV = System.Math.Min(rMinV, c.V);
+            rMaxV = System.Math.Max(rMaxV, c.V);
+        }
+
+        if (rMaxV - rMinV > 0.25)
+        {
+            return false; // not a latitude circle (≈14° of latitude spread)
+        }
+
+        double vRing = (rMinV + rMaxV) / 2;
+        if (System.Math.Abs(vRing - vPole) < 0.2)
+        {
+            return false; // ring sits on the pole: nothing to cap
+        }
+
+        int k = ring.Count;
+        int bands = System.Math.Max(1, _options.SegmentsForArc(sphere.Radius, System.Math.Abs(vPole - vRing)));
+
+        // Ring 0 = the exact boundary points, so the shared edge stays watertight with the
+        // neighbour face (both read the same cached edge polyline).
+        foreach (CapVertex c in ring)
+        {
+            positions.Add(c.Pos);
+            normals.Add(face.SameSense ? sphere.Normal(c.U, c.V) : -sphere.Normal(c.U, c.V));
+        }
+
+        // Interior rings 1..bands-1: same u columns, latitude stepped toward the pole.
+        for (int j = 1; j < bands; j++)
+        {
+            double v = vRing + ((vPole - vRing) * j / bands);
+            foreach (CapVertex c in ring)
+            {
+                positions.Add(sphere.Evaluate(c.U, v));
+                normals.Add(face.SameSense ? sphere.Normal(c.U, v) : -sphere.Normal(c.U, v));
+            }
+        }
+
+        int poleIndex = positions.Count;
+        positions.Add(sphere.Evaluate(ring[0].U, vPole));
+        normals.Add(face.SameSense ? sphere.Normal(ring[0].U, vPole) : -sphere.Normal(ring[0].U, vPole));
+
+        // Quad bands between successive rings (winding is fixed later from the surface normal).
+        for (int j = 0; j < bands - 1; j++)
+        {
+            int r0 = j * k;
+            int r1 = (j + 1) * k;
+            for (int i = 0; i < k; i++)
+            {
+                int i2 = (i + 1) % k;
+                tris.Add(r0 + i);
+                tris.Add(r0 + i2);
+                tris.Add(r1 + i2);
+                tris.Add(r0 + i);
+                tris.Add(r1 + i2);
+                tris.Add(r1 + i);
+            }
+        }
+
+        // Final fan from the innermost ring to the pole vertex.
+        int last = (bands - 1) * k;
+        for (int i = 0; i < k; i++)
+        {
+            int i2 = (i + 1) % k;
+            tris.Add(last + i);
+            tris.Add(last + i2);
+            tris.Add(poleIndex);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Removes the out-and-back meridian slit from a projected cap boundary by repeatedly dropping
+    /// any vertex that duplicates its successor, or whose two ring-neighbours are the same 3D point
+    /// (a spur tip). The slit and its pole vertex collapse, leaving the latitude ring.
+    /// </summary>
+    private static void StripSpurs(List<CapVertex> ring)
+    {
+        int guard = (ring.Count * 4) + 16;
+        bool changed = true;
+        while (changed && ring.Count >= 3 && guard-- > 0)
+        {
+            changed = false;
+            int n = ring.Count;
+            for (int i = 0; i < n; i++)
+            {
+                int next = (i + 1) % n;
+                if (ring[i].Pos.ApproximatelyEquals(ring[next].Pos, 1e-9))
+                {
+                    ring.RemoveAt(i); // consecutive duplicate
+                    changed = true;
+                    break;
+                }
+
+                int prev = (i - 1 + n) % n;
+                if (ring[prev].Pos.ApproximatelyEquals(ring[next].Pos, 1e-9))
+                {
+                    ring.RemoveAt(i); // spur tip: neighbours coincide
+                    changed = true;
+                    break;
+                }
+            }
+        }
     }
 
     private static (long, long, long) Quantize(Vec3 p)
