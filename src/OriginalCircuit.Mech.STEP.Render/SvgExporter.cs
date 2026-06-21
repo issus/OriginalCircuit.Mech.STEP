@@ -36,6 +36,24 @@ public static class SvgExporter
                     Vec3 b = model.TransformPoint(mesh.Positions[mesh.Indices[t + 1]]);
                     Vec3 c = model.TransformPoint(mesh.Positions[mesh.Indices[t + 2]]);
 
+                    Vec3 geo = (b - a).Cross(c - a);
+                    if (geo.LengthSquared < 1e-20)
+                    {
+                        continue; // degenerate sliver
+                    }
+
+                    Vec3 normal = geo.Normalized();
+
+                    // Back-face culling. The tessellator winds triangles outward, so a triangle whose
+                    // outward normal points away from the camera is on the far side of the solid.
+                    // Dropping it leaves only the visible front shell and avoids painter's-algorithm
+                    // overdraw (a back face sorting in front of a nearer face — the "holey" look).
+                    Vec3 centroid = (a + b + c) / 3.0;
+                    if (normal.Dot(camera.Eye - centroid) <= 0)
+                    {
+                        continue;
+                    }
+
                     if (!camera.Project(a, w, h, out double ax, out double ay, out double ad) ||
                         !camera.Project(b, w, h, out double bx, out double by, out double bd) ||
                         !camera.Project(c, w, h, out double cx, out double cy, out double cd))
@@ -43,7 +61,6 @@ public static class SvgExporter
                         continue;
                     }
 
-                    Vec3 normal = (b - a).Cross(c - a).Normalized();
                     double intensity = SMath.Clamp(options.Ambient + ((1 - options.Ambient) * SMath.Abs(normal.Dot(light))), 0, 1);
                     Rgba shaded = new(baseColor.R * intensity, baseColor.G * intensity, baseColor.B * intensity);
                     string pts = string.Format(CultureInfo.InvariantCulture, "{0:0.##},{1:0.##} {2:0.##},{3:0.##} {4:0.##},{5:0.##}", ax, ay, bx, by, cx, cy);
@@ -56,12 +73,19 @@ public static class SvgExporter
 
         var sb = new StringBuilder();
         BeginSvg(sb, w, h, options.Background);
+
+        // Stroke each polygon in its own fill colour so neighbouring triangles overlap by a hairline
+        // instead of leaving an anti-aliased background gap along shared edges — otherwise every
+        // triangle shows up as a faint seam line.
+        sb.Append("<g stroke-linejoin=\"round\" stroke-width=\"0.75\">\n");
         foreach ((double _, string points, Rgba color) in faces)
         {
-            sb.Append("<polygon points=\"").Append(points).Append("\" fill=\"").Append(Hex(color)).Append("\" />\n");
+            string hex = Hex(color);
+            sb.Append("<polygon points=\"").Append(points).Append("\" fill=\"").Append(hex)
+              .Append("\" stroke=\"").Append(hex).Append("\" />\n");
         }
 
-        sb.Append("</svg>\n");
+        sb.Append("</g>\n</svg>\n");
         return sb.ToString();
     }
 
