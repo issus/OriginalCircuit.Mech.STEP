@@ -56,8 +56,8 @@ var cam = new Camera(Camera.LookAt(eye, target: (min + max) * 0.5, up), Camera.P
 Image img = Renderer.Render(scene, new RenderOptions { Camera = cam });
 ```
 
-> Only analytic faces (plane/cylinder/cone/sphere/torus) are meshed today, so B-spline-heavy
-> models render sparsely. The BGA, DFN and Molex samples render richly.
+> Both analytic (plane/cylinder/cone/sphere/torus) and B-spline/NURBS surfaces are meshed, so all
+> the bundled samples render. Any face the mesher can't handle is counted, never dropped.
 
 ## Next
 

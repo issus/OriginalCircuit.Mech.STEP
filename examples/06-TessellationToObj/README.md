@@ -52,8 +52,8 @@ Because `Parts` partition the index buffer by material and every part records it
 `SourceFaceId`, you can map any triangle back to the exact STEP face it came from — useful for
 selection, per-face colouring, and debugging tessellation.
 
-> Faces on surfaces not yet meshable (B-spline) are skipped and counted in
-> `UnsupportedFaceCount`, never silently dropped.
+> Analytic and B-spline/NURBS surfaces are tessellated. Any face the mesher can't handle is
+> counted in `UnsupportedFaceCount`, never silently dropped.
 
 ## Next
 

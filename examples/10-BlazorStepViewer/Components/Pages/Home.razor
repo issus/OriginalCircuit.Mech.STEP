@@ -86,8 +86,9 @@
         @if (r.Triangles == 0)
         {
             <p class="warn">
-                No meshable geometry was found (this model may be built entirely from B-spline
-                surfaces, which are not yet tessellated). The views below will be empty.
+                No meshable solid geometry was found in this model, so the views below are empty
+                (it may contain only wireframe/annotation data, or surface types the mesher does
+                not support — those are reported as "faces skipped").
             </p>
         }
     </section>
