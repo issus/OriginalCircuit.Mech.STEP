@@ -63,8 +63,13 @@ public static class SvgExporter
 
                     double intensity = SMath.Clamp(options.Ambient + ((1 - options.Ambient) * SMath.Abs(normal.Dot(light))), 0, 1);
                     Rgba shaded = new(baseColor.R * intensity, baseColor.G * intensity, baseColor.B * intensity);
-                    string pts = string.Format(CultureInfo.InvariantCulture, "{0:0.##},{1:0.##} {2:0.##},{3:0.##} {4:0.##},{5:0.##}", ax, ay, bx, by, cx, cy);
-                    faces.Add(((ad + bd + cd) / 3, pts, shaded));
+
+                    // The painter's algorithm sorts each triangle by a single (average) depth, which
+                    // is wrong for a large triangle: a small triangle behind one part of it can still
+                    // sort "in front" and paint over it (e.g. solder balls bleeding through a BGA's
+                    // big flat top). Subdividing large triangles into screen-small ones makes each
+                    // piece's depth locally accurate, so nearer geometry occludes farther geometry.
+                    Subdivide(faces, ax, ay, ad, bx, by, bd, cx, cy, cd, shaded, 0);
                 }
             }
         }
@@ -87,6 +92,46 @@ public static class SvgExporter
 
         sb.Append("</g>\n</svg>\n");
         return sb.ToString();
+    }
+
+    /// <summary>Largest screen-space extent (px) a triangle may have before it is subdivided.</summary>
+    private const double SubdivideThresholdPx = 32.0;
+
+    /// <summary>Recursion guard so a huge triangle can't subdivide without bound.</summary>
+    private const int MaxSubdivideDepth = 7;
+
+    /// <summary>
+    /// Recursively splits a projected triangle into four (by edge midpoints) until every piece fits
+    /// within <see cref="SubdivideThresholdPx"/>, then records each piece with its own average depth.
+    /// Working in screen space is exact for the orthographic views and a close approximation for the
+    /// mild-perspective isometric one — enough to make the depth sort occlude correctly.
+    /// </summary>
+    private static void Subdivide(
+        List<(double Depth, string Points, Rgba Color)> faces,
+        double ax, double ay, double ad,
+        double bx, double by, double bd,
+        double cx, double cy, double cd,
+        Rgba color, int depth)
+    {
+        double extent = SMath.Max(
+            SMath.Max(ax, SMath.Max(bx, cx)) - SMath.Min(ax, SMath.Min(bx, cx)),
+            SMath.Max(ay, SMath.Max(by, cy)) - SMath.Min(ay, SMath.Min(by, cy)));
+
+        if (depth >= MaxSubdivideDepth || extent <= SubdivideThresholdPx)
+        {
+            string pts = string.Format(CultureInfo.InvariantCulture, "{0:0.##},{1:0.##} {2:0.##},{3:0.##} {4:0.##},{5:0.##}", ax, ay, bx, by, cx, cy);
+            faces.Add(((ad + bd + cd) / 3, pts, color));
+            return;
+        }
+
+        double mabx = (ax + bx) / 2, maby = (ay + by) / 2, mabd = (ad + bd) / 2;
+        double mbcx = (bx + cx) / 2, mbcy = (by + cy) / 2, mbcd = (bd + cd) / 2;
+        double mcax = (cx + ax) / 2, mcay = (cy + ay) / 2, mcad = (cd + ad) / 2;
+
+        Subdivide(faces, ax, ay, ad, mabx, maby, mabd, mcax, mcay, mcad, color, depth + 1);
+        Subdivide(faces, mabx, maby, mabd, bx, by, bd, mbcx, mbcy, mbcd, color, depth + 1);
+        Subdivide(faces, mcax, mcay, mcad, mbcx, mbcy, mbcd, cx, cy, cd, color, depth + 1);
+        Subdivide(faces, mabx, maby, mabd, mbcx, mbcy, mbcd, mcax, mcay, mcad, color, depth + 1);
     }
 
     /// <summary>A wireframe of all projected triangle edges.</summary>
