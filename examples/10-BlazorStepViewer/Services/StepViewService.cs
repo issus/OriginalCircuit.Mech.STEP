@@ -4,6 +4,7 @@ using OriginalCircuit.Mech.STEP.Geometry;
 using OriginalCircuit.Mech.STEP.Render;
 using OriginalCircuit.Mech.STEP.Schema;
 using OriginalCircuit.Mech.STEP.Tessellation;
+using OriginalCircuit.Mech.STEP.Topology;
 
 namespace BlazorStepViewer.Services;
 
@@ -15,6 +16,18 @@ public enum RenderStyle
 
     /// <summary>Shaded, "photo-realistic" surfaces (flat Lambert shading).</summary>
     Realistic,
+}
+
+/// <summary>
+/// How finely curved surfaces are tessellated. Higher levels use a tighter chord tolerance and
+/// more segments per curve, so cylinders/spheres look smoother (at the cost of more triangles).
+/// </summary>
+public enum DetailLevel
+{
+    Low,
+    Medium,
+    High,
+    Ultra,
 }
 
 /// <summary>One named orthographic view direction (Z-up convention).</summary>
@@ -29,6 +42,7 @@ public sealed record StepViewResult
     public bool Success { get; init; }
     public string? Error { get; init; }
     public RenderStyle Style { get; init; }
+    public DetailLevel Detail { get; init; }
     public string? Schema { get; init; }
     public int EntityCount { get; init; }
     public int TriangulatedFaces { get; init; }
@@ -55,14 +69,21 @@ public static class StepViewService
     ];
 
     /// <summary>Parses, tessellates, and renders the four views. Never throws — failures are reported in the result.</summary>
-    public static StepViewResult Generate(byte[] stepBytes, RenderStyle style = RenderStyle.Outline, int width = 560, int height = 420)
+    public static StepViewResult Generate(
+        byte[] stepBytes,
+        RenderStyle style = RenderStyle.Outline,
+        DetailLevel detail = DetailLevel.High,
+        int width = 560,
+        int height = 420)
     {
         try
         {
             StepFile file = StepFile.ParseBytes(stepBytes);
             var model = new StepModel(file);
 
-            var tessellator = new Tessellator(model);
+            // The level-of-detail control drives the tessellation tolerance: tighter tolerance and
+            // more curve segments => smoother cylinders/spheres (and more triangles).
+            var tessellator = new Tessellator(model, TessellationFor(detail));
             SceneNode scene = tessellator.TessellateScene();
 
             (Vec3 min, Vec3 max) = Renderer.Bounds(scene);
@@ -86,6 +107,7 @@ public static class StepViewService
             {
                 Success = true,
                 Style = style,
+                Detail = detail,
                 Schema = file.Header.SchemaIdentifiers.Count > 0 ? file.Header.SchemaIdentifiers[0] : null,
                 EntityCount = file.Entities.Count,
                 TriangulatedFaces = tessellator.TriangulatedFaceCount,
@@ -97,9 +119,20 @@ public static class StepViewService
         }
         catch (Exception ex)
         {
-            return new StepViewResult { Success = false, Error = ex.Message, Style = style };
+            return new StepViewResult { Success = false, Error = ex.Message, Style = style, Detail = detail };
         }
     }
+
+    // Map a level-of-detail to tessellation options. ChordTolerance is the max chord deviation in
+    // model units (mm); MinCurveSegments is the floor on segments for a full circle.
+    private static TessellationOptions TessellationFor(DetailLevel detail) => detail switch
+    {
+        DetailLevel.Low => new TessellationOptions { ChordTolerance = 0.10, MinCurveSegments = 6 },
+        DetailLevel.Medium => new TessellationOptions { ChordTolerance = 0.03, MinCurveSegments = 12 },
+        DetailLevel.High => new TessellationOptions { ChordTolerance = 0.01, MinCurveSegments = 24 },
+        DetailLevel.Ultra => new TessellationOptions { ChordTolerance = 0.003, MinCurveSegments = 48 },
+        _ => TessellationOptions.Default,
+    };
 
     // Outline: feature edges only, hidden-line removed, transparent background.
     private static string RenderOutline(SceneNode scene, ViewDef view, int width, int height) =>

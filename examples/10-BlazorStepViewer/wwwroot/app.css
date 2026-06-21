@@ -67,6 +67,12 @@ code { background: #eef0f3; padding: 1px 5px; border-radius: 4px; font-size: 0.9
 .style-toggle button:disabled { cursor: default; opacity: .6; }
 .style-toggle button:not(.active):not(:disabled):hover { background: #eef2fb; }
 
+.lod { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.lod label { font-weight: 500; }
+.lod input[type="range"] { width: 130px; accent-color: var(--accent); cursor: pointer; }
+.lod input[type="range"]:disabled { cursor: default; opacity: .6; }
+.lod-value { min-width: 56px; font-weight: 600; color: var(--ink); }
+
 .samples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); }
 .samples button {
     border: 1px solid var(--border);
