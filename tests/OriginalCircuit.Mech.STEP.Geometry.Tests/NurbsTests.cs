@@ -77,6 +77,32 @@ public sealed class NurbsTests
     }
 
     [Fact]
+    public void Closed_flags_drive_per_direction_periodicity()
+    {
+        Vec3[][] grid =
+        [
+            [new(0, 0, 0), new(0, 2, 0)],
+            [new(2, 0, 0), new(2, 2, 0)],
+        ];
+        double[] knots = [0, 0, 1, 1]; // domain [0, 1]
+
+        var open = new NurbsSurface(1, 1, grid, knots, knots);
+        Assert.False(open.IsPeriodicU(out _));
+        Assert.False(open.IsPeriodicV(out _));
+
+        // v_closed surfaces (e.g. a surface of revolution) are periodic in v over their v-domain.
+        var vClosed = new NurbsSurface(1, 1, grid, knots, knots, uClosed: false, vClosed: true);
+        Assert.False(vClosed.IsPeriodicU(out _));
+        Assert.True(vClosed.IsPeriodicV(out double vPeriod));
+        Assert.Equal(1.0, vPeriod, 9);
+
+        var uClosed = new NurbsSurface(1, 1, grid, knots, knots, uClosed: true, vClosed: false);
+        Assert.True(uClosed.IsPeriodicU(out double uPeriod));
+        Assert.Equal(1.0, uPeriod, 9);
+        Assert.False(uClosed.IsPeriodicV(out _));
+    }
+
+    [Fact]
     public void Surface_project_to_uv_round_trips()
     {
         // A gently curved bicubic-ish patch (degree 1x1 with a z bump via control points).

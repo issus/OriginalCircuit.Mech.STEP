@@ -3,10 +3,12 @@ using SMath = System.Math;
 namespace OriginalCircuit.Mech.STEP.Tessellation;
 
 /// <summary>
-/// Triangulates a 2D polygon with holes by ear clipping. Holes are first merged into the outer
-/// boundary with bridge edges (Eberly's "Triangulation by Ear Clipping" hole elimination), then
-/// the resulting simple polygon is ear-clipped. All inputs and outputs are indices into a shared
-/// vertex list, so the caller can carry parallel 3D data.
+/// Triangulates a 2D polygon with holes. The fast path is ear clipping with bridged holes
+/// (Eberly's hole elimination), whose ear selection is tuned to keep curved surfaces smooth. Its
+/// output is validated by area; if bridging produced an invalid mesh (overlapping or duplicated
+/// triangles, or gaps — which happens on large multi-hole planes and periodic-surface seams),
+/// the result is replaced by a robust constrained Delaunay triangulation. All inputs and outputs
+/// are indices into a shared vertex list, so the caller can carry parallel 3D data.
 /// </summary>
 internal static class Triangulator2D
 {
@@ -55,10 +57,66 @@ internal static class Triangulator2D
             }
         }
 
-        return EarClip(verts, outerLoop);
+        List<int> tris = EarClip(verts, outerLoop);
+        if (IsValidTriangulation(verts, tris, outer, holes))
+        {
+            return tris;
+        }
+
+        // The bridged ear-clip overlapped or gapped (large multi-hole planes). Retry with a robust
+        // constrained Delaunay triangulation, but only adopt it if it is itself valid: on a
+        // periodic-surface seam neither method is correct (the boundary's UV is incomplete), so we
+        // keep the ear-clip result rather than trade overlaps for gaps.
+        List<int> cdt = ConstrainedDelaunay.Triangulate(verts, outer, holes);
+        return IsValidTriangulation(verts, cdt, outer, holes) ? cdt : tris;
     }
 
-    private static double SignedArea(IReadOnlyList<(double U, double V)> v, List<int> loop)
+    /// <summary>
+    /// True if <paramref name="tris"/> is a valid triangulation of the polygon: no directed edge
+    /// repeats (a repeat means two triangles overlap or one is duplicated, the signature of bridge
+    /// failure on hard inputs), and the net signed area matches the polygon-with-holes area (so a
+    /// gap is caught too). Edges are keyed by quantized position to survive bridge-doubled indices.
+    /// </summary>
+    private static bool IsValidTriangulation(
+        IReadOnlyList<(double U, double V)> verts,
+        List<int> tris,
+        IReadOnlyList<int> outer,
+        IReadOnlyList<IReadOnlyList<int>> holes)
+    {
+        if (tris.Count == 0)
+        {
+            return false;
+        }
+
+        var directed = new HashSet<((long, long), (long, long))>();
+        double sum = 0;
+        for (int t = 0; t < tris.Count; t += 3)
+        {
+            (double U, double V) a = verts[tris[t]];
+            (double U, double V) b = verts[tris[t + 1]];
+            (double U, double V) c = verts[tris[t + 2]];
+            (long, long) qa = Q(a), qb = Q(b), qc = Q(c);
+            if (!directed.Add((qa, qb)) || !directed.Add((qb, qc)) || !directed.Add((qc, qa)))
+            {
+                return false; // a directed edge repeated -> overlapping/duplicate triangle
+            }
+
+            sum += (((b.U - a.U) * (c.V - a.V)) - ((b.V - a.V) * (c.U - a.U))) / 2;
+        }
+
+        double target = SMath.Abs(SignedArea(verts, outer));
+        foreach (IReadOnlyList<int> hole in holes)
+        {
+            target -= SMath.Abs(SignedArea(verts, hole));
+        }
+
+        return SMath.Abs(sum - target) <= (1e-6 * SMath.Max(target, 1e-9));
+    }
+
+    private static (long, long) Q((double U, double V) p) =>
+        ((long)SMath.Round(p.U * 1e7), (long)SMath.Round(p.V * 1e7));
+
+    private static double SignedArea(IReadOnlyList<(double U, double V)> v, IReadOnlyList<int> loop)
     {
         double area = 0;
         for (int i = 0; i < loop.Count; i++)

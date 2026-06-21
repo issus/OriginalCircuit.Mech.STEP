@@ -167,32 +167,36 @@ public sealed class Tessellator
             return;
         }
 
-        bool periodic = eval.IsPeriodicU(out double period);
+        bool periodicU = eval.IsPeriodicU(out double periodU);
+        bool periodicV = eval.IsPeriodicV(out double periodV);
+        bool periodic = periodicU || periodicV;
 
         // Project each loop to UV (continuity-unwrapped per loop on periodic surfaces) and keep
         // its absolute UV area. The outer loop is the largest-area one: some files (e.g. the DFN)
         // use only FACE_BOUND with no FACE_OUTER_BOUND flag, so we cannot rely on IsOuter alone.
+        // A direction marked closed (e.g. the v-seam of a B-spline surface of revolution) is
+        // unwrapped so the seam-crossing boundary runs continuously instead of folding back on
+        // itself; the two seam edges then weld together in 3D, stitching the face into a tube.
         var loops = new List<(List<(double U, double V)> Uv, List<Vec3> Pos, List<Vec3> Nrm, bool IsOuter, double Area)>();
         foreach (BoundaryLoop loop in face.Loops)
         {
             var lu = new List<(double U, double V)>(loop.Points.Count);
             var lp = new List<Vec3>(loop.Points.Count);
             var ln = new List<Vec3>(loop.Points.Count);
-            double prevU = double.NaN;
+            double prevU = double.NaN, prevV = double.NaN;
             foreach (Vec3 p in loop.Points)
             {
                 (double u, double v) = eval.ProjectToUv(p);
-                if (periodic)
+                if (periodicU)
                 {
-                    if (double.IsNaN(prevU))
-                    {
-                        prevU = u;
-                    }
-                    else
-                    {
-                        u = Unwrap(u, prevU, period);
-                        prevU = u;
-                    }
+                    u = double.IsNaN(prevU) ? u : Unwrap(u, prevU, periodU);
+                    prevU = u;
+                }
+
+                if (periodicV)
+                {
+                    v = double.IsNaN(prevV) ? v : Unwrap(v, prevV, periodV);
+                    prevV = v;
                 }
 
                 Vec3 n = eval.Normal(u, v);
@@ -229,11 +233,12 @@ public sealed class Tessellator
             }
         }
 
-        // On periodic surfaces, shift each hole's U into the outer loop's period window so holes
-        // and outer share one continuous parameter range before triangulation.
+        // On periodic surfaces, shift each hole into the outer loop's period window (per closed
+        // direction) so holes and outer share one continuous parameter range before triangulation.
         if (periodic && outerLoop >= 0)
         {
-            double outerMeanU = MeanU(loops[outerLoop].Uv);
+            double outerMeanU = Mean(loops[outerLoop].Uv, u: true);
+            double outerMeanV = Mean(loops[outerLoop].Uv, u: false);
             for (int i = 0; i < loops.Count; i++)
             {
                 if (i == outerLoop)
@@ -241,12 +246,13 @@ public sealed class Tessellator
                     continue;
                 }
 
-                double shift = System.Math.Round((outerMeanU - MeanU(loops[i].Uv)) / period) * period;
-                if (shift != 0)
+                double shiftU = periodicU ? System.Math.Round((outerMeanU - Mean(loops[i].Uv, u: true)) / periodU) * periodU : 0;
+                double shiftV = periodicV ? System.Math.Round((outerMeanV - Mean(loops[i].Uv, u: false)) / periodV) * periodV : 0;
+                if (shiftU != 0 || shiftV != 0)
                 {
                     for (int k = 0; k < loops[i].Uv.Count; k++)
                     {
-                        loops[i].Uv[k] = (loops[i].Uv[k].U + shift, loops[i].Uv[k].V);
+                        loops[i].Uv[k] = (loops[i].Uv[k].U + shiftU, loops[i].Uv[k].V + shiftV);
                     }
                 }
             }
@@ -562,7 +568,7 @@ public sealed class Tessellator
         return area * 0.5;
     }
 
-    private static double MeanU(List<(double U, double V)> loop)
+    private static double Mean(List<(double U, double V)> loop, bool u)
     {
         if (loop.Count == 0)
         {
@@ -570,9 +576,9 @@ public sealed class Tessellator
         }
 
         double sum = 0;
-        foreach ((double u, double _) in loop)
+        foreach ((double pu, double pv) in loop)
         {
-            sum += u;
+            sum += u ? pu : pv;
         }
 
         return sum / loop.Count;
