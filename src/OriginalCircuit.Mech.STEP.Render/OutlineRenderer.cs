@@ -271,14 +271,35 @@ public static class OutlineRenderer
 
     private static bool IsVisible(double sx, double sy, double sd, double[] depth, int w, int h, double bias)
     {
-        int x = (int)SMath.Round(sx);
-        int y = (int)SMath.Round(sy);
-        if ((uint)x >= (uint)w || (uint)y >= (uint)h)
+        int cx = (int)SMath.Round(sx);
+        int cy = (int)SMath.Round(sy);
+        if ((uint)cx >= (uint)w || (uint)cy >= (uint)h)
         {
-            return false;
+            return false; // the sample point itself is off-screen
         }
 
-        return sd <= depth[(y * w) + x] + bias;
+        // Compare against the farthest depth in a 3x3 neighbourhood (out-of-bounds = background).
+        // A feature edge lies on the boundary of the surface it belongs to, so on a steeply
+        // foreshortened (grazing) face the single pixel under the edge can hold a slightly nearer
+        // interior sample and wrongly occlude it — which broke silhouette edges into fragments.
+        // A genuine boundary always has a farther/background neighbour, so it stays intact, while
+        // an edge truly behind nearer geometry has only nearer neighbours and is still hidden.
+        double farthest = double.NegativeInfinity;
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            int y = cy + dy;
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int x = cx + dx;
+                double d = (uint)x >= (uint)w || (uint)y >= (uint)h ? double.PositiveInfinity : depth[(y * w) + x];
+                if (d > farthest)
+                {
+                    farthest = d;
+                }
+            }
+        }
+
+        return sd <= farthest + bias;
     }
 
     private static int Weld(List<Vec3> verts, Dictionary<(long, long, long), int> map, Vec3 p)
