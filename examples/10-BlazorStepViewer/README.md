@@ -2,8 +2,8 @@
 
 A small **ASP.NET Core Blazor Server** web app: drop a STEP file in the browser and instantly get
 its **three orthographic views** (front, top, right) plus an **isometric view** — as either clean
-**outline** drawings (SVG) or shaded **realistic** renders (PNG), switchable with a toggle. All
-server-side, pure-managed, no GPU.
+**outline** drawings or shaded **realistic** renders, switchable with a toggle. Both styles are
+**SVG** (resolution-independent vector). All server-side, pure-managed, no GPU.
 
 | Outline | Realistic |
 | --- | --- |
@@ -16,11 +16,11 @@ server-side, pure-managed, no GPU.
 - A **render-style toggle** (Outline ↔ Realistic) that re-renders the already-loaded model with no
   re-upload.
 - Parsing uploaded bytes with **`StepFile.ParseBytes`**, tessellating once, and rendering four
-  views per style (see `Services/StepViewService.cs`):
-  - **Outline** → vector SVG via `OutlineRenderer.RenderSvg` (hidden-line removed).
-  - **Realistic** → shaded PNG via `Renderer.Render` (Lambert shading, 2× super-sampled).
+  SVG views per style (see `Services/StepViewService.cs`):
+  - **Outline** → `OutlineRenderer.RenderSvg` (feature edges, hidden-line removed).
+  - **Realistic** → `SvgExporter.Render` (shaded, back-to-front filled triangles).
 - Reporting model metadata (schema, entity count, meshed/skipped faces, triangle count, size).
-- Showing SVGs inline (`MarkupString`) or PNGs via `<img>`, with per-view **download** links.
+- Showing SVGs inline (`MarkupString`) with per-view **download** links (data URIs).
 - "Try a sample" buttons backed by the bundled sample models.
 
 ## Run it
@@ -50,15 +50,15 @@ var outline = new OutlineOptions { Orthographic = true, ViewDirection = dir, Up 
                                    Background = new Rgba(0, 0, 0, 0) };
 string svg = OutlineRenderer.RenderSvg(scene, outline);
 
-// Realistic → shaded PNG (perspective for the isometric view):
+// Realistic → shaded vector SVG (painter's algorithm; perspective for the isometric view):
 var shaded = new RenderOptions { Width = w, Height = h, Orthographic = !isometric,
                                  ViewDirection = dir, Up = up, Ambient = 0.35 };
-byte[] png = Renderer.Render(scene, shaded).ToPng();
+string shadedSvg = SvgExporter.Render(scene, shaded);
 ```
 
 The page ([`Components/Pages/Home.razor`](Components/Pages/Home.razor)) reads the uploaded stream,
 calls the service off the UI thread with `Task.Run`, keeps the uploaded bytes so the **Outline /
-Realistic** toggle can re-render instantly, and shows each view inline (SVG) or via `<img>` (PNG).
+Realistic** toggle can re-render instantly, and shows each view inline with `MarkupString`.
 
 Because rendering is pure-managed and deterministic, this same code runs unchanged in a container,
 behind a queue, or as a batch job — see the headless equivalent in
@@ -73,6 +73,6 @@ behind a queue, or as a batch job — see the headless equivalent in
 │  ├─ App.razor / Routes.razor      # document + router
 │  ├─ Layout/MainLayout.razor
 │  └─ Pages/Home.razor              # the drop-zone UI + style toggle (interactive server)
-├─ Services/StepViewService.cs      # STEP bytes -> four views (outline SVG or shaded PNG)
+├─ Services/StepViewService.cs      # STEP bytes -> four SVG views (outline or shaded)
 └─ wwwroot/app.css                  # styling
 ```

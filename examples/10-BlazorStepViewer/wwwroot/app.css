@@ -117,7 +117,7 @@ code { background: #eef0f3; padding: 1px 5px; border-radius: 4px; font-size: 0.9
 .view .dl { font-size: 12px; font-weight: 500; color: var(--accent); text-decoration: none; }
 .view .dl:hover { text-decoration: underline; }
 .svg-host { padding: 10px; display: flex; justify-content: center; }
-.svg-host svg, .svg-host img { max-width: 100%; height: auto; display: block; }
+.svg-host svg { max-width: 100%; height: auto; display: block; }
 
 .spinner {
     width: 18px; height: 18px;
