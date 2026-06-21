@@ -42,6 +42,13 @@
         </button>
     </div>
 
+    <div class="lod">
+        <label for="lod">Detail</label>
+        <input id="lod" type="range" min="0" max="3" step="1"
+               value="@((int)_detail)" @onchange="OnDetailChanged" disabled="@_busy" />
+        <span class="lod-value">@_detail</span>
+    </div>
+
     @if (_samples.Count > 0)
     {
         <div class="samples">
@@ -107,6 +114,7 @@
     private string _fileName = "";
     private bool _busy;
     private RenderStyle _style = RenderStyle.Outline;
+    private DetailLevel _detail = DetailLevel.High;
     private byte[]? _lastBytes;
     private List<string> _samples = new();
 
@@ -146,19 +154,25 @@
         }
 
         _style = style;
-        if (_lastBytes is { } bytes)
+        await Rerender();
+    }
+
+    // Change the level of detail (fired when the slider is released) and re-render.
+    private async Task OnDetailChanged(ChangeEventArgs e)
+    {
+        if (_busy || !int.TryParse(e.Value?.ToString(), out int index))
         {
-            _busy = true;
-            StateHasChanged();
-            try
-            {
-                _result = await Task.Run(() => StepViewService.Generate(bytes, _style));
-            }
-            finally
-            {
-                _busy = false;
-            }
+            return;
         }
+
+        var detail = (DetailLevel)Math.Clamp(index, 0, 3);
+        if (detail == _detail)
+        {
+            return;
+        }
+
+        _detail = detail;
+        await Rerender();
     }
 
     private async Task ProcessAsync(string name, Func<Task<byte[]>> readBytes)
@@ -170,10 +184,8 @@
 
         try
         {
-            byte[] bytes = await readBytes();
-            _lastBytes = bytes;
-            // Tessellation/rendering is CPU work — run it off the UI thread.
-            _result = await Task.Run(() => StepViewService.Generate(bytes, _style));
+            _lastBytes = await readBytes();
+            await Generate();
         }
         catch (Exception ex)
         {
@@ -183,6 +195,35 @@
         {
             _busy = false;
         }
+    }
+
+    // Re-run rendering for the already-loaded model with the current style + detail.
+    private async Task Rerender()
+    {
+        if (_lastBytes is null || _busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        StateHasChanged();
+        try
+        {
+            await Generate();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // Tessellation/rendering is CPU work — run it off the UI thread.
+    private async Task Generate()
+    {
+        byte[] bytes = _lastBytes!;
+        RenderStyle style = _style;
+        DetailLevel detail = _detail;
+        _result = await Task.Run(() => StepViewService.Generate(bytes, style, detail));
     }
 
     private static string Dim(Vec3 size) =>
