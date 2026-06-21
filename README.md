@@ -130,7 +130,7 @@ README — covering the whole library, plus a drag-and-drop web app:
 | 07 | [Assembly inspector](examples/07-AssemblyInspector) | Product tree + world transforms |
 | 08 | [Geometry & NURBS](examples/08-GeometryAndNurbs) | Curve/surface/NURBS evaluation |
 | 09 | [Multi-view SVG](examples/09-MultiViewSvg) | Front/top/right/isometric SVG sheet (headless) |
-| 10 | [Blazor STEP viewer](examples/10-BlazorStepViewer) | Drop a STEP file → 3-view + isometric SVGs in the browser |
+| 10 | [Blazor STEP viewer](examples/10-BlazorStepViewer) | Drop a STEP file → 3-view + isometric (outline or realistic) in the browser |
 
 ```bash
 dotnet run --project examples/04-RenderingRealistic        # any console example

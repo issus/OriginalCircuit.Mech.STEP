@@ -1,6 +1,5 @@
 @page "/"
 @rendermode InteractiveServer
-@using System.Text
 @using OriginalCircuit.Mech.STEP.Geometry
 
 <PageTitle>STEP Multi-View Viewer</PageTitle>
@@ -9,8 +8,9 @@
     <h1>STEP Multi-View Viewer</h1>
     <p class="sub">
         Drop a <code>.step</code> / <code>.stp</code> file to generate its three orthographic views
-        (front, top, right) and an isometric view as outline SVGs — rendered entirely server-side by
-        <strong>OriginalCircuit.Mech.STEP</strong>, no GPU and no native dependencies.
+        (front, top, right) and an isometric view — as clean outline drawings or shaded renders,
+        produced entirely server-side by <strong>OriginalCircuit.Mech.STEP</strong>, no GPU and no
+        native dependencies.
     </p>
 </header>
 
@@ -30,18 +30,31 @@
     </div>
 </section>
 
-@if (_samples.Count > 0)
-{
-    <div class="samples">
-        <span>Or try a sample:</span>
-        @foreach (string sample in _samples)
-        {
-            <button type="button" disabled="@_busy" @onclick="() => LoadSample(sample)">
-                @System.IO.Path.GetFileNameWithoutExtension(sample)
-            </button>
-        }
+<div class="controls">
+    <div class="style-toggle" role="group" aria-label="Render style">
+        <button type="button" class="@(_style == RenderStyle.Outline ? "active" : null)"
+                disabled="@_busy" @onclick="() => SetStyle(RenderStyle.Outline)">
+            Outline
+        </button>
+        <button type="button" class="@(_style == RenderStyle.Realistic ? "active" : null)"
+                disabled="@_busy" @onclick="() => SetStyle(RenderStyle.Realistic)">
+            Realistic
+        </button>
     </div>
-}
+
+    @if (_samples.Count > 0)
+    {
+        <div class="samples">
+            <span>Or try a sample:</span>
+            @foreach (string sample in _samples)
+            {
+                <button type="button" disabled="@_busy" @onclick="() => LoadSample(sample)">
+                    @System.IO.Path.GetFileNameWithoutExtension(sample)
+                </button>
+            }
+        </div>
+    }
+</div>
 
 @if (_result is { Success: false } failed)
 {
@@ -73,16 +86,23 @@
     </section>
 
     <section class="views">
-        @foreach ((string name, string svg) in r.Views)
+        @foreach (StepView view in r.Views)
         {
             <figure class="view">
                 <figcaption>
-                    <span>@name</span>
-                    <a class="dl" download="@($"{BaseName}-{name.ToLowerInvariant()}.svg")"
-                       href="@DataUri(svg)">download SVG</a>
+                    <span>@view.Name</span>
+                    <a class="dl" download="@($"{BaseName}-{view.Name.ToLowerInvariant()}.{view.FileExtension}")"
+                       href="@view.DataUri">download @view.FileExtension.ToUpperInvariant()</a>
                 </figcaption>
                 <div class="svg-host">
-                    @((MarkupString)svg)
+                    @if (view.IsSvg)
+                    {
+                        @((MarkupString)view.SvgMarkup!)
+                    }
+                    else
+                    {
+                        <img src="@view.DataUri" alt="@view.Name view of @_fileName" />
+                    }
                 </div>
             </figure>
         }
@@ -93,6 +113,8 @@
     private StepViewResult? _result;
     private string _fileName = "";
     private bool _busy;
+    private RenderStyle _style = RenderStyle.Outline;
+    private byte[]? _lastBytes;
     private List<string> _samples = new();
 
     private string BaseName => string.IsNullOrEmpty(_fileName) ? "model" : System.IO.Path.GetFileNameWithoutExtension(_fileName);
@@ -122,6 +144,30 @@
         await ProcessAsync(System.IO.Path.GetFileName(path), () => Task.FromResult(File.ReadAllBytes(path)));
     }
 
+    // Switch render style and re-render the already-loaded model (no re-upload needed).
+    private async Task SetStyle(RenderStyle style)
+    {
+        if (_style == style || _busy)
+        {
+            return;
+        }
+
+        _style = style;
+        if (_lastBytes is { } bytes)
+        {
+            _busy = true;
+            StateHasChanged();
+            try
+            {
+                _result = await Task.Run(() => StepViewService.Generate(bytes, _style));
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+    }
+
     private async Task ProcessAsync(string name, Func<Task<byte[]>> readBytes)
     {
         _busy = true;
@@ -132,8 +178,9 @@
         try
         {
             byte[] bytes = await readBytes();
+            _lastBytes = bytes;
             // Tessellation/rendering is CPU work — run it off the UI thread.
-            _result = await Task.Run(() => StepViewService.Generate(bytes));
+            _result = await Task.Run(() => StepViewService.Generate(bytes, _style));
         }
         catch (Exception ex)
         {
@@ -147,7 +194,4 @@
 
     private static string Dim(Vec3 size) =>
         $"{size.X:0.##} × {size.Y:0.##} × {size.Z:0.##}";
-
-    private static string DataUri(string svg) =>
-        "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
 }

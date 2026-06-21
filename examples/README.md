@@ -21,7 +21,7 @@ always build against the current source.
 | 07 | [Assembly inspector](07-AssemblyInspector) | Assembly | Walk the product tree and resolve world transforms |
 | 08 | [Geometry & NURBS](08-GeometryAndNurbs) | Geometry | Evaluate analytic + B-spline curves/surfaces; placements |
 | 09 | [Multi-view SVG](09-MultiViewSvg) | Render | Front/top/right/isometric SVGs + a combined sheet (headless) |
-| 10 | [Blazor STEP viewer](10-BlazorStepViewer) | Render (web) | Drop a STEP file in the browser → 3-view + isometric SVGs |
+| 10 | [Blazor STEP viewer](10-BlazorStepViewer) | Render (web) | Drop a STEP file in the browser → 3-view + isometric, outline **or** realistic |
 
 ## Quick start
 
