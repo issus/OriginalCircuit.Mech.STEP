@@ -91,18 +91,11 @@
             <figure class="view">
                 <figcaption>
                     <span>@view.Name</span>
-                    <a class="dl" download="@($"{BaseName}-{view.Name.ToLowerInvariant()}.{view.FileExtension}")"
-                       href="@view.DataUri">download @view.FileExtension.ToUpperInvariant()</a>
+                    <a class="dl" download="@($"{BaseName}-{view.Name.ToLowerInvariant()}.svg")"
+                       href="@view.DataUri">download SVG</a>
                 </figcaption>
                 <div class="svg-host">
-                    @if (view.IsSvg)
-                    {
-                        @((MarkupString)view.SvgMarkup!)
-                    }
-                    else
-                    {
-                        <img src="@view.DataUri" alt="@view.Name view of @_fileName" />
-                    }
+                    @((MarkupString)view.Svg)
                 </div>
             </figure>
         }

@@ -10,21 +10,18 @@ namespace BlazorStepViewer.Services;
 /// <summary>How to render each view.</summary>
 public enum RenderStyle
 {
-    /// <summary>Clean hidden-line drawings as vector SVG.</summary>
+    /// <summary>Clean hidden-line drawings (feature edges only).</summary>
     Outline,
 
-    /// <summary>Shaded, "photo-realistic" raster images (PNG).</summary>
+    /// <summary>Shaded, "photo-realistic" surfaces (flat Lambert shading).</summary>
     Realistic,
 }
 
 /// <summary>One named orthographic view direction (Z-up convention).</summary>
 public readonly record struct ViewDef(string Name, Vec3 Direction, Vec3 Up);
 
-/// <summary>
-/// A single rendered view, ready for the page to display and offer as a download. Outline views
-/// are inline SVG markup; realistic views are PNG data URIs shown via an <c>&lt;img&gt;</c>.
-/// </summary>
-public sealed record StepView(string Name, bool IsSvg, string? SvgMarkup, string DataUri, string FileExtension);
+/// <summary>A single rendered view: inline SVG markup plus a data URI for downloading it.</summary>
+public sealed record StepView(string Name, string Svg, string DataUri);
 
 /// <summary>The outcome of processing one uploaded STEP file.</summary>
 public sealed record StepViewResult
@@ -43,8 +40,9 @@ public sealed record StepViewResult
 
 /// <summary>
 /// Converts STEP bytes into the four standard engineering views (front, top, right, isometric),
-/// rendered either as outline SVGs or as shaded PNGs, using only the library's public Render API.
-/// All work is server-side and pure-managed — no GPU, no native dependencies.
+/// rendered as <b>SVG</b> in either style — outline (hidden-line) or realistic (shaded) — using
+/// only the library's public Render API. All work is server-side and pure-managed: no GPU, no
+/// native dependencies, and the output is always resolution-independent vector.
 /// </summary>
 public static class StepViewService
 {
@@ -72,9 +70,10 @@ public static class StepViewService
             var views = new List<StepView>(Views.Length);
             foreach (ViewDef v in Views)
             {
-                views.Add(style == RenderStyle.Realistic
+                string svg = style == RenderStyle.Realistic
                     ? RenderRealistic(scene, v, width, height)
-                    : RenderOutline(scene, v, width, height));
+                    : RenderOutline(scene, v, width, height);
+                views.Add(MakeView(v.Name, svg));
             }
 
             int triangles = 0;
@@ -102,9 +101,9 @@ public static class StepViewService
         }
     }
 
-    private static StepView RenderOutline(SceneNode scene, ViewDef view, int width, int height)
-    {
-        var options = new OutlineOptions
+    // Outline: feature edges only, hidden-line removed, transparent background.
+    private static string RenderOutline(SceneNode scene, ViewDef view, int width, int height) =>
+        OutlineRenderer.RenderSvg(scene, new OutlineOptions
         {
             Width = width,
             Height = height,
@@ -113,35 +112,30 @@ public static class StepViewService
             Up = view.Up,
             HiddenLineRemoval = true,
             IncludeSilhouette = true,
-            Background = new Rgba(0, 0, 0, 0), // transparent so the page background shows through
+            Background = new Rgba(0, 0, 0, 0),
             LineColor = new Rgba(0.1, 0.12, 0.15),
             StrokeWidth = 1.3,
-        };
+        });
 
-        string svg = OutlineRenderer.RenderSvg(scene, options);
-        string dataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
-        return new StepView(view.Name, IsSvg: true, SvgMarkup: svg, DataUri: dataUri, FileExtension: "svg");
-    }
-
-    private static StepView RenderRealistic(SceneNode scene, ViewDef view, int width, int height)
-    {
-        bool isometric = view.Name == "Isometric";
-        var options = new RenderOptions
+    // Realistic: shaded vector via the painter's algorithm (back-to-front filled triangles).
+    // Perspective is used only for the isometric view; the orthographic trio stays parallel.
+    private static string RenderRealistic(SceneNode scene, ViewDef view, int width, int height) =>
+        SvgExporter.Render(scene, new RenderOptions
         {
-            // Render at 2× then let the browser downscale for a crisp, anti-aliased look.
-            Width = width * 2,
-            Height = height * 2,
-            Orthographic = !isometric,          // perspective only for the isometric view
+            Width = width,
+            Height = height,
+            Orthographic = view.Name != "Isometric",
             ViewDirection = view.Direction,
             Up = view.Up,
-            Background = new Rgba(0.97, 0.975, 0.98),
+            Background = new Rgba(0.96, 0.97, 0.98),
             Ambient = 0.35,
             LightDirection = new Vec3(-0.4, -0.5, -0.75),
-        };
+        });
 
-        Image image = Renderer.Render(scene, options);
-        string dataUri = "data:image/png;base64," + Convert.ToBase64String(image.ToPng());
-        return new StepView(view.Name, IsSvg: false, SvgMarkup: null, DataUri: dataUri, FileExtension: "png");
+    private static StepView MakeView(string name, string svg)
+    {
+        string dataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+        return new StepView(name, svg, dataUri);
     }
 
     private static IEnumerable<SceneNode> Flatten(SceneNode node)
