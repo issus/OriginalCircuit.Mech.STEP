@@ -45,6 +45,24 @@ public sealed class AssemblyModelTests
         }
     }
 
+    [Fact]
+    public void Parent_first_assembly_places_the_component_at_its_assembled_position()
+    {
+        // SolidWorks-style ordering: the REPRESENTATION_RELATIONSHIP lists the ASSEMBLY rep first
+        // (rep1) and the component second (rep2), and the ITEM_DEFINED_TRANSFORMATION's item1 (in the
+        // assembly rep) carries the placement (10,5,2) while item2 (in the component) is the identity.
+        // The relative transform must be M(parentItem)·M(childItem)⁻¹ = (10,5,2), NOT its inverse.
+        // Resolving rep1/rep2 backwards (treating rep1 as the child) would mirror it to (-10,-5,-2),
+        // double-displacing any sub-part authored at its assembled position — the FCI terminal-block
+        // "explosion". This is the opposite rep ordering from the OpenCASCADE DFN fixture above.
+        AssemblyModel asm = Load("synthetic-parent-first-assembly.step");
+
+        AssemblyOccurrence part = Assert.Single(asm.AllOccurrences, o => o.Depth == 1);
+        Assert.True(
+            part.WorldTransform.Translation_.ApproximatelyEquals(new Vec3(10.0, 5.0, 2.0), 1e-9),
+            $"expected the part at (10,5,2), got {part.WorldTransform.Translation_}");
+    }
+
     [Theory]
     [InlineData("bga-micron-96ball.step")]
     [InlineData("connector-molex-734150963.step")]
