@@ -63,10 +63,17 @@ public sealed class EdgeTessellator
 
             case NurbsCurve nurbs:
             {
-                (double tMin, double tMax) = nurbs.Domain;
-                List<Vec3> pts = AdaptiveSample(nurbs.Evaluate, tMin, tMax);
+                List<Vec3> pts = ArcLengthSample(nurbs.Evaluate, nurbs.Domain);
                 if (pts.Count >= 2)
                 {
+                    // The curve is sampled in its own parameter direction, which may run opposite to
+                    // the edge's start→end. Orient it before snapping the endpoints, or a reversed
+                    // curve yields a chord straight from the start vertex to the far end of the curve.
+                    if ((pts[0] - p1).LengthSquared < (pts[0] - p0).LengthSquared)
+                    {
+                        pts.Reverse();
+                    }
+
                     pts[0] = p0;
                     pts[^1] = p1;
                 }
@@ -80,25 +87,80 @@ public sealed class EdgeTessellator
         }
     }
 
-    /// <summary>Recursively subdivides a parameter interval until the chord meets the tolerance.</summary>
-    private List<Vec3> AdaptiveSample(Func<double, Vec3> f, double t0, double t1)
+    /// <summary>
+    /// Samples a curve by arc length: a dense parameter pass builds an arc-length table, the curve
+    /// is reseeded at uniform 3D spacing, then each seed interval is adaptively refined for accuracy.
+    /// Seeding by arc length (not parameter) is what makes this robust to a non-uniform
+    /// parameterisation — a tightly wound helix whose midpoint-deviation test would otherwise pass
+    /// over a region carrying most of the arc, leaving a chord straight across the part.
+    /// </summary>
+    private List<Vec3> ArcLengthSample(Func<double, Vec3> f, (double Min, double Max) domain)
     {
-        var pts = new List<Vec3> { f(t0) };
-        Recurse(t0, t1, f(t0), f(t1), 0);
+        (double t0, double t1) = domain;
+        if (t1 - t0 <= 1e-12)
+        {
+            return [f(t0), f(t1)];
+        }
+
+        // Dense parameter sample -> cumulative arc-length table.
+        const int dense = 512;
+        var tp = new double[dense + 1];
+        var pp = new Vec3[dense + 1];
+        var arc = new double[dense + 1];
+        for (int i = 0; i <= dense; i++)
+        {
+            tp[i] = t0 + ((t1 - t0) * i / dense);
+            pp[i] = f(tp[i]);
+            arc[i] = i == 0 ? 0 : arc[i - 1] + (pp[i] - pp[i - 1]).Length;
+        }
+
+        double total = arc[dense];
+        if (total <= 1e-9)
+        {
+            return [f(t0), f(t1)];
+        }
+
+        // Coarse uniform-arc seed (anti-gap); the adaptive pass then refines for accuracy. Spacing
+        // is a modest multiple of the chord tolerance so seed intervals carry bounded curvature.
+        double spacing = System.Math.Max(_options.ChordTolerance * 20, 1e-3);
+        int n = System.Math.Clamp((int)System.Math.Ceiling(total / spacing), 2, 4000);
+
+        var seedT = new List<double>(n + 1) { t0 };
+        int j = 0;
+        for (int k = 1; k < n; k++)
+        {
+            double target = total * k / n;
+            while (j < dense && arc[j + 1] < target)
+            {
+                j++;
+            }
+
+            double frac = (target - arc[j]) / System.Math.Max(arc[j + 1] - arc[j], 1e-12);
+            seedT.Add(tp[j] + ((tp[j + 1] - tp[j]) * frac));
+        }
+
+        seedT.Add(t1);
+
+        var pts = new List<Vec3> { f(seedT[0]) };
+        for (int s = 0; s + 1 < seedT.Count; s++)
+        {
+            Recurse(seedT[s], seedT[s + 1], pts[^1], f(seedT[s + 1]), 0);
+        }
+
         return pts;
 
-        void Recurse(double a, double b, Vec3 pa, Vec3 pb, int depth)
+        void Recurse(double lo, double hi, Vec3 plo, Vec3 phi, int depth)
         {
-            double mid = (a + b) / 2;
+            double mid = (lo + hi) / 2;
             Vec3 pm = f(mid);
-            if (depth < 18 && DistanceToSegment(pm, pa, pb) > _options.ChordTolerance)
+            if (depth < 18 && DistanceToSegment(pm, plo, phi) > _options.ChordTolerance)
             {
-                Recurse(a, mid, pa, pm, depth + 1);
-                Recurse(mid, b, pm, pb, depth + 1);
+                Recurse(lo, mid, plo, pm, depth + 1);
+                Recurse(mid, hi, pm, phi, depth + 1);
             }
             else
             {
-                pts.Add(pb);
+                pts.Add(phi);
             }
         }
     }

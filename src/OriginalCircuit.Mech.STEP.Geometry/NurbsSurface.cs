@@ -63,6 +63,26 @@ public sealed class NurbsSurface : ISurfaceEvaluator
     public ((double Min, double Max) U, (double Min, double Max) V) Domain =>
         (BSplineMath.Domain(_nu, _pu, _uKnots), BSplineMath.Domain(_nv, _pv, _vKnots));
 
+    /// <summary>
+    /// The number of non-empty knot spans in each direction (a measure of how much the surface can
+    /// curve — useful for choosing a tessellation grid resolution).
+    /// </summary>
+    public (int U, int V) SpanCounts => (SpanCount(_uKnots, _pu, _nu), SpanCount(_vKnots, _pv, _nv));
+
+    private static int SpanCount(double[] knots, int p, int n)
+    {
+        int spans = 0;
+        for (int i = p; i <= n; i++)
+        {
+            if (knots[i + 1] > knots[i] + 1e-12)
+            {
+                spans++;
+            }
+        }
+
+        return System.Math.Max(1, spans);
+    }
+
     /// <inheritdoc/>
     public Vec3 Evaluate(double u, double v)
     {
@@ -112,15 +132,19 @@ public sealed class NurbsSurface : ISurfaceEvaluator
     {
         ((double uMin, double uMax), (double vMin, double vMax)) = Domain;
 
-        // Coarse grid seed.
-        const int grid = 8;
+        // Coarse grid seed. The grid must be fine enough to land in the right knot span before
+        // Newton refines: a many-span surface (e.g. a thread, which oscillates once per turn)
+        // aliases badly under a fixed 8x8 grid, so Newton starts in the wrong basin and converges
+        // to a point on the wrong turn. Scale the seed density to the span count in each direction.
+        int gridU = System.Math.Clamp((_nu + 1 - _pu) * 4, 8, 400);
+        int gridV = System.Math.Clamp((_nv + 1 - _pv) * 4, 8, 400);
         double bestU = uMin, bestV = vMin, bestDist = double.MaxValue;
-        for (int i = 0; i <= grid; i++)
+        for (int i = 0; i <= gridU; i++)
         {
-            double u = uMin + ((uMax - uMin) * i / grid);
-            for (int j = 0; j <= grid; j++)
+            double u = uMin + ((uMax - uMin) * i / gridU);
+            for (int j = 0; j <= gridV; j++)
             {
-                double v = vMin + ((vMax - vMin) * j / grid);
+                double v = vMin + ((vMax - vMin) * j / gridV);
                 double d = (Evaluate(u, v) - worldPoint).LengthSquared;
                 if (d < bestDist)
                 {
