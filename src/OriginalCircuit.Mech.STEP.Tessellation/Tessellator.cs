@@ -304,7 +304,9 @@ public sealed class Tessellator
         List<Vec3> positions, List<Vec3> normals, List<int> tris)
     {
         Rgba color = _colors.ColorFor(face.Face.Id) ?? bodyColor ?? DefaultColor;
-        var material = new Material(color);
+        // Carry the presentation-colour name (e.g. "Gold Plating") so a PBR mapping can tell metal
+        // from dielectric — the only such signal AP214 gives. Per-face colour wins over the body's.
+        var material = new Material(color, _colors.NameFor(face.Face.Id));
 
         var weld = new int[positions.Count];
         var weldedPos = new List<Vec3>(positions.Count);
