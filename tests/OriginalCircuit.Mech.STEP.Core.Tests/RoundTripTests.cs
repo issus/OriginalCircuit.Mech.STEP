@@ -14,6 +14,7 @@ public sealed class RoundTripTests
     [InlineData("dfn-assembly-ad-dfn12.step")]
     [InlineData("bspline-rational-mallory.step")]
     [InlineData("bspline-simple-keystone.step")]
+    [InlineData("connector-sma-amphenol-901-10510-2.step")]
     public void Roundtrip_is_byte_exact(string fixture)
     {
         byte[] original = Fixtures.Bytes(fixture);

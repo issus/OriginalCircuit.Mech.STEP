@@ -103,6 +103,59 @@ public sealed class NurbsTests
     }
 
     [Fact]
+    public void Project_to_uv_inverts_a_tight_helical_surface()
+    {
+        // A tight helix (like a screw thread) wraps many turns into a small volume, so points on
+        // different turns are spatially close. A fixed coarse seed grid aliases across turns and
+        // Newton then converges onto the wrong turn. ProjectToUv must scale its seed to the span
+        // count so every point inverts onto its own turn.
+        const int turns = 10;
+        const int nv = 80;          // control points in v (degree 2)
+        const int pv = 2;
+        const double pitch = 0.6;   // z gained per turn
+        const double width = 0.35;  // ribbon width in z (< pitch, so turns don't overlap)
+        var grid = new Vec3[2][];
+        for (int i = 0; i < 2; i++)
+        {
+            grid[i] = new Vec3[nv];
+            for (int j = 0; j < nv; j++)
+            {
+                double t = j / (double)(nv - 1);
+                double theta = t * turns * 2 * System.Math.PI;
+                grid[i][j] = new Vec3(System.Math.Cos(theta), System.Math.Sin(theta), (t * turns * pitch) + (i * width));
+            }
+        }
+
+        double[] uKnots = [0, 0, 1, 1]; // degree 1, 2 control points
+        var vKnots = new double[nv + pv + 1];
+        int interior = nv - pv - 1;
+        for (int k = 0; k <= pv; k++)
+        {
+            vKnots[k] = 0;
+            vKnots[nv + pv - k] = 1;
+        }
+
+        for (int k = 1; k <= interior; k++)
+        {
+            vKnots[pv + k] = (double)k / (interior + 1);
+        }
+
+        var s = new NurbsSurface(1, pv, grid, uKnots, vKnots);
+        ((double uMin, double uMax), (double vMin, double vMax)) = s.Domain;
+
+        for (int j = 1; j < 60; j++)
+        {
+            double v = vMin + ((vMax - vMin) * j / 60);
+            foreach (double u in new[] { 0.3, 0.7 })
+            {
+                Vec3 p = s.Evaluate(uMin + ((uMax - uMin) * u), v);
+                (double pu, double pv2) = s.ProjectToUv(p);
+                Assert.True((s.Evaluate(pu, pv2) - p).Length < 1e-3, $"inversion landed on the wrong turn at v={v:F3}");
+            }
+        }
+    }
+
+    [Fact]
     public void Surface_project_to_uv_round_trips()
     {
         // A gently curved bicubic-ish patch (degree 1x1 with a z bump via control points).

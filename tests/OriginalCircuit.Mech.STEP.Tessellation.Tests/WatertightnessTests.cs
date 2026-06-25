@@ -112,6 +112,70 @@ public sealed class WatertightnessTests
         }
     }
 
+    [Fact]
+    public void Wound_thread_bspline_faces_tessellate_without_cross_barrel_chords()
+    {
+        // An SMA connector whose external screw thread is a stack of anisotropic B-spline faces
+        // wrapping the barrel ~3 turns. Two compounding bugs used to leave 5–6 mm chords straight
+        // across the bore (occluding the internal dielectric/contact): the boundary B-spline edge
+        // curves were under-sampled, and a reversed-parameterisation curve had its endpoints
+        // snapped the wrong way, drawing a chord from the start vertex to the far end of the curve.
+        // Arc-length edge sampling + orientation-before-snap fixed it. The thread B-spline faces
+        // must now tessellate with only short (sub-millimetre) chords.
+        var tess = new Tessellator(StepModel.Load(Path("connector-sma-amphenol-901-10510-2.step")));
+        SceneNode scene = tess.TessellateScene();
+
+        var bsplineFaces = tess.FaceLog
+            .Where(f => f.Surface.Contains("B_SPLINE", StringComparison.Ordinal))
+            .Select(f => f.FaceId)
+            .ToHashSet();
+        Assert.True(bsplineFaces.Count >= 8, $"expected the wound thread's B-spline faces, found {bsplineFaces.Count}");
+
+        TriangleMesh mesh = scene.Children.First(c => c.Mesh is not null).Mesh!;
+
+        // No triangle edge sourced from a thread B-spline face may span more than 1.5 mm: a clean
+        // thread chords at < 0.6 mm, whereas the cross-barrel regression produced ~5–6 mm edges.
+        double maxThreadEdge = MaxEdgeOnFaces(mesh, bsplineFaces);
+        Assert.True(maxThreadEdge < 1.5, $"thread B-spline faces have a {maxThreadEdge:F2} mm chord (cross-barrel regression)");
+
+        // The mesh boundary must be closed. (The source model has exactly one coincident-face
+        // overlap at the thread runout, where the chamfer cone and the terminal thread flank share
+        // a region — a vendor-geometry artifact, not a tessellation defect — so allow one
+        // non-manifold edge but no more; the broken state had dozens.)
+        (int boundary, int nonManifold) = EdgeStats(mesh);
+        Assert.Equal(0, boundary);
+        Assert.True(nonManifold <= 1, $"expected ≤1 (model coincidence), got {nonManifold}");
+    }
+
+    /// <summary>The longest triangle edge among triangles sourced from one of <paramref name="faceIds"/>.</summary>
+    private static double MaxEdgeOnFaces(TriangleMesh mesh, HashSet<long> faceIds)
+    {
+        var triFace = new long[mesh.TriangleCount];
+        foreach (MeshPart part in mesh.Parts)
+        {
+            for (int t = part.IndexOffset / 3; t < (part.IndexOffset + part.IndexCount) / 3; t++)
+            {
+                triFace[t] = part.SourceFaceId;
+            }
+        }
+
+        double max = 0;
+        for (int t = 0; t < mesh.TriangleCount; t++)
+        {
+            if (!faceIds.Contains(triFace[t]))
+            {
+                continue;
+            }
+
+            Vec3 p0 = mesh.Positions[mesh.Indices[(t * 3) + 0]];
+            Vec3 p1 = mesh.Positions[mesh.Indices[(t * 3) + 1]];
+            Vec3 p2 = mesh.Positions[mesh.Indices[(t * 3) + 2]];
+            max = System.Math.Max(max, System.Math.Max((p0 - p1).Length, System.Math.Max((p1 - p2).Length, (p2 - p0).Length)));
+        }
+
+        return max;
+    }
+
     /// <summary>
     /// Counts non-manifold edges (shared by more than two triangles) that touch at least one
     /// triangle originating from one of <paramref name="faceIds"/>.
