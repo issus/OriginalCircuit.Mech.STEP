@@ -30,8 +30,7 @@ internal static class FaceUv
     /// The number of straight pieces used to sample an edge: one for a line, otherwise enough
     /// that each piece sweeps at most π / <paramref name="piecesPerHalfTurn"/>.
     /// </summary>
-    public static int Pieces(Edge edge, int piecesPerHalfTurn) =>
-        edge.Curve is LineGeom ? 1 : SMath.Max(2, (int)SMath.Ceiling((edge.T1 - edge.T0) / SMath.PI * piecesPerHalfTurn));
+    public static int Pieces(Edge edge, int piecesPerHalfTurn) => edge.Curve.SamplePieces(edge.T0, edge.T1, piecesPerHalfTurn);
 
     /// <summary>
     /// Each loop of the face as a closed polygon in unwrapped parameter space (the closing point

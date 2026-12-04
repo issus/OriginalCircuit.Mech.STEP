@@ -50,6 +50,61 @@ public readonly struct Matrix4 : IEquatable<Matrix4>
         0, 0, 1, t.Z,
         0, 0, 0, 1);
 
+    /// <summary>
+    /// A rotation by <paramref name="angle"/> about the axis through <paramref name="centre"/>
+    /// (origin if null) along <paramref name="axis"/>, right-handed (counter-clockwise looking
+    /// down the axis towards its origin). Rodrigues' formula: R = cos θ·I + sin θ·[k]ₓ + (1 − cos θ)·k·kᵀ.
+    /// </summary>
+    /// <exception cref="ArgumentException">The axis is zero.</exception>
+    public static Matrix4 Rotation(Vec3 axis, Angle angle, Vec3? centre = null)
+    {
+        Vec3 k = axis.Normalized();
+        if (k.LengthSquared == 0)
+        {
+            throw new ArgumentException("A rotation axis must be non-zero.", nameof(axis));
+        }
+
+        double c = angle.Cos, s = angle.Sin, v = 1 - c;
+        var r = new Matrix4(
+            c + (k.X * k.X * v), (k.X * k.Y * v) - (k.Z * s), (k.X * k.Z * v) + (k.Y * s), 0,
+            (k.Y * k.X * v) + (k.Z * s), c + (k.Y * k.Y * v), (k.Y * k.Z * v) - (k.X * s), 0,
+            (k.Z * k.X * v) - (k.Y * s), (k.Z * k.Y * v) + (k.X * s), c + (k.Z * k.Z * v), 0,
+            0, 0, 0, 1);
+        return AboutPoint(r, centre ?? Vec3.Zero);
+    }
+
+    /// <summary>A reflection in the plane through <paramref name="point"/> with normal <paramref name="normal"/> (Householder: I − 2·n·nᵀ).</summary>
+    /// <exception cref="ArgumentException">The normal is zero.</exception>
+    public static Matrix4 Reflection(Vec3 point, Vec3 normal)
+    {
+        Vec3 n = normal.Normalized();
+        if (n.LengthSquared == 0)
+        {
+            throw new ArgumentException("A mirror plane needs a non-zero normal.", nameof(normal));
+        }
+
+        var r = new Matrix4(
+            1 - (2 * n.X * n.X), -2 * n.X * n.Y, -2 * n.X * n.Z, 0,
+            -2 * n.Y * n.X, 1 - (2 * n.Y * n.Y), -2 * n.Y * n.Z, 0,
+            -2 * n.Z * n.X, -2 * n.Z * n.Y, 1 - (2 * n.Z * n.Z), 0,
+            0, 0, 0, 1);
+        return AboutPoint(r, point);
+    }
+
+    /// <summary>The determinant of the 3×3 linear part (negative for a transform that mirrors).</summary>
+    public double Determinant3 =>
+        (_m00 * ((_m11 * _m22) - (_m12 * _m21))) - (_m01 * ((_m10 * _m22) - (_m12 * _m20))) + (_m02 * ((_m10 * _m21) - (_m11 * _m20)));
+
+    /// <summary>True if the linear part is orthonormal (a rotation, possibly with a reflection).</summary>
+    public bool IsRigid(double tolerance = 1e-9)
+    {
+        Vec3 x = TransformDirection(Vec3.UnitX), y = TransformDirection(Vec3.UnitY), z = TransformDirection(Vec3.UnitZ);
+        return System.Math.Abs(x.Length - 1) <= tolerance && System.Math.Abs(y.Length - 1) <= tolerance &&
+               System.Math.Abs(z.Length - 1) <= tolerance && System.Math.Abs(x.Dot(y)) <= tolerance &&
+               System.Math.Abs(y.Dot(z)) <= tolerance && System.Math.Abs(z.Dot(x)) <= tolerance &&
+               _m30 == 0 && _m31 == 0 && _m32 == 0 && _m33 == 1;
+    }
+
     /// <summary>The translation component (column 3).</summary>
     public Vec3 Translation_ => new(_m03, _m13, _m23);
 
@@ -138,6 +193,10 @@ public readonly struct Matrix4 : IEquatable<Matrix4>
             i20, i21, i22, tz,
             0, 0, 0, 1);
     }
+
+    /// <summary>The linear map <paramref name="linear"/> applied about <paramref name="centre"/>: T(c)·L·T(−c).</summary>
+    private static Matrix4 AboutPoint(Matrix4 linear, Vec3 centre) =>
+        Translation(centre) * linear * Translation(-centre);
 
     /// <inheritdoc/>
     public bool Equals(Matrix4 other) =>
