@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Hand-built sphere/torus solids shared with the kernel tests. -->
+    <Compile Include="..\OriginalCircuit.Mech.STEP.Modeling.Tests\TestSolids.cs" Link="TestSolids.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Build\OriginalCircuit.Mech.STEP.Build.csproj" />
     <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Tessellation\OriginalCircuit.Mech.STEP.Tessellation.csproj" />
   </ItemGroup>

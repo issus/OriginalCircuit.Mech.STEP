@@ -28,8 +28,11 @@ public class ModelingException : Exception
 public sealed class ValidationException : ModelingException
 {
     /// <summary>Creates the exception for a failed report.</summary>
-    public ValidationException(ValidationReport report)
-        : base("The solid is not a valid B-rep:" + Environment.NewLine + (report ?? throw new ArgumentNullException(nameof(report))))
+    /// <param name="report">The failed validation report.</param>
+    /// <param name="subject">Optional name of the solid (e.g. a part body) for the message.</param>
+    public ValidationException(ValidationReport report, string? subject = null)
+        : base((subject is null ? "The solid" : $"'{subject}'") + " is not a valid B-rep:" + Environment.NewLine +
+               (report ?? throw new ArgumentNullException(nameof(report))))
     {
         Report = report;
     }

@@ -8,12 +8,13 @@
   -->
   <PropertyGroup>
     <PackageId>OriginalCircuit.Mech.STEP.Build</PackageId>
-    <Description>Creation/builder API for OriginalCircuit.Mech.STEP: construct new STEP models, geometry, and solids (e.g. boxes) programmatically.</Description>
+    <Description>Creation API for OriginalCircuit.Mech.STEP: export modelled parts as AP214 STEP (product structure, units, colours) and build STEP geometry programmatically.</Description>
     <RootNamespace>OriginalCircuit.Mech.STEP.Build</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Geometry\OriginalCircuit.Mech.STEP.Geometry.csproj" />
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Modeling\OriginalCircuit.Mech.STEP.Modeling.csproj" />
   </ItemGroup>
 
 </Project>
