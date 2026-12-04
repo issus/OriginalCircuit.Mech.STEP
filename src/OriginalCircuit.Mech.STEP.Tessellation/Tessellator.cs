@@ -284,19 +284,55 @@ public sealed class Tessellator
             }
         }
 
-        List<int> tris;
-
-        // Doubly-curved faces (B-spline surfaces such as screw threads) cannot be represented by a
-        // flat triangulation of their boundary — that chords across the surface. Sample the interior
-        // on a UV grid and triangulate boundary + interior together. Crucially, the triangulation
-        // runs in a UV rescaled to the surface's 3D metric: a thread flank is narrow in u but wraps
-        // far in v, so a plain (isotropic-UV) Delaunay would join UV-near points that are 3D-far,
-        // producing long "chord" triangles straight across the part. Rescaling makes the 2D Delaunay
-        // criterion match 3D distances. Developable analytic faces need no interior points.
-        if (eval is NurbsSurface curved)
+        // Doubly-curved faces (B-spline surfaces such as screw threads, and sphere / torus patches
+        // such as fillets and lens domes) cannot be represented by a flat triangulation of their
+        // boundary — that chords across the surface. Sample the interior on a UV grid and
+        // triangulate boundary + interior together. Crucially, the triangulation runs in a UV
+        // rescaled to the surface's 3D metric: a thread flank is narrow in u but wraps far in v, so
+        // a plain (isotropic-UV) Delaunay would join UV-near points that are 3D-far, producing long
+        // "chord" triangles straight across the part. Rescaling makes the 2D Delaunay criterion
+        // match 3D distances. Developable analytic faces (plane, cylinder, cone) need no interior
+        // points: their boundary samples already bound the chord error along the rulings.
+        // Sphere and torus faces are smooth and analytic, so they take the cleaner route: the grid
+        // (kept clear of the boundary) and the boundary go into one constrained Delaunay
+        // triangulation in the metric-scaled UV. No boundary Steiner points are added, so shared
+        // edges still weld to the neighbouring faces. Falls through to the split-and-flip path
+        // below if the CDT degenerates.
+        List<int> tris = [];
+        if (eval is SphereSurface or TorusSurface)
         {
-            List<int> interior = InteriorGrid(curved, face.SameSense, uv, outerIndices, holeIndices, positions, normals);
-            (double su, double sv) = MetricScale(curved, uv, outerIndices);
+            (double su, double sv) = MetricScale(eval, uv, outerIndices);
+            List<int> interior = InteriorGrid(eval, face.SameSense, uv, outerIndices, holeIndices, positions, normals, (su, sv));
+            var tuv = new List<(double U, double V)>(uv.Count);
+            foreach ((double u, double v) in uv)
+            {
+                tuv.Add((u * su, v * sv));
+            }
+
+            tris = ConstrainedDelaunay.Triangulate(tuv, outerIndices, holeIndices, interior);
+            if (!Triangulator2D.IsValidTriangulation(tuv, tris, outerIndices, holeIndices))
+            {
+                tris = [];
+            }
+
+            if (tris.Count == 0)
+            {
+                // Drop the unused interior samples before the fallback re-samples them.
+                int keep = interior.Count > 0 ? interior[0] : uv.Count;
+                uv.RemoveRange(keep, uv.Count - keep);
+                positions.RemoveRange(keep, positions.Count - keep);
+                normals.RemoveRange(keep, normals.Count - keep);
+            }
+        }
+
+        if (tris.Count > 0)
+        {
+            // Triangulated by the constrained Delaunay path above.
+        }
+        else if (eval is NurbsSurface or SphereSurface or TorusSurface)
+        {
+            List<int> interior = InteriorGrid(eval, face.SameSense, uv, outerIndices, holeIndices, positions, normals);
+            (double su, double sv) = MetricScale(eval, uv, outerIndices);
             var tuv = new List<(double U, double V)>(uv.Count);
             foreach ((double u, double v) in uv)
             {
@@ -414,9 +450,10 @@ public sealed class Tessellator
     /// for use as Steiner points in the triangulation. Returns an empty list for a flat patch.
     /// </summary>
     private List<int> InteriorGrid(
-        NurbsSurface surf, bool sameSense,
+        ISurfaceEvaluator surf, bool sameSense,
         List<(double U, double V)> uv, List<int> outerRing, List<List<int>> holeRings,
-        List<Vec3> positions, List<Vec3> normals)
+        List<Vec3> positions, List<Vec3> normals,
+        (double Su, double Sv)? clearance = null)
     {
         var added = new List<int>();
 
@@ -430,21 +467,24 @@ public sealed class Tessellator
             vMax = System.Math.Max(vMax, v);
         }
 
-        ((double duMin, double duMax), (double dvMin, double dvMax)) = surf.Domain;
-        if (uMax - uMin <= 1e-9 || vMax - vMin <= 1e-9 || duMax - duMin <= 1e-12 || dvMax - dvMin <= 1e-12)
+        if (uMax - uMin <= 1e-9 || vMax - vMin <= 1e-9)
         {
             return added;
         }
 
-        // Grid resolution: a few samples per knot span that the trimmed range covers (more spans =
-        // more curvature). Finer chord tolerance asks for more samples per span.
-        (int spanU, int spanV) = surf.SpanCounts;
-        int perSpan = System.Math.Clamp((int)System.Math.Ceiling(0.06 / System.Math.Max(_options.ChordTolerance, 1e-4)), 2, 6);
-        int stepsU = GridSteps(spanU * (uMax - uMin) / (duMax - duMin), perSpan);
-        int stepsV = GridSteps(spanV * (vMax - vMin) / (dvMax - dvMin), perSpan);
+        (int stepsU, int stepsV) = GridResolution(surf, uMax - uMin, vMax - vMin);
         if (stepsU < 2 && stepsV < 2)
         {
             return added;
+        }
+
+        // With a clearance scale, a sample closer to the boundary than a third of a grid step (in
+        // the metric-scaled UV) is dropped: it would only make slivers against the boundary, and a
+        // point on a boundary segment would break constrained triangulation.
+        double margin = 0;
+        if (clearance is (double su, double sv))
+        {
+            margin = System.Math.Min((uMax - uMin) * su / stepsU, (vMax - vMin) * sv / stepsV) / 3;
         }
 
         for (int iu = 1; iu < stepsU; iu++)
@@ -454,6 +494,12 @@ public sealed class Tessellator
             {
                 double v = vMin + ((vMax - vMin) * iv / stepsV);
                 if (!InsidePolygon(uv, outerRing, u, v))
+                {
+                    continue;
+                }
+
+                if (margin > 0 && clearance is (double cu, double cv)
+                    && (NearRing(uv, outerRing, u, v, cu, cv, margin) || holeRings.Any(h => NearRing(uv, h, u, v, cu, cv, margin))))
                 {
                     continue;
                 }
@@ -483,15 +529,86 @@ public sealed class Tessellator
         return added;
     }
 
+    /// <summary>
+    /// True if (u, v) lies within <paramref name="margin"/> of a segment of <paramref name="ring"/>,
+    /// measured in UV scaled by (su, sv).
+    /// </summary>
+    private static bool NearRing(List<(double U, double V)> uv, List<int> ring, double u, double v, double su, double sv, double margin)
+    {
+        double px = u * su, py = v * sv, m2 = margin * margin;
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+        {
+            double ax = uv[ring[j]].U * su, ay = uv[ring[j]].V * sv;
+            double bx = uv[ring[i]].U * su, by = uv[ring[i]].V * sv;
+            double dx = bx - ax, dy = by - ay;
+            double len2 = (dx * dx) + (dy * dy);
+            double t = len2 <= 0 ? 0 : System.Math.Clamp((((px - ax) * dx) + ((py - ay) * dy)) / len2, 0, 1);
+            double ex = ax + (t * dx) - px, ey = ay + (t * dy) - py;
+            if ((ex * ex) + (ey * ey) < m2)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static int GridSteps(double rawSpans, int perSpan) =>
         System.Math.Clamp((int)System.Math.Ceiling(rawSpans * perSpan), 1, 300);
+
+    /// <summary>
+    /// Interior grid steps across a trimmed parameter range of <paramref name="uSpan"/> ×
+    /// <paramref name="vSpan"/>. B-splines take a few samples per knot span covered (more spans =
+    /// more curvature). Analytic surfaces step by the angle whose chord sagitta on the relevant
+    /// radius ρ equals the chord tolerance: δ = 2·acos(1 − tol/ρ). A sphere curves with radius R in
+    /// both directions; a torus with R + r around its axis and r around its tube.
+    /// </summary>
+    private (int StepsU, int StepsV) GridResolution(ISurfaceEvaluator surf, double uSpan, double vSpan)
+    {
+        switch (surf)
+        {
+            case NurbsSurface nurbs:
+            {
+                ((double duMin, double duMax), (double dvMin, double dvMax)) = nurbs.Domain;
+                if (duMax - duMin <= 1e-12 || dvMax - dvMin <= 1e-12)
+                {
+                    return (1, 1);
+                }
+
+                (int spanU, int spanV) = nurbs.SpanCounts;
+                int perSpan = System.Math.Clamp((int)System.Math.Ceiling(0.06 / System.Math.Max(_options.ChordTolerance, 1e-4)), 2, 6);
+                return (GridSteps(spanU * uSpan / (duMax - duMin), perSpan), GridSteps(spanV * vSpan / (dvMax - dvMin), perSpan));
+            }
+
+            case SphereSurface sphere:
+                return (AngularSteps(uSpan, sphere.Radius), AngularSteps(vSpan, sphere.Radius));
+
+            case TorusSurface torus:
+                return (AngularSteps(uSpan, torus.MajorRadius + torus.MinorRadius), AngularSteps(vSpan, torus.MinorRadius));
+
+            default:
+                return (1, 1);
+        }
+    }
+
+    private int AngularSteps(double span, double radius)
+    {
+        if (radius <= 1e-12)
+        {
+            return 1;
+        }
+
+        double ratio = System.Math.Clamp(1 - (_options.ChordTolerance / radius), -1.0, 1.0);
+        double step = System.Math.Max(2 * System.Math.Acos(ratio), 1e-3);
+        return System.Math.Clamp((int)System.Math.Ceiling(span / step), 1, 300);
+    }
 
     /// <summary>
     /// Relative per-direction scale factors (su, sv) that rescale the trim's UV box to the surface's
     /// 3D metric — i.e. roughly equal 3D length per scaled UV unit in u and v. Triangulating in the
     /// rescaled UV makes the 2D Delaunay/ear-clip criteria match 3D distances on anisotropic patches.
     /// </summary>
-    private static (double Su, double Sv) MetricScale(NurbsSurface surf, List<(double U, double V)> uv, List<int> outerRing)
+    private static (double Su, double Sv) MetricScale(ISurfaceEvaluator surf, List<(double U, double V)> uv, List<int> outerRing)
     {
         double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;
         foreach (int i in outerRing)

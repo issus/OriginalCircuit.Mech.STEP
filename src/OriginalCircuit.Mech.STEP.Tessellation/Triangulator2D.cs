@@ -77,7 +77,7 @@ internal static class Triangulator2D
     /// failure on hard inputs), and the net signed area matches the polygon-with-holes area (so a
     /// gap is caught too). Edges are keyed by quantized position to survive bridge-doubled indices.
     /// </summary>
-    private static bool IsValidTriangulation(
+    internal static bool IsValidTriangulation(
         IReadOnlyList<(double U, double V)> verts,
         List<int> tris,
         IReadOnlyList<int> outer,
