@@ -212,4 +212,37 @@ public sealed class StepExporterTests
             Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9));
         }
     }
+
+    [Fact]
+    public void Drafted_extrusions_with_conic_corner_edges_round_trip_through_the_reader()
+    {
+        Profile d = Profile.Begin(new Vec2(0, -1)).ArcTo(new Vec2(0, 1), Vec2.Zero).Close();
+        Profile notched = Profile.Rect(3, 2).Subtract(Profile.Circle(0.5, new Vec2(1.5, 0)));
+        Profile lens = Profile.Circle(1, new Vec2(-0.5, 0)).Intersect(Profile.Circle(1, new Vec2(0.5, 0)));
+        Part part = new Part("drafted")
+            .Add("d", Feature.Extrude(d, Workplane.XY, 0.8, new ExtrudeOptions(Draft: Angle.Deg(6))))
+            .Add("notched", Feature.Extrude(notched, Workplane.XY.Offset(2), 1, new ExtrudeOptions(Draft: Angle.Deg(5), NeutralOffset: 0.4)))
+            .Add("lens", Feature.Extrude(lens, Workplane.XZ, 0.5, new ExtrudeOptions(Draft: Angle.Deg(5))))
+            .Add("housing", Feature.Extrude(Profile.RoundedRect(3.5, 2.8, 0.4), Workplane.XY.Offset(-2), 0.7,
+                new ExtrudeOptions(Draft: Angle.Deg(5), EndEdges: EdgeTreatment.Fillet(0.1))));
+        Assert.Contains(part.Bodies, b => b.Solid.Edges.Any(e => e.Curve is ParabolaGeom));
+        Assert.Contains(part.Bodies, b => b.Solid.Edges.Any(e => e.Curve is HyperbolaGeom));
+
+        StepModel model = RoundTrip(StepExporter.Export(part), out string text);
+        Assert.Contains("PARABOLA(", text, StringComparison.Ordinal);
+        Assert.Contains("HYPERBOLA(", text, StringComparison.Ordinal);
+        var tess = new Tessellator(model, Fine);
+
+        foreach (ManifoldSolidBrep brep in model.OfType<ManifoldSolidBrep>())
+        {
+            Solid solid = part.Bodies.Single(b => b.Name == brep.Name).Solid;
+            TriangleMesh mesh = tess.TessellateShell(brep.Outer!);
+            Assert.Equal(0, tess.UnsupportedFaceCount);
+            Assert.True(MeshChecks.IsWatertight(mesh), $"{brep.Name} is not watertight");
+            double expected = solid.MassProperties.Volume;
+            Assert.True(Math.Abs(MeshChecks.Volume(mesh) - expected) <= 2e-3 * expected,
+                $"{brep.Name}: mesh volume {MeshChecks.Volume(mesh)} vs exact {expected}");
+            Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9));
+        }
+    }
 }

@@ -313,6 +313,9 @@ internal static class BrepWriter
         CircleGeom c => w.Add("CIRCLE", StepExporter.Text(string.Empty), StepValue.Ref(w.Placement(c.Frame)), StepExporter.Real(c.Radius)),
         EllipseGeom e => w.Add("ELLIPSE", StepExporter.Text(string.Empty), StepValue.Ref(w.Placement(e.Frame)),
             StepExporter.Real(e.SemiAxis1), StepExporter.Real(e.SemiAxis2)),
+        ParabolaGeom p => w.Add("PARABOLA", StepExporter.Text(string.Empty), StepValue.Ref(w.Placement(p.Frame)), StepExporter.Real(p.FocalDistance)),
+        HyperbolaGeom h => w.Add("HYPERBOLA", StepExporter.Text(string.Empty), StepValue.Ref(w.Placement(h.Frame)),
+            StepExporter.Real(h.SemiAxis), StepExporter.Real(h.SemiImagAxis)),
         _ => throw new NotSupportedException($"Cannot write curve type {curve.GetType().Name}."),
     };
 
