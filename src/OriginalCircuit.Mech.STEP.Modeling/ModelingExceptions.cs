@@ -40,3 +40,26 @@ public sealed class ValidationException : ModelingException
     /// <summary>The validation report describing every failed check.</summary>
     public ValidationReport Report { get; }
 }
+
+/// <summary>Thrown when a 2D profile is malformed or an operation on it is impossible (for example an offset that collapses an arc).</summary>
+public sealed class InvalidProfileException : ModelingException
+{
+    /// <summary>Creates the exception with a message.</summary>
+    public InvalidProfileException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// Thrown when a feature is asked to build a geometric configuration the kernel does not support
+/// exactly. The kernel never approximates: it refuses, naming what it could not build.
+/// </summary>
+public sealed class UnsupportedGeometryException : ModelingException
+{
+    /// <summary>Creates the exception with a message.</summary>
+    public UnsupportedGeometryException(string message)
+        : base(message)
+    {
+    }
+}
