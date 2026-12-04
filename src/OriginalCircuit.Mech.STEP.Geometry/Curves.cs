@@ -21,7 +21,7 @@ public static class CurveEvaluators
 {
     /// <summary>
     /// Creates an evaluator for any supported curve geometry instance — analytic (line, circle,
-    /// ellipse) or B-spline (including rational complex instances). Returns null if unsupported.
+    /// ellipse, parabola, hyperbola) or B-spline (including rational complex instances). Returns null if unsupported.
     /// </summary>
     public static ICurveEvaluator? Create(OriginalCircuit.Mech.STEP.Schema.StepInstance? geometry, StepModel model)
     {
@@ -61,6 +61,18 @@ public static class CurveEvaluators
             {
                 Frame frame = Placements.ToFrame(Placements.ResolvePlacement(ellipse.Position, model));
                 return new EllipseCurve(frame, ellipse.SemiAxis1, ellipse.SemiAxis2);
+            }
+
+            case Parabola parabola:
+            {
+                Frame frame = Placements.ToFrame(Placements.ResolvePlacement(parabola.Position, model));
+                return new ParabolaCurve(frame, parabola.FocalDist);
+            }
+
+            case Hyperbola hyperbola:
+            {
+                Frame frame = Placements.ToFrame(Placements.ResolvePlacement(hyperbola.Position, model));
+                return new HyperbolaCurve(frame, hyperbola.SemiAxis, hyperbola.SemiImagAxis);
             }
 
             default:
@@ -122,4 +134,53 @@ public sealed class EllipseCurve(Frame frame, double semiAxis1, double semiAxis2
     /// <inheritdoc/>
     public Vec3 Tangent(double t) =>
         (Frame.X * (-SemiAxis1 * SMath.Sin(t))) + (Frame.Y * (SemiAxis2 * SMath.Cos(t)));
+}
+
+/// <summary>
+/// <c>PARABOLA</c> (ISO 10303-42): P(t) = O + f·t²·X + 2f·t·Y, with f the focal distance; the
+/// vertex is at the frame origin and the focus at O + f·X.
+/// </summary>
+public sealed class ParabolaCurve(Frame frame, double focalDistance) : ICurveEvaluator
+{
+    /// <summary>The parabola's frame (vertex at the origin, axis along X).</summary>
+    public Frame Frame { get; } = frame;
+
+    /// <summary>The focal distance f.</summary>
+    public double FocalDistance { get; } = focalDistance;
+
+    /// <inheritdoc/>
+    public Vec3 Evaluate(double t) =>
+        Frame.Origin + (Frame.X * (FocalDistance * t * t)) + (Frame.Y * (2 * FocalDistance * t));
+
+    /// <inheritdoc/>
+    public Vec3 Tangent(double t) => (Frame.X * (2 * FocalDistance * t)) + (Frame.Y * (2 * FocalDistance));
+
+    /// <summary>The parameter of a point on (or near) the curve: t = (p − O)·Y / 2f.</summary>
+    public double ParameterOf(Vec3 p) => FocalDistance == 0 ? 0 : (p - Frame.Origin).Dot(Frame.Y) / (2 * FocalDistance);
+}
+
+/// <summary>
+/// <c>HYPERBOLA</c> (ISO 10303-42): P(t) = O + a·cosh t·X + b·sinh t·Y, the branch on the +X side.
+/// </summary>
+public sealed class HyperbolaCurve(Frame frame, double semiAxis, double semiImagAxis) : ICurveEvaluator
+{
+    /// <summary>The hyperbola's frame (centre at the origin, real axis along X).</summary>
+    public Frame Frame { get; } = frame;
+
+    /// <summary>The real semi-axis a.</summary>
+    public double SemiAxis { get; } = semiAxis;
+
+    /// <summary>The imaginary semi-axis b.</summary>
+    public double SemiImagAxis { get; } = semiImagAxis;
+
+    /// <inheritdoc/>
+    public Vec3 Evaluate(double t) =>
+        Frame.Origin + (Frame.X * (SemiAxis * SMath.Cosh(t))) + (Frame.Y * (SemiImagAxis * SMath.Sinh(t)));
+
+    /// <inheritdoc/>
+    public Vec3 Tangent(double t) =>
+        (Frame.X * (SemiAxis * SMath.Sinh(t))) + (Frame.Y * (SemiImagAxis * SMath.Cosh(t)));
+
+    /// <summary>The parameter of a point on (or near) the curve: t = asinh((p − O)·Y / b).</summary>
+    public double ParameterOf(Vec3 p) => SemiImagAxis == 0 ? 0 : SMath.Asinh((p - Frame.Origin).Dot(Frame.Y) / SemiImagAxis);
 }

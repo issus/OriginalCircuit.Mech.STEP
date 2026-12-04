@@ -61,6 +61,15 @@ public sealed class EdgeTessellator
                 return SampleArc(e.Evaluate, t0, t1, r, edge.SameSense, closed, p0, p1);
             }
 
+            case ParabolaCurve pa:
+                // Tangent direction (t, 1) in the frame: the turning angle is Δatan(t).
+                return SampleConic(pa.Evaluate, pa.ParameterOf(p0), pa.ParameterOf(p1), t => SMath.Atan(t), p0, p1);
+
+            case HyperbolaCurve h:
+                // Tangent direction (a·sinh t, b·cosh t): the turning angle is Δatan2(b·cosh t, a·sinh t).
+                return SampleConic(h.Evaluate, h.ParameterOf(p0), h.ParameterOf(p1),
+                    t => SMath.Atan2(h.SemiImagAxis * SMath.Cosh(t), h.SemiAxis * SMath.Sinh(t)), p0, p1);
+
             case NurbsCurve nurbs:
             {
                 List<Vec3> pts = ArcLengthSample(nurbs.Evaluate, nurbs.Domain);
@@ -84,6 +93,45 @@ public sealed class EdgeTessellator
             default:
                 // LINE (and any still-unsupported curve) is represented by its chord.
                 return [p0, p1];
+        }
+    }
+
+    /// <summary>
+    /// Samples an open parabola or hyperbola arc between the parameters of the edge's two vertices,
+    /// in the edge's start→end direction whichever way the curve's parameter runs. Conics are
+    /// convex with monotone turning, so a few seeds per π/8 of turning plus midpoint-deviation
+    /// refinement meet the chord tolerance without the dense arc-length pass used for B-splines
+    /// (whose hundreds of near-collinear points would only burden the face triangulator).
+    /// </summary>
+    private List<Vec3> SampleConic(Func<double, Vec3> f, double t0, double t1, Func<double, double> tangentAngle, Vec3 p0, Vec3 p1)
+    {
+        double turning = SMath.Abs(tangentAngle(t1) - tangentAngle(t0));
+        int seeds = SMath.Clamp((int)SMath.Ceiling(turning / (SMath.PI / 8)), 1, _options.MaxCurveSegments);
+        var pts = new List<Vec3> { p0 };
+        Vec3 prev = p0;
+        for (int i = 1; i <= seeds; i++)
+        {
+            double lo = t0 + ((t1 - t0) * (i - 1) / seeds), hi = t0 + ((t1 - t0) * i / seeds);
+            Vec3 next = i == seeds ? p1 : f(hi);
+            Refine(lo, hi, prev, next, 0);
+            prev = next;
+        }
+
+        return pts;
+
+        void Refine(double lo, double hi, Vec3 plo, Vec3 phi, int depth)
+        {
+            double mid = (lo + hi) / 2;
+            Vec3 pm = f(mid);
+            if (depth < 16 && pts.Count < _options.MaxCurveSegments && DistanceToSegment(pm, plo, phi) > _options.ChordTolerance)
+            {
+                Refine(lo, mid, plo, pm, depth + 1);
+                Refine(mid, hi, pm, phi, depth + 1);
+            }
+            else
+            {
+                pts.Add(phi);
+            }
         }
     }
 
