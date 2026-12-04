@@ -45,6 +45,17 @@ Keep these cleanly separable. Geometry, topology, tessellation, assembly, and re
 above Schema. Do **not** leak AP214 assumptions into Core, and do **not** make Core depend on
 Schema.
 
+### Modelling vs reading
+
+`OriginalCircuit.Mech.STEP.Modeling` is a separate, exact B-rep kernel for *creating* solids. It
+has its own immutable topology (`Vertex`, `Edge`, `Coedge`, `Loop`, `Face`, `Solid`) and does
+not touch the STEP entity table; `StepExporter` in `OriginalCircuit.Mech.STEP.Build` is the only
+place a modelled `Part` becomes STEP entities. Several Modeling type names (`Face`, `Edge`,
+`Vertex`, `Loop`) also exist as generated Schema entities, so code that uses both namespaces
+needs a using alias (for example `using Face = OriginalCircuit.Mech.STEP.Modeling.Face;`).
+Every solid the kernel produces must pass `Solid.Validate()`; add a validator check before
+adding a construction that could break one.
+
 ### Generated code (the typed Schema layer)
 
 The entity classes, enums, and registry under

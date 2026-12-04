@@ -1,16 +1,19 @@
 // Creating STEP models from scratch
 // =================================
-// This example builds valid STEP files programmatically with the high-level StepBuilder, and
-// then drops down to the raw entity API to add custom data. Everything is written to disk and
-// reloaded to prove it parses back.
+// This example builds valid STEP files programmatically. It starts with the modelling kernel —
+// exact solids, coloured bodies and a complete AP214 export — then shows the lower-level
+// StepBuilder and the raw entity API. Everything is written to disk and reloaded to prove it
+// parses back.
 //
-//   OriginalCircuit.Mech.STEP.Build  — StepBuilder (NewModel, AddBox, geometry primitives)
-//   OriginalCircuit.Mech.STEP.Core   — StepFile, StepEntity, StepValue (raw entity API)
-//   OriginalCircuit.Mech.STEP.Geometry — Vec3
+//   OriginalCircuit.Mech.STEP.Modeling — Primitives, Solid, Part, Appearance (exact B-rep kernel)
+//   OriginalCircuit.Mech.STEP.Build    — StepExporter (Part → STEP), StepBuilder (low-level)
+//   OriginalCircuit.Mech.STEP.Core     — StepFile, StepEntity, StepValue (raw entity API)
+//   OriginalCircuit.Mech.STEP.Geometry — Vec3, Frame
 
 using OriginalCircuit.Mech.STEP.Build;
 using OriginalCircuit.Mech.STEP.Core;
 using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
 using OriginalCircuit.Mech.STEP.Schema;
 using Path = System.IO.Path;
 
@@ -18,11 +21,55 @@ string outDir = Path.Combine(Directory.GetCurrentDirectory(), "output");
 Directory.CreateDirectory(outDir);
 
 // ---------------------------------------------------------------------------
-// 1. The simplest thing: one box solid
+// 1. Modelling a component body: a 2835-style LED
 // ---------------------------------------------------------------------------
-// StepBuilder.NewModel creates a valid, empty STEP file (header + empty DATA section).
-// AddBox wires up the full B-rep of an axis-aligned box: 8 points, 8 vertices, 12 edges,
-// 6 planar faces, a closed shell, and a MANIFOLD_SOLID_BREP. It returns that solid entity.
+// The modelling kernel builds exact, validated solids. Coordinates follow the component
+// convention: origin at the body centre, Z = 0 on the seating plane, +Z up, millimetres.
+// A Part holds named bodies; each body (and any face) can carry its own colour, and faces keep
+// lineage (feature name + role) so they can be selected later — here, to paint the housing top.
+{
+    Appearance white = Appearance.FromHex("#F4F4F0", "housing white");
+    Appearance phosphor = Appearance.FromHex("#F2D45C", "phosphor");
+    Appearance tin = Appearance.FromHex("#C8CACC", "tin");
+
+    // Housing: 3.50 × 2.80, 0.70 tall, standing on the pads. Its top cap is the phosphor window.
+    Solid housing = Primitives.Box(new Vec3(-1.75, -1.40, 0.05), new Vec3(1.75, 1.40, 0.70), name: "housing")
+        .Paint(face => face.Lineage?.Role == FaceRole.EndCap, phosphor);
+
+    // Two pads under the body (2.02 and 0.96 wide, 1.90 deep): any simple polygon can be
+    // extruded into a prism.
+    var padFrame = new Frame(Vec3.Zero, Vec3.UnitX, Vec3.UnitY, Vec3.UnitZ);
+    Solid anode = Primitives.Prism([new(-1.60, -0.95), new(0.42, -0.95), new(0.42, 0.95), new(-1.60, 0.95)], 0.05, padFrame, name: "anode");
+    Solid cathode = Primitives.Prism([new(0.64, -0.95), new(1.60, -0.95), new(1.60, 0.95), new(0.64, 0.95)], 0.05, padFrame, name: "cathode");
+
+    Part led = new Part("LED-2835")
+        .Add("housing", housing, white)
+        .Add("anode", anode, tin)
+        .Add("cathode", cathode, tin);
+
+    // Exact mass properties and bounds come straight from the B-rep, no meshing involved.
+    foreach (PartBody body in led.Bodies)
+    {
+        MassProperties mp = body.Solid.MassProperties;
+        Vec3 size = body.Solid.Bounds.Size;
+        Console.WriteLine($"  {body.Name,-8} {size.X:F2} × {size.Y:F2} × {size.Z:F2} mm, volume {mp.Volume:F4} mm³, area {mp.SurfaceArea:F3} mm²");
+    }
+
+    // Export: AP214, one product with three bodies, colours written once per appearance.
+    // Every body is validated (closed, manifold, outward, consistent geometry) before writing.
+    StepFile file = StepExporter.Export(led, new StepExportOptions { Description = "2835 LED body" });
+    string path = Path.Combine(outDir, "led-2835.step");
+    file.Save(path);
+    Console.WriteLine($"Wrote {path}");
+}
+
+// ---------------------------------------------------------------------------
+// 2. StepBuilder: one box solid
+// ---------------------------------------------------------------------------
+// StepBuilder is the low-level route: it appends entities to a STEP file you control, with no
+// product structure. NewModel creates a valid, empty file (header + empty DATA section).
+// AddBox builds the box with the modelling kernel and appends its MANIFOLD_SOLID_BREP (8
+// vertices, 12 edges, 6 planar faces, a closed shell); AddSolid appends any kernel solid.
 {
     var builder = StepBuilder.NewModel("single-box");
     StepEntity solid = builder.AddBox(width: 10, height: 6, depth: 2);
@@ -34,17 +81,19 @@ Directory.CreateDirectory(outDir);
 }
 
 // ---------------------------------------------------------------------------
-// 2. An assembly-like model: several boxes at different positions
+// 3. An assembly-like model: several boxes at different positions
 // ---------------------------------------------------------------------------
 // Each AddBox call appends another independent solid to the same file. Position them with the
-// `origin` argument to lay out a little "PCB + components" scene.
+// `origin` argument to lay out a little "PCB + components" scene. AddSolid appends any solid
+// from the modelling kernel — here a cylinder, whose curved side is two seam-free half faces.
 {
     var builder = StepBuilder.NewModel("board-with-parts");
 
     builder.AddBox(40, 30, 1.6, origin: new Vec3(0, 0, 0));          // the board
     builder.AddBox(6, 4, 1.2, origin: new Vec3(4, 4, 1.6));          // a chip
     builder.AddBox(6, 4, 1.2, origin: new Vec3(16, 4, 1.6));         // another chip
-    builder.AddBox(3, 3, 4.0, origin: new Vec3(30, 20, 1.6));        // a tall capacitor
+    var capFrame = new Frame(new Vec3(31.5, 21.5, 1.6), Vec3.UnitX, Vec3.UnitY, Vec3.UnitZ);
+    builder.AddSolid(Primitives.Cylinder(radius: 1.5, height: 4.0, capFrame), "capacitor");
 
     string file = Path.Combine(outDir, "board-with-parts.step");
     builder.File.Save(file);
@@ -55,7 +104,7 @@ Directory.CreateDirectory(outDir);
 }
 
 // ---------------------------------------------------------------------------
-// 3. The raw entity API: build geometry by hand
+// 4. The raw entity API: build geometry by hand
 // ---------------------------------------------------------------------------
 // StepBuilder also exposes the building blocks (Point, Direction, Axis2Placement, ...) plus
 // the underlying StepFile, so you can add any entity yourself. Here we add a single placed
@@ -96,7 +145,7 @@ Directory.CreateDirectory(outDir);
 }
 
 // ---------------------------------------------------------------------------
-// 4. Reload what we wrote and verify it as a typed model
+// 5. Reload what we wrote and verify it as a typed model
 // ---------------------------------------------------------------------------
 {
     var model = StepModel.Load(Path.Combine(outDir, "board-with-parts.step"));
@@ -106,6 +155,10 @@ Directory.CreateDirectory(outDir);
         .Sum();
     Console.WriteLine($"\nReloaded board-with-parts.step: {solids} solids, {faces} faces total.");
     Console.WriteLine("Each box is a closed, watertight, outward-facing manifold — ready to render or tessellate.");
+
+    StepModel ledModel = StepModel.Load(Path.Combine(outDir, "led-2835.step"));
+    string names = string.Join(", ", ledModel.OfType<ManifoldSolidBrep>().Select(b => b.Name));
+    Console.WriteLine($"Reloaded led-2835.step: product '{ledModel.OfType<Product>().Single().Name}', bodies {names}.");
 }
 
-Console.WriteLine("\nDone. Try rendering output/board-with-parts.step with example 04 or 05.");
+Console.WriteLine("\nDone. Try rendering output/led-2835.step with example 04 or 05.");
