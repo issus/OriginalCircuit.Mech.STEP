@@ -108,6 +108,24 @@ public sealed class StepFile
     public StepEntity AddEntity(string keyword, params StepValue[] parameters) =>
         Add(StepEntity.Create(AllocateId(), keyword, parameters));
 
+    /// <summary>
+    /// Creates a complex (multi-record) entity such as
+    /// <c>(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))</c>, attaches it, and returns it.
+    /// Part 21 requires the records of a complex instance in alphabetical keyword order; they are
+    /// sorted here so callers cannot write an invalid instance.
+    /// </summary>
+    public StepEntity AddComplexEntity(params StepSimpleRecord[] records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        if (records.Length == 0)
+        {
+            throw new ArgumentException("A complex instance needs at least one record.", nameof(records));
+        }
+
+        StepSimpleRecord[] sorted = [.. records.OrderBy(r => r.Keyword, StringComparer.Ordinal)];
+        return Add(StepEntity.CreateComplex(AllocateId(), sorted));
+    }
+
     /// <summary>Removes the data instance with the given id. Returns true if it existed.</summary>
     public bool RemoveEntity(long id)
     {
@@ -123,6 +141,32 @@ public sealed class StepFile
 
     private int DataSectionEndIndex()
     {
+        // Fast path: entities are almost always appended to the last DATA section, whose ENDSEC
+        // sits near the end of the element list. Scanning backwards keeps building a large model
+        // linear instead of quadratic.
+        for (int i = _elements.Count - 1; i >= 0; i--)
+        {
+            Part21ElementKind kind = _elements[i].Kind;
+            if (kind == Part21ElementKind.SectionEnd)
+            {
+                for (int j = i - 1; j >= 0; j--)
+                {
+                    Part21ElementKind before = _elements[j].Kind;
+                    if (before == Part21ElementKind.DataStart)
+                    {
+                        return i;
+                    }
+
+                    if (before == Part21ElementKind.SectionEnd || before == Part21ElementKind.HeaderStart)
+                    {
+                        break;
+                    }
+                }
+
+                break;
+            }
+        }
+
         bool inData = false;
         for (int i = 0; i < _elements.Count; i++)
         {

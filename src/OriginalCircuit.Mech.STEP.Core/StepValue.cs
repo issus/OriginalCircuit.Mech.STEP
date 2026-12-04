@@ -36,15 +36,28 @@ public abstract class StepValue
     public static StepUnset Unset => StepUnset.Instance;
 
     /// <summary>Formats a double as a Part 21 real literal (always containing a decimal point).</summary>
+    /// <remarks>
+    /// ISO 10303-21 requires a real literal to contain a decimal point before any exponent
+    /// (<c>REAL = [sign] digit {digit} "." {digit} [ "E" [sign] digit {digit} ]</c>), so the
+    /// round-trip form <c>1E-06</c> is written as <c>1.E-06</c>. Non-finite values have no
+    /// Part 21 representation and are rejected.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is NaN or infinite.</exception>
     internal static string FormatReal(double value)
     {
-        string s = value.ToString("R", CultureInfo.InvariantCulture);
-        if (s.IndexOf('.') < 0 && s.IndexOf('E') < 0 && s.IndexOf('e') < 0)
+        if (!double.IsFinite(value))
         {
-            s += ".";
+            throw new ArgumentOutOfRangeException(nameof(value), value, "Part 21 reals must be finite.");
         }
 
-        return s;
+        string s = value.ToString("R", CultureInfo.InvariantCulture);
+        if (s.IndexOf('.') >= 0)
+        {
+            return s;
+        }
+
+        int exponent = s.IndexOfAny(['E', 'e']);
+        return exponent < 0 ? s + "." : s.Insert(exponent, ".");
     }
 }
 
