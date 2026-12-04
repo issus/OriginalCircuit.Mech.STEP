@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Modeling: an in-memory, exact B-rep kernel for authoring solids from code — topology,
+    analytic surface/curve definitions, primitives, validation and mass properties. It knows
+    nothing about Part 21; the Build package writes its parts out as STEP.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Modeling</PackageId>
+    <Description>Exact B-rep modelling kernel for OriginalCircuit.Mech.STEP: build validated solids (planes, cylinders, cones, spheres, tori) from code, with per-face appearance, mass properties and tight bounds.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Modeling</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OriginalCircuit.Mech.STEP.Modeling.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Geometry\OriginalCircuit.Mech.STEP.Geometry.csproj" />
+  </ItemGroup>
+
+</Project>
