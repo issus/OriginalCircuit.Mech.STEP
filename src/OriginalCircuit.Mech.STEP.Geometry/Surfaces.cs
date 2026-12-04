@@ -261,5 +261,16 @@ public sealed class TorusSurface(Frame frame, double majorRadius, double minorRa
         return true;
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The tube angle v is also 2π-periodic; <see cref="ProjectToUv"/> returns it in (−π, π], so a
+    /// face on the inner half of the tube straddles the ±π cut and must be unwrapped.
+    /// </remarks>
+    public bool IsPeriodicV(out double period)
+    {
+        period = 2 * SMath.PI;
+        return true;
+    }
+
     private Vec3 Radial(double u) => (Frame.X * SMath.Cos(u)) + (Frame.Y * SMath.Sin(u));
 }

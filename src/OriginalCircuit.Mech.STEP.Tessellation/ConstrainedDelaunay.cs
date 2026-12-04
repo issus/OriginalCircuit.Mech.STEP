@@ -24,12 +24,15 @@ internal static class ConstrainedDelaunay
     /// <summary>
     /// Triangulates the region bounded by <paramref name="outer"/> minus <paramref name="holes"/>.
     /// Returns CCW triangle index triples into <paramref name="verts"/>, or an empty list if the
-    /// input is degenerate.
+    /// input is degenerate. Optional <paramref name="interior"/> vertices (strictly inside the
+    /// region and off every boundary segment) are inserted as additional Delaunay points, so a
+    /// curved face can be refined with interior samples in one pass.
     /// </summary>
     public static List<int> Triangulate(
         IReadOnlyList<(double U, double V)> verts,
         IReadOnlyList<int> outer,
-        IReadOnlyList<IReadOnlyList<int>> holes)
+        IReadOnlyList<IReadOnlyList<int>> holes,
+        IReadOnlyList<int>? interior = null)
     {
         // --- 1. Deduplicate referenced points by position into a compact point id (pid) space. ---
         var x = new List<double>();
@@ -86,6 +89,14 @@ internal static class ConstrainedDelaunay
         if (loops[0].Count < 3)
         {
             return [];
+        }
+
+        if (interior is not null)
+        {
+            foreach (int vi in interior)
+            {
+                PidOf(vi); // registers the point; every pid is inserted in step 4
+            }
         }
 
         int n = x.Count;
