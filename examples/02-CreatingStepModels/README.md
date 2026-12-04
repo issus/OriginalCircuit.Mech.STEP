@@ -1,12 +1,19 @@
 # 02 · Creating STEP models from scratch
 
-Build valid STEP files programmatically — from a one-line box solid to hand-wired geometry.
+Build valid STEP files programmatically — from a coloured component body to hand-wired geometry.
 
 ## What it shows
 
-- **`StepBuilder.NewModel(name)`** — start a valid, empty STEP file (header + `DATA` section).
-- **`builder.AddBox(w, h, d, origin)`** — emit a complete box B-rep (points → vertices → edges →
-  planar faces → closed shell → `MANIFOLD_SOLID_BREP`). Call it repeatedly to lay out a scene.
+- **The modelling kernel** (`OriginalCircuit.Mech.STEP.Modeling`): `Primitives.Box`, `Prism` and
+  `Cylinder` build exact, validated solids. Faces carry lineage, so `Solid.Paint` can colour a
+  chosen face (the LED's phosphor window). `MassProperties` and `Bounds` are exact, computed
+  from the B-rep without meshing.
+- **`Part` + `StepExporter.Export`**: named bodies with colours become a complete AP214 file
+  (product structure, units, one `MANIFOLD_SOLID_BREP` per body, colour styling) that CAD
+  tools import directly.
+- **`StepBuilder.NewModel(name)`**: start a valid, empty STEP file (header + `DATA` section).
+- **`builder.AddBox(w, h, d, origin)` / `builder.AddSolid(solid)`**: append a solid's
+  `MANIFOLD_SOLID_BREP` to that file. Call them repeatedly to lay out a scene.
 - The **geometry primitives** (`Point`, `Direction`, `Axis2Placement`, `Plane`, `Vertex`) for
   wiring your own topology.
 - The **raw entity API** (`file.AddEntity(keyword, params…)`, `StepValue.Ref/Text/Real/…`) to add
@@ -19,12 +26,13 @@ Build valid STEP files programmatically — from a one-line box solid to hand-wi
 dotnet run --project examples/02-CreatingStepModels
 ```
 
-It writes three files into `output/`:
+It writes four files into `output/`:
 
 | File | Contents |
 | --- | --- |
+| `led-2835.step` | A 2835 LED body: white housing with a phosphor top and two tin pads, as one product |
 | `single-box.step` | One 10×6×2 box solid |
-| `board-with-parts.step` | A board plus three "components" at different positions |
+| `board-with-parts.step` | A board plus two chips and a cylindrical capacitor |
 | `hand-built.step` | A placed circle + a custom note entity, built with the raw API |
 
 You can feed any of them straight into the rendering examples
@@ -33,9 +41,27 @@ You can feed any of them straight into the rendering examples
 
 ## How it works
 
-`AddBox` is the worked example of building a watertight manifold by hand — read its source in
-`src/OriginalCircuit.Mech.STEP.Build/StepBuilder.cs` to see how oriented edges, edge loops,
-face bounds and an outward normal per face fit together.
+Model in the component convention (origin at the body centre, Z = 0 on the seating plane, +Z up,
+millimetres), assemble bodies into a `Part`, and export:
+
+```csharp
+Solid housing = Primitives.Box(new Vec3(-1.75, -1.40, 0.05), new Vec3(1.75, 1.40, 0.70), name: "housing")
+    .Paint(face => face.Lineage?.Role == FaceRole.EndCap, phosphor);
+
+Part led = new Part("LED-2835")
+    .Add("housing", housing, white)
+    .Add("anode", anode, tin)
+    .Add("cathode", cathode, tin);
+
+StepExporter.Export(led).Save("led-2835.step");
+```
+
+`StepExportOptions` selects AP242 instead of AP214, an assembly with one product per body, and
+the header text. Export validates every body first and throws a `ValidationException` naming
+the body if one is not a closed, consistently oriented solid. Output is deterministic, so the
+same part always produces the same bytes.
+
+`StepBuilder` is the lower-level route when you manage the file yourself:
 
 ```csharp
 var builder = StepBuilder.NewModel("single-box");

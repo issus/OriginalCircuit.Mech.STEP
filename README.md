@@ -39,7 +39,8 @@ example, lossless STEP editing with no geometry or renderer):
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | 
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | 
 | `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | 
-| `OriginalCircuit.Mech.STEP.Build` | Fluent creation API: build new models, geometry, and solids (e.g. boxes) | 
+| `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, validation, mass properties, bounds, per-face colour and lineage | 
+| `OriginalCircuit.Mech.STEP.Build` | `StepExporter` (modelled part → complete AP214/AP242 file) and the low-level `StepBuilder` creation API | 
 
 ## Quick start (Core)
 
@@ -83,8 +84,17 @@ round-trips byte-for-byte.
 
 ```csharp
 using OriginalCircuit.Mech.STEP.Build;
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
 
-// Build a new solid from scratch.
+// Model a coloured component body and export it as a complete AP214 file.
+Solid body = Primitives.Box(new Vec3(-1.75, -1.4, 0), new Vec3(1.75, 1.4, 0.7), name: "body")
+    .Paint(face => face.Lineage?.Role == FaceRole.EndCap, Appearance.FromHex("#F2D45C"));
+Part part = new Part("LED-2835").Add("body", body, Appearance.FromHex("#F4F4F0"));
+Console.WriteLine(body.MassProperties.Volume);   // exact, from the B-rep
+StepExporter.Export(part).Save("led.step");     // validated before writing
+
+// Or append raw solids to a file you control.
 StepBuilder b = StepBuilder.NewModel("my part");
 b.AddBox(width: 4, height: 6, depth: 2);
 b.File.Save("box.step");
@@ -122,7 +132,7 @@ README — covering the whole library, plus a drag-and-drop web app:
 | # | Example | Shows |
 | --- | --- | --- |
 | 01 | [Loading STEP models](examples/01-LoadingStepModels) | Parse, inspect, typed queries, byte-exact round-trip |
-| 02 | [Creating STEP models](examples/02-CreatingStepModels) | Build solids from scratch + the raw entity API |
+| 02 | [Creating STEP models](examples/02-CreatingStepModels) | Model a coloured component body and export it, plus the low-level builder and raw entity API |
 | 03 | [Modifying STEP models](examples/03-ModifyingStepModels) | Byte-stable editing (tiny edit → tiny diff) |
 | 04 | [Realistic rendering](examples/04-RenderingRealistic) | Shaded PNGs with cameras and lighting |
 | 05 | [Outline rendering](examples/05-RenderingOutline) | Hidden-line drawings as PNG and SVG |
