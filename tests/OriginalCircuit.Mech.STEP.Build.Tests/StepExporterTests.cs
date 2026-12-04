@@ -1,0 +1,215 @@
+using OriginalCircuit.Mech.STEP.Assembly;
+using OriginalCircuit.Mech.STEP.Core;
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+using OriginalCircuit.Mech.STEP.Schema;
+using OriginalCircuit.Mech.STEP.Tessellation;
+using OriginalCircuit.Mech.STEP.Topology;
+using Face = OriginalCircuit.Mech.STEP.Modeling.Face;
+
+namespace OriginalCircuit.Mech.STEP.Build.Tests;
+
+public sealed class StepExporterTests
+{
+    private static readonly Appearance White = new(0.95, 0.95, 0.92, "White EMC");
+    private static readonly Appearance Yellow = new(0.95, 0.75, 0.2, "Phosphor");
+    private static readonly Appearance Tin = new(0.8, 0.8, 0.82, "Matte tin");
+
+    private static readonly TessellationOptions Fine = new() { ChordTolerance = 1e-4, MaxCurveSegments = 2000 };
+
+    /// <summary>A small LED-like part: white housing with a yellow top, a lens cylinder and a pad.</summary>
+    private static Part LedLikePart()
+    {
+        Solid housing = Primitives.Box(new Vec3(-1.75, -1.4, 0), new Vec3(1.75, 1.4, 0.7), name: "housing")
+            .Paint(f => f.Lineage!.Role == FaceRole.EndCap, Yellow);
+        Solid lens = Primitives.Cylinder(0.8, 0.1, new Frame(new Vec3(0, 0, 0.7), Vec3.UnitX, Vec3.UnitY, Vec3.UnitZ), name: "lens");
+        Solid pad = Primitives.Prism([new(0.5, -0.9), new(1.6, -0.9), new(1.6, 0.9), new(0.5, 0.9)], 0.05,
+            new Frame(new Vec3(0, 0, -0.05), Vec3.UnitX, Vec3.UnitY, Vec3.UnitZ), name: "pad");
+        return new Part("LED-2835 test")
+            .Add("housing", housing, White)
+            .Add("lens", lens, Yellow)
+            .Add("pad", pad, Tin);
+    }
+
+    /// <summary>Writes, re-parses and checks byte-exact re-serialisation; returns the typed model.</summary>
+    private static StepModel RoundTrip(StepFile file, out string text)
+    {
+        text = file.ToText();
+        StepFile reparsed = StepFile.Parse(text);
+        Assert.Equal(text, reparsed.ToText());
+        return new StepModel(reparsed);
+    }
+
+    [Fact]
+    public void Exported_part_has_a_complete_ap214_product_structure()
+    {
+        StepModel model = RoundTrip(StepExporter.Export(LedLikePart()), out string text);
+
+        Assert.Contains("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));", text);
+        Assert.Contains("APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,", text);
+        Assert.Contains("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))", text);
+        Assert.Contains("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-06),", text);
+        Assert.Single(model.OfType<Product>());
+        Assert.Single(model.OfType<ProductDefinition>());
+        Assert.Single(model.OfType<AdvancedBrepShapeRepresentation>());
+        Assert.Equal(["housing", "lens", "pad"], model.OfType<ManifoldSolidBrep>().Select(b => b.Name));
+        Assert.Equal("LED-2835 test", model.OfType<Product>().Single().Name);
+
+        AssemblyModel asm = AssemblyModel.Build(model);
+        Assert.Single(asm.Roots);
+        Assert.NotNull(asm.ShapeOf(asm.Roots[0].Component));
+    }
+
+    [Fact]
+    public void Exported_bodies_tessellate_watertight_with_the_kernel_volume_and_bounds()
+    {
+        Part part = LedLikePart();
+        StepModel model = RoundTrip(StepExporter.Export(part), out _);
+        var tess = new Tessellator(model, Fine);
+
+        foreach (ManifoldSolidBrep brep in model.OfType<ManifoldSolidBrep>())
+        {
+            Solid solid = part.Bodies.Single(b => b.Name == brep.Name).Solid;
+            TriangleMesh mesh = tess.TessellateShell(brep.Outer!);
+            Assert.Equal(0, tess.UnsupportedFaceCount);
+            Assert.True(MeshChecks.IsWatertight(mesh), $"{brep.Name} is not watertight");
+
+            double expected = solid.MassProperties.Volume;
+            Assert.True(Math.Abs(MeshChecks.Volume(mesh) - expected) <= 1e-3 * expected,
+                $"{brep.Name}: mesh volume {MeshChecks.Volume(mesh)} vs exact {expected}");
+
+            Box3 meshBounds = MeshChecks.Bounds(mesh);
+            Assert.True(solid.Bounds.Contains(meshBounds, 1e-9), $"{brep.Name}: mesh escapes exact bounds");
+            Assert.True(meshBounds.Inflate(1e-3).Contains(solid.Bounds), $"{brep.Name}: exact bounds larger than mesh");
+        }
+    }
+
+    [Fact]
+    public void Body_and_face_colours_are_written_once_per_appearance()
+    {
+        StepModel model = RoundTrip(StepExporter.Export(LedLikePart()), out _);
+        var colours = new ColorResolver(model);
+
+        Rgba Expect(Appearance a) => new(a.Red, a.Green, a.Blue);
+        Dictionary<string, ManifoldSolidBrep> breps = model.OfType<ManifoldSolidBrep>().ToDictionary(b => b.Name ?? string.Empty);
+        Assert.Equal(Expect(White), colours.ColorFor(breps["housing"].Id));
+        Assert.Equal(Expect(Yellow), colours.ColorFor(breps["lens"].Id));
+        Assert.Equal(Expect(Tin), colours.ColorFor(breps["pad"].Id));
+
+        // Only the housing's top face differs from its body colour.
+        AdvancedFace[] faces = [.. model.OfType<AdvancedFace>()];
+        Assert.Single(faces, f => colours.ColorFor(f.Id) is not null);
+        Assert.Equal(Expect(Yellow), faces.Select(f => colours.ColorFor(f.Id)).Single(c => c is not null));
+
+        // Yellow is used twice but written once.
+        Assert.Equal(3, model.OfType<ColourRgb>().Count());
+        Assert.Single(model.OfType<MechanicalDesignGeometricPresentationRepresentation>());
+    }
+
+    [Fact]
+    public void Face_colours_can_be_omitted()
+    {
+        StepModel model = RoundTrip(StepExporter.Export(LedLikePart(), new StepExportOptions { WriteFaceColors = false }), out _);
+        var colours = new ColorResolver(model);
+        Assert.All(model.OfType<AdvancedFace>(), f => Assert.Null(colours.ColorFor(f.Id)));
+    }
+
+    [Fact]
+    public void Export_is_deterministic()
+    {
+        string a = StepExporter.Export(LedLikePart()).ToText();
+        string b = StepExporter.Export(LedLikePart()).ToText();
+        Assert.Equal(a, b);
+        Assert.Contains("'1970-01-01T00:00:00'", a);
+
+        string stamped = StepExporter.Export(LedLikePart(), new StepExportOptions { Timestamp = new DateTimeOffset(2026, 12, 4, 10, 30, 0, TimeSpan.Zero) }).ToText();
+        Assert.Contains("'2026-12-04T10:30:00'", stamped);
+    }
+
+    [Fact]
+    public void Assembly_layout_places_each_body_as_a_component()
+    {
+        Part part = LedLikePart();
+        StepModel model = RoundTrip(StepExporter.Export(part, new StepExportOptions { Layout = BodyLayout.AssemblyPerBody }), out _);
+
+        Assert.Equal(4, model.OfType<Product>().Count());
+        Assert.Equal(3, model.OfType<NextAssemblyUsageOccurrence>().Count());
+
+        AssemblyModel asm = AssemblyModel.Build(model);
+        AssemblyOccurrence root = Assert.Single(asm.Roots);
+        Assert.Equal(3, root.Children.Count);
+        Assert.All(root.Children, c => Assert.Equal(Matrix4.Identity, c.WorldTransform));
+
+        SceneNode scene = new Tessellator(model, Fine).TessellateScene();
+        Assert.Equal(3, scene.Children.Count(n => n.Mesh is not null));
+        Assert.All(scene.Children.Where(n => n.Mesh is not null), n => Assert.True(MeshChecks.IsWatertight(n.Mesh!)));
+    }
+
+    [Fact]
+    public void Invalid_bodies_are_refused_unless_validation_is_off()
+    {
+        // An open box: five faces of a valid one.
+        Solid box = Primitives.Box(Vec3.Zero, new Vec3(1, 1, 1));
+        var b = new BrepBuilder();
+        foreach (Face f in box.Faces.Skip(1))
+        {
+            b.AddFace(f.Surface, f.SameSense, f.OuterLoop.Coedges.Select(c => (c.Edge, c.SameSense)));
+        }
+
+        Part part = new Part("broken").Add("lid-less", b.Build(validate: false));
+        ValidationException ex = Assert.Throws<ValidationException>(() => StepExporter.Export(part));
+        Assert.Contains("broken/lid-less", ex.Message);
+
+        StepFile written = StepExporter.Export(part, new StepExportOptions { ValidateBeforeWrite = false });
+        Assert.Contains("MANIFOLD_SOLID_BREP('lid-less'", written.ToText());
+    }
+
+    [Fact]
+    public void Names_are_encoded_as_valid_part21_strings()
+    {
+        Part part = new Part("Bob's µLED \\ v2").Add("body", Primitives.Box(Vec3.Zero, new Vec3(1, 1, 1)));
+        StepModel model = RoundTrip(StepExporter.Export(part, new StepExportOptions { Author = "O'Neil" }), out string text);
+
+        Assert.Contains("FILE_NAME('Bob''s \\X2\\00B5\\X0\\LED \\\\ v2'", text);
+        Assert.Contains("('O''Neil')", text);
+        Assert.Equal("Bob's \\X2\\00B5\\X0\\LED \\\\ v2", model.OfType<Product>().Single().Name);
+        Assert.All(text, c => Assert.InRange(c, '\0', '~'));
+    }
+
+    [Fact]
+    public void Ap242_can_be_selected()
+    {
+        string text = StepExporter.Export(LedLikePart(), new StepExportOptions { Schema = StepSchemaId.Ap242 }).ToText();
+        Assert.Contains("AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF", text);
+        Assert.Contains("'ap242_managed_model_based_3d_engineering',2014,", text);
+    }
+
+    [Fact]
+    public void Empty_parts_are_rejected()
+    {
+        Assert.Throws<ArgumentException>(() => StepExporter.Export(new Part("nothing")));
+    }
+
+    [Fact]
+    public void Sphere_and_torus_faces_round_trip_through_the_reader()
+    {
+        Frame tilted = Placements.BuildFrame(new Vec3(1, 2, 3), new Vec3(1, 1, 2), new Vec3(1, 0, 0));
+        Part part = new Part("curved")
+            .Add("octant", Modeling.Tests.TestSolids.BallOctant(1.5, tilted))
+            .Add("ring", Modeling.Tests.TestSolids.TorusQuarter(2, 0.4, tilted));
+        StepModel model = RoundTrip(StepExporter.Export(part), out _);
+        var tess = new Tessellator(model, Fine);
+
+        foreach (ManifoldSolidBrep brep in model.OfType<ManifoldSolidBrep>())
+        {
+            Solid solid = part.Bodies.Single(b => b.Name == brep.Name).Solid;
+            TriangleMesh mesh = tess.TessellateShell(brep.Outer!);
+            Assert.Equal(0, tess.UnsupportedFaceCount);
+            Assert.True(MeshChecks.IsWatertight(mesh), $"{brep.Name} is not watertight");
+            double expected = solid.MassProperties.Volume;
+            Assert.True(Math.Abs(MeshChecks.Volume(mesh) - expected) <= 2e-3 * expected,
+                $"{brep.Name}: mesh volume {MeshChecks.Volume(mesh)} vs exact {expected}");
+            Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9));
+        }
+    }
+}
