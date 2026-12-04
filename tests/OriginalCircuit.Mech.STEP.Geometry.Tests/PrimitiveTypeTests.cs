@@ -42,4 +42,24 @@ public sealed class PrimitiveTypeTests
         Assert.True(5.Deg() > 3.Deg());
         Assert.Equal(8.Deg().Radians, (5.Deg() + 3.Deg()).Radians, 12);
     }
+
+    [Fact]
+    public void Transform2_rotates_mirrors_scales_and_composes()
+    {
+        Transform2 rot = Transform2.Rotate(Angle.Deg(90), new Vec2(1, 0));
+        Assert.True(rot.Apply(new Vec2(2, 0)).ApproximatelyEquals(new Vec2(1, 1), 1e-12));
+        Assert.False(rot.IsReflection);
+
+        Transform2 mirror = Transform2.Mirror(new Vec2(0, 1), Vec2.UnitX);
+        Assert.True(mirror.Apply(new Vec2(3, 3)).ApproximatelyEquals(new Vec2(3, -1), 1e-12));
+        Assert.True(mirror.IsReflection);
+
+        Transform2 scale = Transform2.Scaled(2, new Vec2(1, 1));
+        Assert.Equal(new Vec2(3, 1), scale.Apply(new Vec2(2, 1)));
+        Assert.Equal(2, scale.Scale, 12);
+
+        // (second * first) applies first, then second.
+        Transform2 both = Transform2.Translate(new Vec2(5, 0)) * rot;
+        Assert.True(both.Apply(new Vec2(2, 0)).ApproximatelyEquals(new Vec2(6, 1), 1e-12));
+    }
 }
