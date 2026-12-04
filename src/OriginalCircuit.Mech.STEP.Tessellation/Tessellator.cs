@@ -353,6 +353,22 @@ public sealed class Tessellator
                 DelaunayFlipInterior(tris, tuv, positions, boundaryEdges);
             }
         }
+        else if (eval is CylinderSurface or ConeSurface)
+        {
+            // Ruled faces are flat only along their rulings, so a triangle must not span much of the
+            // angular direction. An ear clip of a band whose sides carry interior points (the conic
+            // corner edges of a drafted extrusion) fans one side vertex across the whole band,
+            // chording through the solid. A Delaunay triangulation in metric-scaled UV joins each
+            // boundary point to its near neighbours across the band instead: a strip along the
+            // rulings. Where sparse side points still fan, RefineRuled adds interior points until
+            // every triangle is within the chord tolerance. Falls back to the ear clip if the
+            // Delaunay result is not a valid cover.
+            tris = RefineRuled(eval, face.SameSense, uv, positions, normals, outerIndices, holeIndices);
+            if (tris.Count == 0)
+            {
+                tris = Triangulator2D.Triangulate(uv, outerIndices, holeIndices);
+            }
+        }
         else
         {
             tris = Triangulator2D.Triangulate(uv, outerIndices, holeIndices);
@@ -365,6 +381,122 @@ public sealed class Tessellator
         }
 
         EmitWelded(mb, face, bodyColor, surfaceName, outerPoints, positions, normals, tris);
+    }
+
+    /// <summary>
+    /// Triangulates a cylinder or cone face by constrained Delaunay in metric-scaled UV, then
+    /// refines it: while a triangle's flat centroid lies further than the chord tolerance from
+    /// the surface, the midpoint (in UV, evaluated on the surface) of its longest edge that is not
+    /// a boundary segment is added as an interior Steiner point and the face is re-triangulated.
+    /// Splitting the longest edge breaks up the fans that sparse boundary points leave across the
+    /// angular direction. Boundary points are never added, so shared edges still weld to the
+    /// neighbouring faces. Returns an empty list if the Delaunay triangulation is not a valid
+    /// cover (the caller falls back to ear clipping), removing any points it added.
+    /// </summary>
+    /// <summary>
+    /// How much the angular direction of a cylinder or cone is stretched in the triangulation
+    /// metric. On a ruled surface a triangle's chord error comes only from its angular span
+    /// (r·Δu²/8), never from its extent along the rulings, so a long thin triangle along a ruling
+    /// is ideal; stretching u makes Delaunay judge it well-shaped instead of fanning a sparse
+    /// boundary point across the band.
+    /// </summary>
+    private const double RuledStretch = 30;
+
+    private List<int> RefineRuled(
+        ISurfaceEvaluator surf, bool sameSense,
+        List<(double U, double V)> uv, List<Vec3> positions, List<Vec3> normals,
+        List<int> outer, List<List<int>> holes)
+    {
+        const int maxPasses = 12;
+        (double su, double sv) = MetricScale(surf, uv, outer);
+        su *= RuledStretch;
+        int boundaryCount = uv.Count;
+        int maxInterior = System.Math.Max(256, 8 * boundaryCount);
+        var tuv = new List<(double U, double V)>(uv.Count);
+        foreach ((double u, double v) in uv)
+        {
+            tuv.Add((u * su, v * sv));
+        }
+
+        var boundary = new HashSet<(int, int)>();
+        CollectRingEdges(boundary, outer);
+        foreach (List<int> hole in holes)
+        {
+            CollectRingEdges(boundary, hole);
+        }
+
+        var interior = new List<int>();
+        List<int> tris = [];
+        for (int pass = 0; pass <= maxPasses; pass++)
+        {
+            tris = ConstrainedDelaunay.Triangulate(tuv, outer, holes, interior);
+            if (!Triangulator2D.IsValidTriangulation(tuv, tris, outer, holes))
+            {
+                uv.RemoveRange(boundaryCount, uv.Count - boundaryCount);
+                positions.RemoveRange(boundaryCount, positions.Count - boundaryCount);
+                normals.RemoveRange(boundaryCount, normals.Count - boundaryCount);
+                return [];
+            }
+
+            if (pass == maxPasses || interior.Count >= maxInterior)
+            {
+                break;
+            }
+
+            int before = interior.Count;
+            var split = new HashSet<(int, int)>();
+            for (int t = 0; t < tris.Count && interior.Count < maxInterior; t += 3)
+            {
+                int a = tris[t], b = tris[t + 1], c = tris[t + 2];
+
+                // The chord error is the flat centroid's distance from the surface (its projection).
+                Vec3 flat = (positions[a] + positions[b] + positions[c]) / 3;
+                (double pu, double pv) = surf.ProjectToUv(flat);
+                if ((surf.Evaluate(pu, pv) - flat).Length <= _options.ChordTolerance)
+                {
+                    continue;
+                }
+
+                // The longest edge (in metric UV) that may be split.
+                (int, int) best = (-1, -1);
+                double bestLength = 0;
+                foreach ((int i, int j) in new[] { (a, b), (b, c), (c, a) })
+                {
+                    (int, int) key = i < j ? (i, j) : (j, i);
+                    if (boundary.Contains(key))
+                    {
+                        continue;
+                    }
+
+                    double du = tuv[i].U - tuv[j].U, dv = tuv[i].V - tuv[j].V;
+                    double length = (du * du) + (dv * dv);
+                    if (length > bestLength)
+                    {
+                        bestLength = length;
+                        best = key;
+                    }
+                }
+
+                if (best.Item1 < 0 || !split.Add(best))
+                {
+                    continue;
+                }
+
+                double mu = (uv[best.Item1].U + uv[best.Item2].U) / 2, mv = (uv[best.Item1].V + uv[best.Item2].V) / 2;
+                interior.Add(uv.Count);
+                uv.Add((mu, mv));
+                tuv.Add((mu * su, mv * sv));
+                positions.Add(surf.Evaluate(mu, mv));
+                normals.Add(sameSense ? surf.Normal(mu, mv) : -surf.Normal(mu, mv));
+            }
+
+            if (interior.Count == before)
+            {
+                break;
+            }
+        }
+
+        return tris;
     }
 
     /// <summary>
