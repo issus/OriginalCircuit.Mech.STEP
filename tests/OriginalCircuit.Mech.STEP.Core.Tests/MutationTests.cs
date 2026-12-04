@@ -83,4 +83,42 @@ public sealed class MutationTests
         Assert.Contains("#3=", text);
         Assert.Null(file.GetEntity(2));
     }
+    [Theory]
+    [InlineData(1.0, "1.")]
+    [InlineData(-2.5, "-2.5")]
+    [InlineData(1e-6, "1.E-06")]
+    [InlineData(-3e-20, "-3.E-20")]
+    [InlineData(1.25e-7, "1.25E-07")]
+    [InlineData(0.0, "0.")]
+    public void Real_literals_always_carry_a_decimal_point(double value, string expected)
+    {
+        Assert.Equal(expected, StepValue.Real(value).Raw);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void Non_finite_reals_are_rejected(double value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => StepValue.Real(value));
+    }
+
+    [Fact]
+    public void Complex_entities_are_written_with_sorted_records_and_reparse()
+    {
+        StepFile file = StepFile.Parse(Sample);
+        StepEntity unit = file.AddComplexEntity(
+            new StepSimpleRecord("SI_UNIT", [StepValue.Enum("MILLI"), StepValue.Enum("METRE")]),
+            new StepSimpleRecord("NAMED_UNIT", [StepRedeclared.Instance]),
+            new StepSimpleRecord("LENGTH_UNIT", []));
+
+        Assert.True(unit.IsComplex);
+        Assert.EndsWith("=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));", unit.RawText);
+
+        string text = file.ToText();
+        StepFile reparsed = StepFile.Parse(text);
+        Assert.True(reparsed.GetEntity(unit.Id)!.IsComplex);
+        Assert.Equal(3, reparsed.GetEntity(unit.Id)!.Records.Count);
+        Assert.Equal(text, reparsed.ToText());
+    }
 }
