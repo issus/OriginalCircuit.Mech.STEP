@@ -182,6 +182,12 @@ internal static class BrepValidator
             return;
         }
 
+        if (edge.Curve.Period == 0 && !(edge.T1 > edge.T0))
+        {
+            fail(ValidationCheck.DegenerateGeometry, $"{edge} runs against its curve's parameter (t {edge.T0:G6} → {edge.T1:G6}).", [edge]);
+            return;
+        }
+
         double d0 = edge.PointAt(edge.T0).DistanceTo(edge.Start.Point);
         double d1 = edge.PointAt(edge.T1).DistanceTo(edge.End.Point);
         if (d0 > tol || d1 > tol)

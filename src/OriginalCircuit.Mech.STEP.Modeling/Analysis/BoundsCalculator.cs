@@ -13,7 +13,8 @@ namespace OriginalCircuit.Mech.STEP.Modeling.Analysis;
 /// ruling that reaches the boundary): their extremes are all on edges. Spheres and tori have
 /// isolated interior critical points (or, for a torus whose axis is parallel to d, a constant
 /// circle), which are tested for containment in the face. Edge extremes are analytic: for a conic
-/// C(t) = O + a·cos t·X + b·sin t·Y, component k is stationary at t = atan2(b·Yₖ, a·Xₖ) (+π).
+/// C(t) = O + a·cos t·X + b·sin t·Y, component k is stationary at t = atan2(b·Yₖ, a·Xₖ) (+π);
+/// each curve type supplies its own stationary parameters.
 /// </remarks>
 internal static class BoundsCalculator
 {
@@ -42,32 +43,15 @@ internal static class BoundsCalculator
 
         foreach (Edge e in solid.Edges)
         {
-            (Frame frame, double a, double b)? conic = e.Curve switch
-            {
-                CircleGeom c => (c.Frame, c.Radius, c.Radius),
-                EllipseGeom el => (el.Frame, el.SemiAxis1, el.SemiAxis2),
-                _ => null,
-            };
-
-            if (conic is not { } cn)
-            {
-                continue;
-            }
-
+            double period = e.Curve.Period;
             for (int k = 0; k < 3; k++)
             {
-                double xk = Component(cn.frame.X, k) * cn.a;
-                double yk = Component(cn.frame.Y, k) * cn.b;
-                if (SMath.Abs(xk) + SMath.Abs(yk) < 1e-300)
+                foreach (double candidate in e.Curve.StationaryParameters(Axis(k)))
                 {
-                    continue;
-                }
-
-                double t = SMath.Atan2(yk, xk);
-                foreach (double candidate in (ReadOnlySpan<double>)[t, t + SMath.PI])
-                {
-                    double tc = candidate + (2 * SMath.PI * SMath.Ceiling((e.T0 - candidate) / (2 * SMath.PI)));
-                    if (tc <= e.T1)
+                    double tc = period > 0
+                        ? candidate + (period * SMath.Ceiling((e.T0 - candidate) / period))
+                        : candidate;
+                    if (tc >= e.T0 && tc <= e.T1)
                     {
                         Include(k, Component(e.PointAt(tc), k));
                     }
