@@ -24,7 +24,7 @@ internal static class TwoTerminal
             s.Form == LeadForm.GullWing ? s.TopRound / 2 : 0);
         Solid lead = s.Form switch
         {
-            LeadForm.GullWing => Shapes.GullWingLead(ctx, bodyHalf - Math.Min(0.1, bodyHalf / 5), s.Exit, tip, c, s.LeadWidth, Math.Max(c, 0.1), s.Contact),
+            LeadForm.GullWing => Shapes.GullWingLead(ctx, bodyHalf - Math.Min(0.1, bodyHalf / 5), bodyHalf, s.Exit, tip, c, s.LeadWidth, Math.Max(c, 0.1), s.Contact),
             LeadForm.Flat => Shapes.FlatLead(bodyHalf - Math.Min(s.Contact, bodyHalf / 2), tip, c, s.LeadWidth),
             _ => JBend(s, bodyHalf, tip),
         };
@@ -108,7 +108,7 @@ public sealed record Sod : PackageTemplate
     /// <summary>c: the lead thickness.</summary>
     public Dim LeadThickness { get; init; }
 
-    /// <summary>L: the lead's contact length on the seating plane, from its outer end.</summary>
+    /// <summary>L: the lead's contact length on the seating plane, from its outer end; for gull-wing leads JEDEC's L, measured to the 0.25 gauge plane, so it includes the foot of the lower bend.</summary>
     public Dim L { get; init; }
 
     /// <summary>How the leads are formed.</summary>

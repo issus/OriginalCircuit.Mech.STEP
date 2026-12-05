@@ -26,16 +26,23 @@ public sealed class QuadFlatPackTests
         Assert.Equal(pins, m.Terminals.Count);
 
         // Pin 1 at the top of the left side; then the bottom left-to-right, the right upwards, the
-        // top right-to-left; every foot L × b at the lead tip.
+        // top right-to-left; every foot b wide, ending at the lead tip, all alike.
         int n = pins / 4;
-        double end = (n - 1) * pitch / 2, tip = p.E.Nominal / 2, foot = p.L.Nominal;
-        Checks.AssertPinAt(m, "1", -tip + (foot / 2), end, 1e-6);
-        Checks.AssertPinAt(m, $"{n + 1}", -end, -tip + (foot / 2), 1e-6);
-        Checks.AssertPinAt(m, $"{(2 * n) + 1}", tip - (foot / 2), -end, 1e-6);
-        Checks.AssertPinAt(m, $"{pins}", -end, tip - (foot / 2), 1e-6);
-        Assert.All(m.Terminals, t => Assert.Equal(foot * p.LeadWidth.Nominal, t.ContactArea, 6));
+        double end = (n - 1) * pitch / 2, tip = p.E.Nominal / 2, b = p.LeadWidth.Nominal;
+        Checks.AssertPinAt(m, "1", null, end, 1e-6);
+        Checks.AssertPinAt(m, $"{n + 1}", -end, null, 1e-6);
+        Checks.AssertPinAt(m, $"{(2 * n) + 1}", null, -end, 1e-6);
+        Checks.AssertPinAt(m, $"{pins}", -end, null, 1e-6);
+        Assert.Equal(-tip, m.Pin("1").ContactBounds.Min.X, 9);
+        Assert.Equal(tip, m.Pin($"{pins}").ContactBounds.Max.Y, 9);
+        Assert.Equal(b, m.Pin("1").ContactBounds.Max.Y - m.Pin("1").ContactBounds.Min.Y, 9);
+        Assert.All(m.Terminals, t => Assert.Equal(m.Pin("1").ContactArea, t.ContactArea, 6));
 
-        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1" && f.Surface is SphereGeom);
+        // The leads come out of the body level, bend once clear, and meet JEDEC's L at the gauge plane.
+        Checks.AssertGullWing(m, "1", p.E1.Nominal / 2, p.LeadThickness.Nominal, tip, p.L.Nominal);
+        Checks.AssertGullWing(m, $"{(2 * n) + 1}", p.E1.Nominal / 2, p.LeadThickness.Nominal, tip, p.L.Nominal);
+
+        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1" && f.Surface is SphereGeom && f.Appearance == Palette.Default.Marking);
     }
 
     [Fact]
@@ -51,7 +58,8 @@ public sealed class QuadFlatPackTests
         ComponentModel m = Checks.AssertClean(p.Build(), export: false);
         Checks.AssertFillsEnvelope(m);
         Assert.Equal("QFP-100", m.Part.Name);
-        Checks.AssertPinAt(m, "31", -19 * 0.65 / 2, -11.6 + 0.4, 1e-6);
+        Checks.AssertPinAt(m, "31", -19 * 0.65 / 2, null, 1e-6);
+        Assert.Equal(-11.6, m.Pin("31").ContactBounds.Min.Y, 9);
         Assert.Equal(11.6, m.Body("pin81").Bounds.Max.Y, 9);
     }
 

@@ -36,7 +36,7 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>c: the lead thickness.</summary>
     public Dim LeadThickness { get; init; }
 
-    /// <summary>L: the length of the lead's foot on the seating plane, measured in from the tip.</summary>
+    /// <summary>JEDEC L: the foot, from the tip to where the lead's underside crosses the 0.25 gauge plane, so it includes the foot of the lower bend; for flat leads, the length on the seating plane.</summary>
     public Dim L { get; init; }
 
     /// <summary>Lead places per side (when <see cref="Leads"/> is not given).</summary>
@@ -123,7 +123,7 @@ public abstract record DualRowPackage : PackageTemplate
             {
                 lead = flat
                     ? Shapes.FlatLead((e1 / 2) - Math.Min(l, e1 / 4), e / 2, c, width)
-                    : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), exit, e / 2, c, width,
+                    : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width,
                         ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness"), l);
                 leadCache[width] = lead;
             }
