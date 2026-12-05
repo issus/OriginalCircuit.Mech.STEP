@@ -16,14 +16,18 @@ namespace OriginalCircuit.Mech.STEP.Modeling.Boolean;
 /// boundaries, clockwise ones are holes or the outside of a floating component.
 /// </para>
 /// <para>
-/// Departure directions are measured to a point a small fraction of the way along each curve,
-/// not from the tangent alone, so that a line and an arc leaving a vertex tangentially are still
-/// ordered correctly (the arc bends away from the line).
+/// Departure directions are measured to a point a short distance along each curve, not from the
+/// tangent alone, so that curves leaving a vertex tangentially are still ordered correctly (the
+/// more sharply curved one bends away further). The distance is the same for every curve at a
+/// vertex — a fixed small fraction of the shortest edge there — so that tangent curves are
+/// compared at equal arc length: two arcs touching internally deviate from their common tangent
+/// by s·κ/2 at distance s, which orders them by curvature only when s is common.
 /// </para>
 /// </remarks>
 internal static class LoopTracer
 {
-    private const double Step = 1e-4;
+    private const double Step = 1e-3;
+    private const double MaxStep = 0.25;
     private const int PiecesPerHalfTurn = 256;
 
     /// <summary>Traces every half-edge into closed cycles.</summary>
@@ -34,11 +38,29 @@ internal static class LoopTracer
         var depart = new double[n];
         var back = new double[n];
         var outgoing = new Dictionary<BVertex, List<int>>();
+        var lengths = new Dictionary<BEdge, double>(ReferenceEqualityComparer.Instance);
+        var shortest = new Dictionary<BVertex, double>();
+        foreach (BCoedge h in halfEdges)
+        {
+            if (!lengths.TryGetValue(h.Edge, out double len))
+            {
+                len = Length(h.Edge);
+                lengths[h.Edge] = len;
+            }
+
+            foreach (BVertex v in (ReadOnlySpan<BVertex>)[h.From, h.To])
+            {
+                shortest[v] = Math.Min(shortest.GetValueOrDefault(v, double.PositiveInfinity), len);
+            }
+        }
+
         for (int i = 0; i < n; i++)
         {
             BCoedge h = halfEdges[i];
-            depart[i] = Direction(frame, h.From.P, h.At(Step));
-            back[i] = Direction(frame, h.To.P, h.At(1 - Step));
+            double len = lengths[h.Edge];
+            double f0 = Math.Min(Step * shortest[h.From] / len, MaxStep), f1 = Math.Min(Step * shortest[h.To] / len, MaxStep);
+            depart[i] = Direction(frame, h.From.P, h.At(f0));
+            back[i] = Direction(frame, h.To.P, h.At(1 - f1));
             if (!outgoing.TryGetValue(h.From, out List<int>? list))
             {
                 list = [];
@@ -324,6 +346,22 @@ internal static class LoopTracer
         }
 
         return best;
+    }
+
+    /// <summary>An edge's length, from a fine polyline (exact for a line).</summary>
+    private static double Length(BEdge e)
+    {
+        int pieces = e.Curve.SamplePieces(e.T0, e.T1, 32);
+        double len = 0;
+        Vec3 prev = e.At(0);
+        for (int k = 1; k <= pieces; k++)
+        {
+            Vec3 p = e.At((double)k / pieces);
+            len += prev.DistanceTo(p);
+            prev = p;
+        }
+
+        return Math.Max(len, 1e-300);
     }
 
     private static double Direction(SurfaceChart frame, Vec3 from, Vec3 to)
