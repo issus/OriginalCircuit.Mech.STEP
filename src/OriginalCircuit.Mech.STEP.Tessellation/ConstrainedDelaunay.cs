@@ -315,8 +315,12 @@ internal static class ConstrainedDelaunay
             }
         }
 
+        // Emit the triangle counter-clockwise, as Bowyer–Watson does: a later constraint finds
+        // its cavity's boundary by cancelling each directed edge against its reverse, which only
+        // works if every triangle winds the same way. The chain lies on either side of a→b
+        // depending on which half of the cavity this is, so the winding must be checked.
         int c = chain[ci];
-        output.Add(new Tri(a, b, c));
+        output.Add(Orient(x[a], y[a], x[b], y[b], x[c], y[c]) > 0 ? new Tri(a, b, c) : new Tri(a, c, b));
         TriangulatePseudo(x, y, a, c, chain.GetRange(0, ci), output);
         TriangulatePseudo(x, y, c, b, chain.GetRange(ci + 1, chain.Count - ci - 1), output);
     }

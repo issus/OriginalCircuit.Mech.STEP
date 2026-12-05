@@ -58,6 +58,7 @@ internal static class Triangulator2D
         }
 
         List<int> tris = EarClip(verts, outerLoop);
+        RemoveDegenerate(verts, tris);
         if (IsValidTriangulation(verts, tris, outer, holes))
         {
             return tris;
@@ -68,13 +69,136 @@ internal static class Triangulator2D
         // periodic-surface seam neither method is correct (the boundary's UV is incomplete), so we
         // keep the ear-clip result rather than trade overlaps for gaps.
         List<int> cdt = ConstrainedDelaunay.Triangulate(verts, outer, holes);
+        RemoveDegenerate(verts, cdt);
         return IsValidTriangulation(verts, cdt, outer, holes) ? cdt : tris;
+    }
+
+    /// <summary>
+    /// Flips away zero-area triangles whose vertices are collinear. The ear clip makes them where
+    /// boundary samples line up across holes (the arc ends of a row of identical pockets); they
+    /// cover nothing in 2D, but the mesh emitter drops them as degenerate, which opens a crack
+    /// along their long edge. Each such triangle (a, b, c), with b on a–c, is flipped with the
+    /// triangle (a, c, d) across that edge into (a, b, d) and (b, c, d), which cover the same area
+    /// and use every edge the pair did. Repeats until none is left that can be flipped.
+    /// </summary>
+    internal static void RemoveDegenerate(IReadOnlyList<(double U, double V)> verts, List<int> tris)
+    {
+        for (int pass = 0; pass < 16; pass++)
+        {
+            // Triangles by undirected edge, keyed by position (bridged holes duplicate indices).
+            var byEdge = new Dictionary<((long, long), (long, long)), List<int>>();
+            for (int t = 0; t < tris.Count; t += 3)
+            {
+                for (int e = 0; e < 3; e++)
+                {
+                    (long, long) p = Q(verts[tris[t + e]]), q = Q(verts[tris[t + ((e + 1) % 3)]]);
+                    var key = p.CompareTo(q) < 0 ? (p, q) : (q, p);
+                    if (!byEdge.TryGetValue(key, out List<int>? list))
+                    {
+                        byEdge[key] = list = [];
+                    }
+
+                    list.Add(t);
+                }
+            }
+
+            bool flipped = false;
+            var touched = new HashSet<int>();
+            for (int t = 0; t < tris.Count; t += 3)
+            {
+                if (touched.Contains(t) || !Degenerate(verts, tris, t, out int ia, out int ib, out int ic))
+                {
+                    continue;
+                }
+
+                (long, long) qa = Q(verts[ia]), qc = Q(verts[ic]);
+                List<int> sharing = byEdge[qa.CompareTo(qc) < 0 ? (qa, qc) : (qc, qa)];
+                int n = -1;
+                foreach (int o in sharing)
+                {
+                    if (o != t && !touched.Contains(o) && !Degenerate(verts, tris, o, out _, out _, out _))
+                    {
+                        n = o;
+                    }
+                }
+
+                if (sharing.Count != 2 || n < 0)
+                {
+                    continue; // the long edge is on the boundary, or its neighbour is degenerate too (next pass)
+                }
+
+                // The neighbour's third vertex: the one not at a or c.
+                int id = -1;
+                for (int k = 0; k < 3; k++)
+                {
+                    (long, long) qk = Q(verts[tris[n + k]]);
+                    if (qk != qa && qk != qc)
+                    {
+                        id = tris[n + k];
+                    }
+                }
+
+                if (id < 0 || System.Math.Abs(Cross(verts[ia], verts[ib], verts[id])) <= 1e-14 || System.Math.Abs(Cross(verts[ib], verts[ic], verts[id])) <= 1e-14)
+                {
+                    continue;
+                }
+
+                SetCcw(verts, tris, t, ia, ib, id);
+                SetCcw(verts, tris, n, ib, ic, id);
+                touched.Add(t);
+                touched.Add(n);
+                flipped = true;
+            }
+
+            if (!flipped)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// True if triangle <paramref name="t"/> has (near) zero area with three distinct vertices;
+    /// <paramref name="a"/> and <paramref name="c"/> are then the ends of its longest edge and
+    /// <paramref name="b"/> the vertex lying on it.
+    /// </summary>
+    private static bool Degenerate(IReadOnlyList<(double U, double V)> v, List<int> tris, int t, out int a, out int b, out int c)
+    {
+        a = b = c = -1;
+        (double U, double V) p0 = v[tris[t]], p1 = v[tris[t + 1]], p2 = v[tris[t + 2]];
+        if (Coincident(p0, p1) || Coincident(p1, p2) || Coincident(p2, p0))
+        {
+            return false; // a bridge's doubled vertex, not a crack
+        }
+
+        double d01 = Dist2(p0, p1), d12 = Dist2(p1, p2), d20 = Dist2(p2, p0);
+        double longest = System.Math.Max(d01, System.Math.Max(d12, d20));
+        if (System.Math.Abs(Cross(p0, p1, p2)) > 1e-9 * longest)
+        {
+            return false;
+        }
+
+        (a, b, c) = longest == d01 ? (tris[t], tris[t + 2], tris[t + 1])
+            : longest == d12 ? (tris[t + 1], tris[t], tris[t + 2])
+            : (tris[t + 2], tris[t + 1], tris[t]);
+        return true;
+    }
+
+    private static void SetCcw(IReadOnlyList<(double U, double V)> v, List<int> tris, int t, int a, int b, int c)
+    {
+        bool ccw = Cross(v[a], v[b], v[c]) > 0;
+        tris[t] = a;
+        tris[t + 1] = ccw ? b : c;
+        tris[t + 2] = ccw ? c : b;
     }
 
     /// <summary>
     /// True if <paramref name="tris"/> is a valid triangulation of the polygon: no directed edge
     /// repeats (a repeat means two triangles overlap or one is duplicated, the signature of bridge
-    /// failure on hard inputs), and the net signed area matches the polygon-with-holes area (so a
+    /// failure on hard inputs), every edge is either matched by its reverse or is a boundary
+    /// segment (so a zero-width crack is caught: a long edge on one side of a row of collinear
+    /// vertices facing the short edges between them on the other, which covers the right area but
+    /// welds into an open mesh), and the net signed area matches the polygon-with-holes area (so a
     /// gap is caught too). Edges are keyed by quantized position to survive bridge-doubled indices.
     /// </summary>
     internal static bool IsValidTriangulation(
@@ -102,6 +226,25 @@ internal static class Triangulator2D
             }
 
             sum += (((b.U - a.U) * (c.V - a.V)) - ((b.V - a.V) * (c.U - a.U))) / 2;
+        }
+
+        var boundary = new HashSet<((long, long), (long, long))>();
+        foreach (IReadOnlyList<int> loop in holes.Prepend(outer))
+        {
+            for (int i = 0; i < loop.Count; i++)
+            {
+                (long, long) p = Q(verts[loop[i]]), q = Q(verts[loop[(i + 1) % loop.Count]]);
+                boundary.Add((p, q));
+                boundary.Add((q, p));
+            }
+        }
+
+        foreach (((long, long) p, (long, long) q) in directed)
+        {
+            if (p != q && !directed.Contains((q, p)) && !boundary.Contains((p, q)))
+            {
+                return false; // an unmatched interior edge -> a crack (T-junction) in the cover
+            }
         }
 
         double target = SMath.Abs(SignedArea(verts, outer));
