@@ -156,6 +156,20 @@ public class CurvedBooleanTests
     }
 
     [Fact]
+    public void A_dimple_beside_a_rounded_edge_is_a_spherical_cap()
+    {
+        // The dimple's rim comes within 0.01 of the fillet: the fillet (a cylinder) and the
+        // dimple (a sphere) are no supported pair, but the fillet lies wholly outside the ball.
+        Solid block = Feature.Extrude(Profile.Rect(4, 3), Workplane.XY, 1, new ExtrudeOptions(EndEdges: EdgeTreatment.Fillet(0.2), Name: "body"));
+        Solid dimpled = Valid(block.Dimple(Workplane.XY.Offset(1).MovedTo(new Vec2(-1.29, 0)), 1.0, 0.06, "pin1"));
+
+        // A cap of rim radius a and depth d: V = πd(3a² + d²)/6.
+        Assert.Equal(block.MassProperties.Volume - (Math.PI * 0.06 * ((3 * 0.25) + 0.0036) / 6), dimpled.MassProperties.Volume, 1e-9);
+        Assert.IsType<SphereGeom>(Faces.Of("pin1").Role(FaceRole.Floor).AtLeast(1).Select(dimpled)[0].Surface);
+        Assert.Throws<ArgumentOutOfRangeException>(() => block.Dimple(Workplane.XY.Offset(1), 1.0, 0.5));
+    }
+
+    [Fact]
     public void Unequal_crossing_cylinders_are_reported_as_unsupported()
     {
         Solid a = Cylinder(1, 6, new Vec3(0, 0, -3)), b = Cylinder(0.5, 6, new Vec3(0, -3, 0), Vec3.UnitY);
