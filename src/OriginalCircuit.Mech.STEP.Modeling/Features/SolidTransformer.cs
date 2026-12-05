@@ -100,6 +100,7 @@ internal static class SolidTransformer
         EllipseGeom e => new EllipseGeom(CurveFrame(e.Frame, m, s), e.SemiAxis1 * s, e.SemiAxis2 * s),
         ParabolaGeom p => new ParabolaGeom(CurveFrame(p.Frame, m, s), p.FocalDistance * s),
         HyperbolaGeom h => new HyperbolaGeom(CurveFrame(h.Frame, m, s), h.SemiAxis * s, h.SemiImagAxis * s),
+        SplineGeom sp => new SplineGeom([.. sp.Points.Select(m.TransformPoint)], [.. sp.Breaks.Select(t => t * s)]),
         _ => throw new NotSupportedException($"Cannot transform curve type {curve.GetType().Name}."),
     };
 
