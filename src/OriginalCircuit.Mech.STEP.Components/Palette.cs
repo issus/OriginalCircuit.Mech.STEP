@@ -61,4 +61,13 @@ public sealed record Palette
 
     /// <summary>The plastic seat plate under an electrolytic can.</summary>
     public Appearance SeatPlate { get; init; } = Appearance.FromHex("#2A2A2A", "seat plate");
+
+    /// <summary>The ceramic base of crystal and oscillator packages.</summary>
+    public Appearance CeramicPackage { get; init; } = Appearance.FromHex("#242424", "black ceramic");
+
+    /// <summary>The seam-welded metal lid of crystal and oscillator packages.</summary>
+    public Appearance Lid { get; init; } = Appearance.FromHex("#C3C2BC", "nickel lid");
+
+    /// <summary>The pin-1 mark on a metal lid: dark, so it shows against the metal.</summary>
+    public Appearance LidMarking { get; init; } = Appearance.FromHex("#3A3A3A", "lid marking");
 }

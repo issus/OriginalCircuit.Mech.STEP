@@ -625,4 +625,168 @@ internal static class DocumentationExamples
         // end example
         return model;
     }
+
+    public static ComponentModel Oscillator5032()
+    {
+        // example: Oscillator5032
+        // A 5.0 x 3.2 TCXO. The drawing gives the pads (1.1 x 0.7) and the gaps between them
+        // (2.6 along X, 1.6 along Y): the pitch is the gap plus the pad.
+        var tcxo = new CrystalPackage
+        {
+            Name = "TCXO500X320X150-4",
+            Kind = "TCXO",
+            Pads = 4,
+            L = Dim.Range(4.85, 5.15, 5.00),
+            W = Dim.Range(3.05, 3.35, 3.20),
+            A = 1.50,
+            A1 = 0.02,
+            PadLength = 1.10,
+            PadWidth = 0.70,
+            PitchX = 3.70,
+            PitchY = 2.30,
+            Pin1Chamfer = 0.20,
+            CornerCastellation = 0.20,
+            Castellations =
+            [
+                new Castellation(PackageSide.Bottom, -0.35, 0.35, Depth: 0.12),
+                new Castellation(PackageSide.Bottom, 0.35, 0.35, Depth: 0.12),
+                new Castellation(PackageSide.Top, -0.35, 0.35, Depth: 0.12),
+                new Castellation(PackageSide.Top, 0.35, 0.35, Depth: 0.12),
+            ],
+            PlatingThickness = 0.03,
+            SealRingThickness = 0.15,
+            SealRingInset = 0.05,
+            LidThickness = 0.10,
+            LidInset = 0.25,
+            LidCornerRadius = 0.25,
+            LidEdgeRound = 0.04,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.30,
+            PinFunctions = ["GND", "GND", "OUT", "VDD"],
+        };
+        ComponentModel model = tcxo.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Oscillator3225()
+    {
+        // example: Oscillator3225
+        // A 3.2 x 2.5 oscillator: pads 0.9 x 0.65 with gaps of 1.2 and 1.0, a castellation in the
+        // middle of each long side.
+        var oscillator = new CrystalPackage
+        {
+            Name = "OSC320X250X120-4",
+            Kind = "OSC",
+            Pads = 4,
+            L = Dim.Range(3.00, 3.40, 3.20),
+            W = Dim.Range(2.30, 2.70, 2.50),
+            A = 1.20,
+            A1 = 0.02,
+            PadLength = 0.90,
+            PadWidth = 0.65,
+            PitchX = 2.10,
+            PitchY = 1.65,
+            Pin1Chamfer = 0.15,
+            CornerCastellation = 0.20,
+            Castellations =
+            [
+                new Castellation(PackageSide.Bottom, 0, 0.30, Depth: 0.10),
+                new Castellation(PackageSide.Top, 0, 0.30, Depth: 0.10),
+            ],
+            PlatingThickness = 0.03,
+            SealRingThickness = 0.10,
+            SealRingInset = 0.05,
+            LidThickness = 0.08,
+            LidInset = 0.18,
+            LidCornerRadius = 0.20,
+            LidEdgeRound = 0.03,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.25,
+            PinFunctions = ["ST", "GND", "OUT", "VDD"],
+        };
+        ComponentModel model = oscillator.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Oscillator7050()
+    {
+        // example: Oscillator7050
+        // A 7.0 x 5.0 clock oscillator: pads 1.40 x 1.20 at 5.08 pitch, flush with the long sides
+        // (the 2.60 gap plus a pad gives the 3.80 Y pitch), half-round castellations at the pads'
+        // centres and on the short sides.
+        var oscillator = new CrystalPackage
+        {
+            Name = "OSC700X500X180-4",
+            Kind = "OSC",
+            Pads = 4,
+            L = Dim.Range(6.80, 7.20, 7.00),
+            W = Dim.Range(4.80, 5.20, 5.00),
+            A = 1.80,
+            A1 = 0.02,
+            PadLength = 1.40,
+            PadWidth = 1.20,
+            PitchX = 5.08,
+            PitchY = 3.80,
+            Pin1Chamfer = 0.30,
+            CornerCastellation = 0.20,
+            Castellations =
+            [
+                new Castellation(PackageSide.Bottom, -2.54, 0.30),
+                new Castellation(PackageSide.Bottom, 2.54, 0.30),
+                new Castellation(PackageSide.Top, -2.54, 0.30),
+                new Castellation(PackageSide.Top, 2.54, 0.30),
+                new Castellation(PackageSide.Left, -1.30, 0.30),
+                new Castellation(PackageSide.Left, 1.30, 0.30),
+                new Castellation(PackageSide.Right, -1.30, 0.30),
+                new Castellation(PackageSide.Right, 1.30, 0.30),
+            ],
+            PlatingThickness = 0.03,
+            SealRingThickness = 0.15,
+            SealRingInset = 0.05,
+            LidThickness = 0.12,
+            LidInset = 0.25,
+            LidCornerRadius = 0.30,
+            LidEdgeRound = 0.05,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.40,
+            PinFunctions = ["OE", "GND", "OUT", "VCC"],
+        };
+        ComponentModel model = oscillator.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Crystal5032TwoPad()
+    {
+        // example: Crystal5032TwoPad
+        // A 5.0 x 3.2 crystal with a pad across each end.
+        var crystal = new CrystalPackage
+        {
+            Name = "XTAL500X320X110-2",
+            Kind = "XTAL",
+            Pads = 2,
+            L = Dim.Range(4.85, 5.15, 5.00),
+            W = Dim.Range(3.05, 3.35, 3.20),
+            A = 1.10,
+            A1 = 0.02,
+            PadLength = 1.60,
+            PadWidth = 2.40,
+            PitchX = 3.20,
+            Pin1Chamfer = 0,
+            CornerCastellation = 0.20,
+            PlatingThickness = 0.03,
+            SealRingThickness = 0.10,
+            SealRingInset = 0.05,
+            LidThickness = 0.08,
+            LidInset = 0.20,
+            LidCornerRadius = 0.25,
+            LidEdgeRound = 0.03,
+            Pin1 = Pin1Mark.None,
+        };
+        ComponentModel model = crystal.Build();
+        // end example
+        return model;
+    }
 }
