@@ -553,6 +553,24 @@ public class EdgeTreatmentTests
     }
 
     [Fact]
+    public void A_treatment_wider_than_the_wall_it_runs_along_is_reported()
+    {
+        // A C-shaped section with a 0.2 wall at x = 2.8..3; the edges round its +X end face run
+        // along that wall on the two side faces, so their springs leave the wall beyond 0.2.
+        Solid c = Feature.Extrude(Profile.Polygon([new(0, 0), new(3, 0), new(3, 2), new(0, 2), new(0, 1.8), new(2.8, 1.8), new(2.8, 0.2), new(0, 0.2)]), Workplane.XY, 1);
+        EdgeQuery end = Edges.All.Where(e => e.Start.Point.X > 2.9 && e.End.Point.X > 2.9);
+        Assert.Throws<UnsupportedGeometryException>(() => c.Fillet(end, 0.3));
+        Assert.Throws<UnsupportedGeometryException>(() => c.Chamfer(end, 0.3));
+
+        // Narrower than the wall it is fine, and removes the fillet waste along the end's four edges
+        // (less the mitred corners, as on a plain end of the same size).
+        Solid rounded = Valid(c.Fillet(end, 0.15));
+        Solid plain = Box(2.5, 0, 0, 3, 2, 1);
+        double removed = plain.MassProperties.Volume - Valid(plain.Fillet(Edges.All.Where(e => e.Start.Point.X > 2.9 && e.End.Point.X > 2.9), 0.15)).MassProperties.Volume;
+        Assert.Equal(c.MassProperties.Volume - removed, rounded.MassProperties.Volume, 1e-10);
+    }
+
+    [Fact]
     public void A_cosmetic_round_falls_back_to_a_chamfer_then_to_nothing()
     {
         Solid pin = Primitives.Cylinder(1, 2);
