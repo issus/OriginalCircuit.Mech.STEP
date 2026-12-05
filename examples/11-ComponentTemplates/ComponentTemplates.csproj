@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ComponentTemplates</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Components builds the parts (and pulls in Modeling and Build); Render draws the gallery. -->
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Components\OriginalCircuit.Mech.STEP.Components.csproj" />
+    <ProjectReference Include="..\..\src\OriginalCircuit.Mech.STEP.Render\OriginalCircuit.Mech.STEP.Render.csproj" />
+  </ItemGroup>
+
+</Project>

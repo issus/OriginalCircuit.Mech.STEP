@@ -10,10 +10,12 @@
     <Project Path="08-GeometryAndNurbs/GeometryAndNurbs.csproj" />
     <Project Path="09-MultiViewSvg/MultiViewSvg.csproj" />
     <Project Path="10-BlazorStepViewer/BlazorStepViewer.csproj" />
+    <Project Path="11-ComponentTemplates/ComponentTemplates.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="../src/OriginalCircuit.Mech.STEP.Assembly/OriginalCircuit.Mech.STEP.Assembly.csproj" />
     <Project Path="../src/OriginalCircuit.Mech.STEP.Build/OriginalCircuit.Mech.STEP.Build.csproj" />
+    <Project Path="../src/OriginalCircuit.Mech.STEP.Components/OriginalCircuit.Mech.STEP.Components.csproj" />
     <Project Path="../src/OriginalCircuit.Mech.STEP.Core/OriginalCircuit.Mech.STEP.Core.csproj" />
     <Project Path="../src/OriginalCircuit.Mech.STEP.Geometry/OriginalCircuit.Mech.STEP.Geometry.csproj" />
     <Project Path="../src/OriginalCircuit.Mech.STEP.Render/OriginalCircuit.Mech.STEP.Render.csproj" />
