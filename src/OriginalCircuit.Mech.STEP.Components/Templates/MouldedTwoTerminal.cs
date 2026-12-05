@@ -1,0 +1,311 @@
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components;
+
+/// <summary>The dimensions of a moulded two-terminal body, resolved.</summary>
+internal sealed record TwoTerminalSpec(
+    string Name, double BodyLength, double BodyWidth, double Overall, double Height, double Standoff,
+    double LeadWidth, double LeadThickness, double Contact, LeadForm Form, double Draft, double Exit,
+    double TopRound, double BandWidth, Appearance Body, Appearance Band, string Function1, string Function2);
+
+/// <summary>A moulded body with one lead at each end (pin 1 on the left), marked with a polarity band at the pin-1 end.</summary>
+internal static class TwoTerminal
+{
+    public static PackageBuild Build(BuildContext ctx, TwoTerminalSpec s)
+    {
+        double bodyHalf = s.BodyLength / 2, tip = s.Overall / 2, c = s.LeadThickness;
+        if (!(tip > bodyHalf - 1e-9))
+        {
+            throw new ArgumentException($"{s.Name}: the overall length ({s.Overall}) must not be less than the body length ({s.BodyLength}).");
+        }
+
+        Solid body = Shapes.Moulded(ctx, Profile.Rect(s.BodyLength, s.BodyWidth), s.Standoff, s.Height, s.Exit, s.Draft, s.TopRound,
+            s.Form == LeadForm.GullWing ? s.TopRound / 2 : 0);
+        Solid lead = s.Form switch
+        {
+            LeadForm.GullWing => Shapes.GullWingLead(ctx, bodyHalf - Math.Min(0.1, bodyHalf / 5), s.Exit, tip, c, s.LeadWidth, Math.Max(c, 0.1), s.Contact),
+            LeadForm.Flat => Shapes.FlatLead(bodyHalf - Math.Min(s.Contact, bodyHalf / 2), tip, c, s.LeadWidth),
+            _ => JBend(s, bodyHalf, tip),
+        };
+
+        Solid pin1 = Shapes.Place(lead, PackageSide.Left, 0), pin2 = lead;
+        if (s.Form == LeadForm.Flat && s.Standoff < c)
+        {
+            body = body.Subtract(pin1).Subtract(pin2);
+        }
+
+        if (s.BandWidth > 0)
+        {
+            double rise = Math.Max(0, s.Height - s.Exit), margin = 0.05;
+            double hx = Shapes.TopHalf(bodyHalf, rise, s.Draft, s.TopRound) - margin, hy = Shapes.TopHalf(s.BodyWidth / 2, rise, s.Draft, s.TopRound) - margin;
+            double width = Math.Min(s.BandWidth, hx);
+            if (hx > 0 && hy > 0)
+            {
+                body = Shapes.Band(ctx, body, s.Height, new Vec2(-hx, -hy), new Vec2(-hx + width, hy), s.Band, "polarity band");
+            }
+        }
+
+        var terminals = new List<TerminalSpec>
+        {
+            new("1", "pin1", s.Function1),
+            new("2", "pin2", s.Function2),
+        };
+        Part part = new Part(s.Name).Add("body", body, s.Body).Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
+        double halfY = Math.Max(s.BodyWidth, s.LeadWidth) / 2;
+        return new PackageBuild(part, new Envelope(new Box3(new Vec3(-tip, -halfY, 0), new Vec3(tip, halfY, s.Height))), terminals);
+    }
+
+    private static Solid JBend(TwoTerminalSpec s, double bodyHalf, double tip)
+    {
+        double c = s.LeadThickness;
+        if (tip - c < bodyHalf - 1e-9)
+        {
+            throw new ArgumentException($"{s.Name}: J-bend leads ({c} thick) do not fit between the body ({s.BodyLength}) and the overall length ({s.Overall}).");
+        }
+
+        if (s.Standoff < c - 1e-9)
+        {
+            throw new ArgumentException($"{s.Name}: the body must stand at least the lead thickness ({c}) off the seating plane for the leads to fold under it.");
+        }
+
+        return Shapes.JBendLead(bodyHalf - (c + 0.05), s.Exit, tip, c, s.LeadWidth, s.Contact);
+    }
+}
+
+/// <summary>
+/// Moulded two-terminal diodes: SOD-123/323/523 with gull-wing or flat leads, and DO-214
+/// (SMA, SMB, SMC) with J-bend leads folded under the body. Pin 1 is the cathode, on the left,
+/// marked with a band. Dimensions follow the dual-row convention: E1 and E run across the leads
+/// (X), D along the body's width (Y).
+/// </summary>
+public sealed record Sod : PackageTemplate
+{
+    /// <summary>The family name ("SOD-123", "SMA", …).</summary>
+    public string Kind { get; init; } = "SOD";
+
+    /// <inheritdoc/>
+    public override string Family => Kind;
+
+    /// <summary>E1: the body length between its ends (X).</summary>
+    public Dim E1 { get; init; }
+
+    /// <summary>D: the body width (Y).</summary>
+    public Dim D { get; init; }
+
+    /// <summary>E: the overall length from lead end to lead end (X).</summary>
+    public Dim E { get; init; }
+
+    /// <summary>A: the seated height.</summary>
+    public Dim A { get; init; }
+
+    /// <summary>A1: the body's standoff (default 0.05 for gull-wing, 0 for flat, the lead thickness for J-bend leads).</summary>
+    public Dim? A1 { get; init; }
+
+    /// <summary>b: the lead width.</summary>
+    public Dim LeadWidth { get; init; }
+
+    /// <summary>c: the lead thickness.</summary>
+    public Dim LeadThickness { get; init; }
+
+    /// <summary>L: the lead's contact length on the seating plane, from its outer end.</summary>
+    public Dim L { get; init; }
+
+    /// <summary>How the leads are formed.</summary>
+    public LeadForm Form { get; init; } = LeadForm.GullWing;
+
+    /// <summary>The draft of the body's sides, degrees (default 8).</summary>
+    public Dim? Draft { get; init; }
+
+    /// <summary>The height where gull-wing or J-bend leads leave the body (their centre line).</summary>
+    public Dim? ExitHeight { get; init; }
+
+    /// <summary>The radius rounding the body's top perimeter.</summary>
+    public Dim? TopRound { get; init; }
+
+    /// <summary>The width of the cathode band on the top (0 for none).</summary>
+    public Dim? BandWidth { get; init; }
+
+    private protected override PackageBuild Construct(BuildContext ctx)
+    {
+        double e1 = ctx.Positive("E1", E1), d = ctx.Positive("D", D), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
+        double c = ctx.Positive("c", LeadThickness);
+        double a1 = ctx.Use("A1", A1, Form switch { LeadForm.JBend => c, LeadForm.Flat => 0, _ => 0.05 },
+            Form == LeadForm.JBend ? "the leads fold under the body" : "typical standoff");
+        double exit = Form == LeadForm.Flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + ((Form == LeadForm.JBend ? 0.35 : 0.4) * (a - a1)), "typical lead exit");
+        double round = ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(Math.Min(e1, d), 2 * (a - a1))), "proportional to the body");
+        var spec = new TwoTerminalSpec(Name ?? Kind, e1, d, e, a, a1, ctx.Positive("b", LeadWidth), c, ctx.Positive("L", L), Form,
+            ctx.Use("draft", Draft, 8, "typical mould draft"), exit, round, ctx.Use("band width", BandWidth, 0.15 * e1, "15 % of the body length"),
+            ctx.Palette.Epoxy, ctx.Palette.Band, "K", "A");
+        return TwoTerminal.Build(ctx, spec);
+    }
+
+    /// <summary>SOD-123: 2.70 × 1.60 body, 3.70 overall, gull-wing leads 0.55 wide.</summary>
+    public static Sod Sod123() => new()
+    {
+        Kind = "SOD-123",
+        E1 = Dim.Range(2.55, 2.85, 2.70), D = Dim.Range(1.40, 1.80, 1.60), E = Dim.Range(3.55, 3.85, 3.70), A = Dim.Range(0.95, 1.35, 1.15), A1 = Dim.Range(0, 0.10, 0.05),
+        LeadWidth = Dim.Range(0.45, 0.65, 0.55), LeadThickness = Dim.Range(0.10, 0.20, 0.15), L = Dim.Range(0.25, 0.50, 0.35),
+    };
+
+    /// <summary>SOD-323: 1.70 × 1.25 body, 2.50 overall, gull-wing leads 0.30 wide.</summary>
+    public static Sod Sod323() => new()
+    {
+        Kind = "SOD-323",
+        E1 = Dim.Range(1.60, 1.80, 1.70), D = Dim.Range(1.15, 1.35, 1.25), E = Dim.Range(2.30, 2.70, 2.50), A = Dim.Range(0.80, 1.10, 0.95), A1 = Dim.Range(0, 0.10, 0.05),
+        LeadWidth = Dim.Range(0.25, 0.40, 0.30), LeadThickness = Dim.Range(0.08, 0.15, 0.12), L = Dim.Range(0.20, 0.40, 0.30),
+    };
+
+    /// <summary>SOD-123F (flat leads): 2.70 × 1.70 body, 3.65 overall, 0.95 tall, leads 0.85 wide.</summary>
+    public static Sod Sod123F() => new()
+    {
+        Kind = "SOD-123F", Form = LeadForm.Flat,
+        E1 = Dim.Range(2.55, 2.85, 2.70), D = Dim.Range(1.60, 1.80, 1.70), E = Dim.Range(3.40, 3.90, 3.65), A = Dim.Range(0.85, 1.00, 0.95),
+        LeadWidth = Dim.Range(0.70, 1.00, 0.85), LeadThickness = Dim.Range(0.10, 0.20, 0.15), L = Dim.Range(0.50, 0.80, 0.60),
+    };
+
+    /// <summary>SOD-323F (flat leads): 1.70 × 1.25 body, 2.50 overall, 0.70 tall.</summary>
+    public static Sod Sod323F() => new()
+    {
+        Kind = "SOD-323F", Form = LeadForm.Flat,
+        E1 = Dim.Range(1.60, 1.80, 1.70), D = Dim.Range(1.15, 1.35, 1.25), E = Dim.Range(2.30, 2.70, 2.50), A = Dim.Range(0.65, 0.80, 0.70),
+        LeadWidth = Dim.Range(0.25, 0.40, 0.30), LeadThickness = Dim.Range(0.08, 0.15, 0.12), L = Dim.Range(0.20, 0.40, 0.30),
+    };
+
+    /// <summary>SOD-523 (flat leads): 1.20 × 0.80 body, 1.60 overall, 0.60 tall.</summary>
+    public static Sod Sod523() => new()
+    {
+        Kind = "SOD-523", Form = LeadForm.Flat,
+        E1 = Dim.Range(1.15, 1.25, 1.20), D = Dim.Range(0.75, 0.85, 0.80), E = Dim.Range(1.50, 1.70, 1.60), A = Dim.Range(0.55, 0.65, 0.60),
+        LeadWidth = Dim.Range(0.25, 0.35, 0.30), LeadThickness = Dim.Range(0.08, 0.15, 0.12), L = Dim.Range(0.15, 0.25, 0.20),
+    };
+
+    /// <summary>SMA (JEDEC DO-214AC): 4.30 × 2.60 body, 5.20 overall, J-bend leads 1.40 wide.</summary>
+    public static Sod Sma() => new()
+    {
+        Kind = "SMA", Form = LeadForm.JBend,
+        E1 = Dim.Range(4.00, 4.60, 4.30), D = Dim.Range(2.50, 2.90, 2.60), E = Dim.Range(4.80, 5.60, 5.20), A = Dim.Range(1.97, 2.30, 2.15),
+        LeadWidth = Dim.Range(1.25, 1.65, 1.40), LeadThickness = Dim.Range(0.15, 0.31, 0.20), L = Dim.Range(0.76, 1.52, 1.00),
+    };
+
+    /// <summary>SMB (JEDEC DO-214AA): 4.30 × 3.60 body, 5.40 overall, J-bend leads 2.00 wide.</summary>
+    public static Sod Smb() => new()
+    {
+        Kind = "SMB", Form = LeadForm.JBend,
+        E1 = Dim.Range(4.06, 4.57, 4.30), D = Dim.Range(3.30, 3.94, 3.60), E = Dim.Range(5.21, 5.59, 5.40), A = Dim.Range(1.96, 2.44, 2.30),
+        LeadWidth = Dim.Range(1.96, 2.21, 2.00), LeadThickness = Dim.Range(0.15, 0.31, 0.20), L = Dim.Range(0.76, 1.52, 1.00),
+    };
+
+    /// <summary>SMC (JEDEC DO-214AB): 6.85 × 5.90 body, 7.95 overall, J-bend leads 3.00 wide.</summary>
+    public static Sod Smc() => new()
+    {
+        Kind = "SMC", Form = LeadForm.JBend,
+        E1 = Dim.Range(6.60, 7.11, 6.85), D = Dim.Range(5.59, 6.22, 5.90), E = Dim.Range(7.75, 8.13, 7.95), A = Dim.Range(1.96, 2.44, 2.30),
+        LeadWidth = Dim.Range(2.75, 3.18, 3.00), LeadThickness = Dim.Range(0.15, 0.31, 0.20), L = Dim.Range(0.76, 1.52, 1.00),
+    };
+}
+
+/// <summary>The dielectric of a moulded chip capacitor, which sets its body colour.</summary>
+public enum CapacitorDielectric
+{
+    /// <summary>Tantalum (MnO₂): a yellow moulding with a brown anode band.</summary>
+    Tantalum,
+
+    /// <summary>Niobium oxide: an orange moulding.</summary>
+    Niobium,
+
+    /// <summary>Polymer: a black moulding with a light anode band.</summary>
+    Polymer,
+}
+
+/// <summary>
+/// Moulded tantalum, niobium-oxide and polymer chip capacitors (EIA case sizes A–E and low
+/// profiles): a moulded body with its terminations running down each end and folding under it,
+/// the anode (pin 1, "+") on the left under a printed band. Names follow the KEMET drawings:
+/// L × W × H overall, F the termination width, S its contact length under the body.
+/// </summary>
+public sealed record MouldedCapacitor : PackageTemplate
+{
+    /// <summary>The dielectric (sets the colours).</summary>
+    public CapacitorDielectric Dielectric { get; init; } = CapacitorDielectric.Tantalum;
+
+    /// <summary>The EIA case code for the default name ("3528-21").</summary>
+    public string? CaseCode { get; init; }
+
+    /// <inheritdoc/>
+    public override string Family => Dielectric switch
+    {
+        CapacitorDielectric.Polymer => "CAPMP-polymer",
+        CapacitorDielectric.Niobium => "CAPMP-niobium",
+        _ => "CAPMP-tantalum",
+    };
+
+    /// <summary>L: the overall length over the terminations (X).</summary>
+    public Dim L { get; init; }
+
+    /// <summary>W: the body width (Y).</summary>
+    public Dim W { get; init; }
+
+    /// <summary>H: the height.</summary>
+    public Dim H { get; init; }
+
+    /// <summary>F: the termination width.</summary>
+    public Dim F { get; init; }
+
+    /// <summary>S: the termination's contact length under the body, from the end.</summary>
+    public Dim S { get; init; }
+
+    /// <summary>The termination thickness (default 0.10).</summary>
+    public Dim? TerminationThickness { get; init; }
+
+    /// <summary>The height at which the terminations leave the body's ends.</summary>
+    public Dim? ExitHeight { get; init; }
+
+    /// <summary>The width of the anode band on the top (0 for none).</summary>
+    public Dim? BandWidth { get; init; }
+
+    /// <summary>The radius rounding the body's top perimeter.</summary>
+    public Dim? TopRound { get; init; }
+
+    private protected override PackageBuild Construct(BuildContext ctx)
+    {
+        double l = ctx.Positive("L", L), w = ctx.Positive("W", W), h = ctx.Positive("H", H);
+        double c = ctx.Use("termination thickness", TerminationThickness, 0.10, "typical lead-frame thickness");
+        double body = ctx.Derive("body length", l - (2 * c), "L less the terminations on the ends");
+        (Appearance colour, Appearance band) = Dielectric switch
+        {
+            CapacitorDielectric.Polymer => (ctx.Palette.Epoxy, ctx.Palette.Band),
+            CapacitorDielectric.Niobium => (Appearance.FromHex("#E07B24", "niobium orange"), Appearance.FromHex("#5A3214", "anode band")),
+            _ => (ctx.Palette.Tantalum, Appearance.FromHex("#6B4A1E", "anode band")),
+        };
+        var spec = new TwoTerminalSpec(Name ?? $"CAPMP-{CaseCode ?? $"{l:0.0}x{w:0.0}x{h:0.0}"}", body, w, l, h, c,
+            ctx.Positive("F", F), c, ctx.Positive("S", S), LeadForm.JBend, 3,
+            ctx.Use("exit height", ExitHeight, c + (0.35 * (h - c)), "terminations leave a third of the way up"),
+            ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(w, h)), "proportional to the body"),
+            ctx.Use("band width", BandWidth, 0.15 * body, "15 % of the body length"), colour, band, "+", "-");
+        return TwoTerminal.Build(ctx, spec);
+    }
+
+    /// <summary>
+    /// A standard EIA case: "A" (3216-18), "B" (3528-21), "C" (6032-28), "D" (7343-31), "E"
+    /// (7343-43), "S" (3216-12), "T" (3528-12), "U" (6032-15), "W" (7343-15), "V" (7343-20).
+    /// </summary>
+    public static MouldedCapacitor Case(string code, CapacitorDielectric dielectric = CapacitorDielectric.Tantalum)
+    {
+        (string eia, Dim l, Dim w, Dim h, double f, Dim s) = code.ToUpperInvariant() switch
+        {
+            "A" => ("3216-18", Dim.Range(3.0, 3.4, 3.2), Dim.Range(1.4, 1.8, 1.6), Dim.Range(1.4, 1.8, 1.6), 1.2, Dim.Range(0.5, 1.1, 0.8)),
+            "B" => ("3528-21", Dim.Range(3.3, 3.7, 3.5), Dim.Range(2.6, 3.0, 2.8), Dim.Range(1.7, 2.1, 1.9), 2.2, Dim.Range(0.5, 1.1, 0.8)),
+            "C" => ("6032-28", Dim.Range(5.7, 6.3, 6.0), Dim.Range(2.9, 3.5, 3.2), Dim.Range(2.2, 2.8, 2.5), 2.2, Dim.Range(1.0, 1.6, 1.3)),
+            "D" => ("7343-31", Dim.Range(7.0, 7.6, 7.3), Dim.Range(4.0, 4.6, 4.3), Dim.Range(2.5, 3.1, 2.8), 2.4, Dim.Range(1.0, 1.6, 1.3)),
+            "E" => ("7343-43", Dim.Range(7.0, 7.6, 7.3), Dim.Range(4.0, 4.6, 4.3), Dim.Range(3.7, 4.3, 4.0), 2.4, Dim.Range(1.0, 1.6, 1.3)),
+            "S" => ("3216-12", Dim.Range(3.0, 3.4, 3.2), Dim.Range(1.4, 1.8, 1.6), Dim.Range(0.9, 1.2, 1.1), 1.2, Dim.Range(0.5, 1.1, 0.8)),
+            "T" => ("3528-12", Dim.Range(3.3, 3.7, 3.5), Dim.Range(2.6, 3.0, 2.8), Dim.Range(0.9, 1.2, 1.1), 2.2, Dim.Range(0.5, 1.1, 0.8)),
+            "U" => ("6032-15", Dim.Range(5.7, 6.3, 6.0), Dim.Range(2.9, 3.5, 3.2), Dim.Range(1.2, 1.5, 1.4), 2.2, Dim.Range(1.0, 1.6, 1.3)),
+            "W" => ("7343-15", Dim.Range(7.0, 7.6, 7.3), Dim.Range(4.0, 4.6, 4.3), Dim.Range(1.2, 1.5, 1.4), 2.4, Dim.Range(1.0, 1.6, 1.3)),
+            "V" => ("7343-20", Dim.Range(7.0, 7.6, 7.3), Dim.Range(4.0, 4.6, 4.3), Dim.Range(1.7, 2.0, 1.9), 2.4, Dim.Range(1.0, 1.6, 1.3)),
+            _ => throw new ArgumentOutOfRangeException(nameof(code), code, "Not a standard moulded chip capacitor case code."),
+        };
+        return new MouldedCapacitor { Dielectric = dielectric, CaseCode = eia, L = l, W = w, H = h, F = f, S = s };
+    }
+}
