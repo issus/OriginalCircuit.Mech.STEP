@@ -8,7 +8,7 @@ namespace OriginalCircuit.Mech.STEP.Modeling;
 /// modelling operation returns a new solid; inputs are never changed, so solids (and their faces)
 /// can be shared freely.
 /// </summary>
-public sealed class Solid
+public sealed partial class Solid
 {
     private readonly Lazy<(IReadOnlyList<Edge> Edges, IReadOnlyList<Vertex> Vertices, IReadOnlyDictionary<Edge, IReadOnlyList<Face>> FacesByEdge)> _topology;
     private readonly Lazy<MassProperties> _mass;
@@ -65,6 +65,24 @@ public sealed class Solid
         Face[] faces = [.. Faces.Select(f => selector(f) ? f.WithAppearance(appearance) : f)];
         return new Solid(faces, Appearance, Tolerance);
     }
+    /// <summary>The union with another solid, which must leave one piece.</summary>
+    /// <exception cref="ModelingException">The result is not exactly one piece (see <see cref="Booleans.Union"/>).</exception>
+    /// <exception cref="UnsupportedGeometryException">A face pair the kernel cannot intersect.</exception>
+    public Solid Union(Solid other) => Booleans.Single(Booleans.Union(this, other), nameof(Union));
+
+    /// <summary>This solid minus another, which must leave one piece.</summary>
+    /// <param name="tool">The solid to remove.</param>
+    /// <param name="toolFaces">The colour of the faces the tool leaves behind.</param>
+    /// <exception cref="ModelingException">The result is not exactly one piece (see <see cref="Booleans.Subtract"/>).</exception>
+    /// <exception cref="UnsupportedGeometryException">A face pair the kernel cannot intersect, or an internal void.</exception>
+    public Solid Subtract(Solid tool, ToolFaces toolFaces = ToolFaces.InheritTarget) =>
+        Booleans.Single(Booleans.Subtract(this, tool, toolFaces), nameof(Subtract));
+
+    /// <summary>The common part with another solid, which must be one piece.</summary>
+    /// <exception cref="ModelingException">The result is not exactly one piece (see <see cref="Booleans.Intersect"/>).</exception>
+    /// <exception cref="UnsupportedGeometryException">A face pair the kernel cannot intersect.</exception>
+    public Solid Intersect(Solid other) => Booleans.Single(Booleans.Intersect(this, other), nameof(Intersect));
+
 
     /// <summary>
     /// The solid moved by a similarity transform: any combination of rotation, reflection,
