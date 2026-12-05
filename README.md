@@ -39,7 +39,7 @@ example, lossless STEP editing with no geometry or renderer):
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | 
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | 
 | `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | 
-| `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, sketch profiles with 2D booleans, extrude (draft, filleted or chamfered caps), revolve, sweep, rounded boxes, mirror and patterns; solid booleans (union, subtract, intersect) and cut, boss, plane-cut, imprint and paint; face and edge selectors; validation, mass properties, bounds, per-face colour and lineage | 
+| `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, sketch profiles with 2D booleans, extrude (draft, filleted or chamfered caps), revolve, sweep, rounded boxes, mirror and patterns; solid booleans (union, subtract, intersect) on planes, cylinders, cones, spheres and tori, and cut, boss, plane-cut, spherical dimple, imprint and paint; face and edge selectors; validation, mass properties, bounds, per-face colour and lineage | 
 | `OriginalCircuit.Mech.STEP.Build` | `StepExporter` (modelled part → complete AP214/AP242 file) and the low-level `StepBuilder` creation API | 
 
 ## Quick start (Core)
@@ -107,6 +107,11 @@ Solid pin1 = leads[0].Mirrored(Vec3.Zero, Vec3.UnitX);
 Solid pocketed = ic.Cut(Profile.Circle(0.4, new Vec2(-1.2, 1.7)), Workplane.XY.Offset(1.55), 0.1,
     new ExtrudeOptions(Name: "pin1-dimple"));
 IReadOnlyList<Face> floor = Faces.Of("pin1-dimple").Role(FaceRole.Floor).Single().Select(pocketed);
+
+// Curved faces too: a spherical pin-1 dimple, and a round body cut by a plane in a hyperbola.
+Solid dimpled = ic.Dimple(Workplane.XY.Offset(1.55).MovedTo(new Vec2(-1.1, 1.6)), 0.8, 0.05, "pin1");
+Solid flat = Feature.Extrude(Profile.Circle(2.4), Workplane.XY, 5, new ExtrudeOptions(Draft: Angle.Deg(3), NeutralOffset: 2.5))
+    .CutPlane(new Vec3(0, -1.6, 0), -Vec3.UnitY, "flat");
 
 // Or append raw solids to a file you control.
 StepBuilder b = StepBuilder.NewModel("my part");

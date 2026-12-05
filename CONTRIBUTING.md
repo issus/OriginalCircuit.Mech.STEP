@@ -73,6 +73,19 @@ tests check the volume identities V(A∪B) + V(A∩B) = V(A) + V(B) and V(A−B)
 thousands of random solids; set `STEP_FUZZ_CASES` for a longer sweep, and add any failing case
 as a fixed test when you fix it.
 
+Curved faces go through the same pipeline. `SurfaceIntersect` gives the intersection curves of
+two surfaces in closed form for the pairs it supports: a plane with a cylinder (lines, circle,
+ellipse), a cone (any conic, or lines through the apex), a sphere (circle) or a torus (circles,
+perpendicular to or containing its axis); any two coaxial surfaces of revolution (circles);
+parallel cylinders (lines) and equal crossing cylinders (two ellipses); two spheres (circle).
+Tangent contact, such as a fillet resting on a plane or a dome on a body of its own radius, is
+one curve, not two. `CurveIntersect` finds where curves on a common surface cross. Each face is
+arranged in a `SurfaceChart`: its plane, its unwrapped (u, v) parameters, a stereographic
+projection for a sphere face reaching a pole, or the view along the axis for a cone face
+reaching its apex. Any other surface pair that actually meets throws
+`UnsupportedGeometryException`; pairs whose faces provably stay apart (by box, plane side,
+the ball of a sphere, or ranges of radius and height about an axis) are skipped first.
+
 ### Generated code (the typed Schema layer)
 
 The entity classes, enums, and registry under

@@ -187,6 +187,72 @@ Directory.CreateDirectory(outDir);
 }
 
 // ---------------------------------------------------------------------------
+// 1c. Packages from outline drawings: booleans with curved faces
+// ---------------------------------------------------------------------------
+// Booleans work on cylinders, cones, spheres and tori as well as planes. Two packages from
+// manufacturers' drawings use them: a TSSOP-20 (TI PW0020A) with a spherical pin-1 dimple in its
+// drafted, filleted top, and a VSON-10 (TI DRC0010K) whose round-ended terminals and exposed pad
+// are cut flush into the sawn plastic. Pin 1 is top left (IPC-7351 orientation).
+{
+    Appearance epoxy = Appearance.FromHex("#1C1C1C", "black epoxy");
+    Appearance tin = Appearance.FromHex("#C8CACC", "matte tin");
+
+    // TSSOP-20: a 4.40 × 6.50 body 1.00 thick on a 0.10 standoff, 12° draft both ways from the
+    // parting line at z = 0.55, and a Ø0.80 dimple 0.05 deep. Dimple removes a spherical cap.
+    Solid body = Feature.Extrude(Profile.Rect(4.40, 6.50), Workplane.XY.Offset(0.10), 1.00,
+            new ExtrudeOptions(Draft: Angle.Deg(12), NeutralOffset: 0.45, EndEdges: EdgeTreatment.Fillet(0.08), Name: "body"))
+        .Dimple(Workplane.XY.Offset(1.10).MovedTo(new Vec2(-1.35, 2.35)), 0.80, 0.05, "pin1");
+
+    // Leads 0.245 × 0.15 at 0.65 pitch, tips spanning 6.40, built as in 1b and turned half a
+    // turn for the left side (pins 1–10 down the left, 11–20 up the right).
+    const double exitZ = 0.55, bendR = 0.12, thick = 0.15, shoulder = 0.25, x0 = 2.10, tip = 3.20;
+    Angle bend = Angle.Deg(80);
+    double slope = (exitZ - (thick / 2) - (2 * bendR * (1 - Math.Cos(bend.Radians)))) / Math.Sin(bend.Radians);
+    double foot = tip - x0 - shoulder - (2 * bendR * Math.Sin(bend.Radians)) - (slope * Math.Cos(bend.Radians));
+    Solid lead = Feature.Sweep(Profile.Rect(thick, 0.245),
+        PlanarPath.Begin(Workplane.XZ, new Vec2(x0, exitZ), Vec2.UnitX).Line(shoulder).Arc(bendR, -bend).Line(slope).Arc(bendR, bend).Line(foot), "lead");
+    Part tssop = new Part("TSSOP-20").Add("body", body, epoxy);
+    for (int i = 0; i < 20; i++)
+    {
+        double y = (i < 10 ? 4.5 - i : i - 14.5) * 0.65;
+        Solid pin = lead.Translated(new Vec3(0, i < 10 ? -y : y, 0));
+        tssop = tssop.Add($"pin{i + 1}", i < 10 ? pin.Rotated(Vec3.Zero, Vec3.UnitZ, Angle.Deg(180)) : pin, tin);
+    }
+
+    // VSON-10: a 3.00 × 3.00 block 0.90 tall with the plastic 0.02 above the seating plane.
+    // Each terminal (0.25 × 0.40, 0.20 thick) ends in a half circle; subtracting it from the
+    // block leaves a cylindrical wall, and the terminal sits exactly flush in the pocket.
+    Profile terminalOutline = Profile.Begin(new Vec2(1.5, 0.125)).LineTo(new Vec2(1.225, 0.125))
+        .ArcTo(new Vec2(1.225, -0.125), new Vec2(1.225, 0)).LineTo(new Vec2(1.5, -0.125)).Close();
+    Solid terminal = Feature.Extrude(terminalOutline, Workplane.XY, 0.20, new ExtrudeOptions(Name: "terminal"));
+    Solid pad = Feature.Extrude(Profile.Polygon([new(-0.825, -1.20), new(0.825, -1.20), new(0.825, 1.20), new(-0.575, 1.20), new(-0.825, 0.95)]),
+        Workplane.XY, 0.20, new ExtrudeOptions(Name: "pad"));
+    Solid block = Primitives.Box(new Vec3(-1.5, -1.5, 0.02), new Vec3(1.5, 1.5, 0.90), name: "body").Subtract(pad);
+    var terminals = new List<Solid>();
+    for (int i = 0; i < 10; i++)
+    {
+        double y = (i < 5 ? 2 - i : i - 7) * 0.5;
+        Solid t = terminal.Translated(new Vec3(0, i < 5 ? -y : y, 0));
+        terminals.Add(i < 5 ? t.Rotated(Vec3.Zero, Vec3.UnitZ, Angle.Deg(180)) : t);
+        block = block.Subtract(terminals[^1]);
+    }
+
+    Part vson = new Part("VSON-10").Add("body", block, epoxy).Add("pad", pad, tin);
+    for (int i = 0; i < 10; i++)
+    {
+        vson = vson.Add($"pin{i + 1}", terminals[i], tin);
+    }
+
+    foreach ((Part part, string fileName) in new[] { (tssop, "tssop-20.step"), (vson, "vson-10.step") })
+    {
+        string path = Path.Combine(outDir, fileName);
+        StepExporter.Export(part).Save(path);
+        Vec3 size = part.Bodies.Aggregate(Box3.Empty, (box, b) => box.Union(b.Solid.Bounds)).Size;
+        Console.WriteLine($"Wrote {path}: {part.Bodies.Count} bodies, {size.X:F2} × {size.Y:F2} × {size.Z:F2} mm");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // 2. StepBuilder: one box solid
 // ---------------------------------------------------------------------------
 // StepBuilder is the low-level route: it appends entities to a STEP file you control, with no
