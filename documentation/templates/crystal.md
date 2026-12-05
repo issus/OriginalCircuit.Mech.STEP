@@ -34,7 +34,7 @@ lid.
 | `base` | The ceramic base |
 | `seal ring` | The gold seal ring |
 | `lid` | The metal lid, with the pin-1 dot |
-| `castellation corner 1` … `corner 4` | The plating in the corner castellations, numbered like the pads |
+| `castellation corner 1` … `corner 4` | The plating in the corner castellations: bottom left, bottom right, top right, top left |
 | `castellation side 1`, `side 2`, … | The plating in each side castellation, in the order given |
 | `pin1`, `pin2`, … | The pads |
 
@@ -63,6 +63,7 @@ example, pads 1.1 long with a 2.6 gap between them are at a pitch of 3.7.
 | `CornerCastellation` | | Radius of the quarter-round castellations in the four corners; 0 for none | min(0.25, 0.07 × min(L, W)). If that would graze a pad, it grows to reach 0.05 into the pad. |
 | `Castellations` | | Further castellations in the sides: `new Castellation(side, offset, width)` for a half-round notch `width` across, or `new Castellation(side, offset, width, Depth: d)` for a rectangular one. `offset` is the centre's position along the side (Y on the left and right, X on the top and bottom). | None |
 | `PlatingThickness` | | Thickness of the castellations' plating | min(0.03, a third of the smallest castellation) |
+| `PlatingHeight` | | How far up from the seating plane the plating runs. The notch always runs the full height of the base; above the plating its walls are bare ceramic. | The full height of the base (recorded as derived) |
 | `SealRingThickness` | | Thickness of the seal ring | min(0.12, 0.1 A) |
 | `SealRingInset` | | How far the seal ring stops short of the base's edge | 0.05 |
 | `LidThickness` | | Thickness of the lid | min(0.10, 0.08 A) |
@@ -91,7 +92,7 @@ The base's height is derived: A less the seal ring and the lid.
 | 3225 | 3.2 × 2.5 | 1.00, 1.20 | 0.90 × 0.65 | 2.10 × 1.65 |
 | 5032 | 5.0 × 3.2 | 1.20, 1.50 | 1.10 × 0.70 | 3.70 × 2.30 |
 | 7050 | 7.0 × 5.0 | 1.60, 1.80 | 1.40 × 1.20 | 5.08 × 3.80 |
-| 3215, two pads | 3.2 × 1.5 | 0.80, 0.90 | 0.90 × 1.20 | 2.20 |
+| 3215, two pads | 3.2 × 1.5 | 0.80, 0.90 | 0.65 × 1.30 | 2.35 |
 | 5032, two pads | 5.0 × 3.2 | 1.00, 1.10 | 1.60 × 2.40 | 3.20 |
 | 6035, two pads | 6.0 × 3.5 | 1.00, 1.20 | 1.80 × 2.60 | 4.00 |
 
@@ -237,33 +238,106 @@ var oscillator = new CrystalPackage
 ComponentModel model = oscillator.Build();
 ```
 
-## Full parameter set: two-pad crystal
+## Full parameter sets: 3215 tuning-fork crystals
 
-![A two-pad 5.0 × 3.2 crystal from six views](images/crystal-5032-two-pad.png)
+The 32.768 kHz crystals in the 3.2 × 1.5 size share a body but differ in detail. These three
+drawings show the range: pads set in from the ends or flush with them, plating up the whole
+castellation or only its foot, and an index chamfer or none.
 
-<!-- example: Crystal5032TwoPad -->
+![A 3215 crystal with R0.15 corner castellations from six views](images/crystal-3215-a.png)
+
+<!-- example: CrystalAbs07 -->
 ```csharp
-// A 5.0 x 3.2 crystal with a pad across each end.
+// A 3.2 x 1.5 tuning-fork crystal: pads 0.6 x 1.3 with a 1.8 gap (pitch 2.4), R0.15 corner
+// castellations, and a lid and seal ring 0.25 tall set 0.1 in from the edge.
 var crystal = new CrystalPackage
 {
-    Name = "XTAL500X320X110-2",
+    Name = "XTAL320X150X90-2",
     Kind = "XTAL",
     Pads = 2,
-    L = Dim.Range(4.85, 5.15, 5.00),
-    W = Dim.Range(3.05, 3.35, 3.20),
-    A = 1.10,
+    L = Dim.Range(3.10, 3.30, 3.20),
+    W = Dim.Range(1.40, 1.60, 1.50),
+    A = 0.90,
     A1 = 0.02,
-    PadLength = 1.60,
-    PadWidth = 2.40,
-    PitchX = 3.20,
-    Pin1Chamfer = 0,
-    CornerCastellation = 0.20,
+    PadLength = 0.60,
+    PadWidth = Dim.Range(1.20, 1.40, 1.30),
+    PitchX = 2.40,
+    Pin1Chamfer = 0.30,
+    CornerCastellation = 0.15,
     PlatingThickness = 0.03,
-    SealRingThickness = 0.10,
+    SealRingThickness = 0.15,
+    SealRingInset = 0.10,
+    LidThickness = 0.10,
+    LidInset = 0.10,
+    LidCornerRadius = 0.30,
+    LidEdgeRound = 0.03,
+    Pin1 = Pin1Mark.None,
+};
+ComponentModel model = crystal.Build();
+```
+
+![A 3215 crystal with pads flush with its ends from six views](images/crystal-3215-b.png)
+
+<!-- example: CrystalNx3215 -->
+```csharp
+// A 3.2 x 1.5 tuning-fork crystal: pads 0.75 x 1.3 flush with the ends (the 1.7 gap plus a
+// pad gives a 2.45 pitch). The corner castellations run the full height but are plated only
+// at the bottom. The pin-1 chamfer and the castellation and lid sizes are scaled off the
+// drawing, which does not dimension them.
+var crystal = new CrystalPackage
+{
+    Name = "XTAL320X150X80-2",
+    Kind = "XTAL",
+    Pads = 2,
+    L = Dim.Range(3.10, 3.30, 3.20),
+    W = Dim.Range(1.40, 1.60, 1.50),
+    A = Dim.Range(0.70, 0.90, 0.80),
+    A1 = 0.02,
+    PadLength = 0.75,
+    PadWidth = 1.30,
+    PitchX = 2.45,
+    Pin1Chamfer = 0.15,
+    CornerCastellation = 0.15,
+    PlatingThickness = 0.03,
+    PlatingHeight = 0.30,
+    SealRingThickness = 0.05,
     SealRingInset = 0.05,
-    LidThickness = 0.08,
-    LidInset = 0.20,
-    LidCornerRadius = 0.25,
+    LidThickness = 0.07,
+    LidInset = 0.12,
+    LidCornerRadius = 0.20,
+    LidEdgeRound = 0.03,
+    Pin1 = Pin1Mark.None,
+};
+ComponentModel model = crystal.Build();
+```
+
+![A 3215 crystal with small corner castellations from six views](images/crystal-3215-c.png)
+
+<!-- example: CrystalSc32s -->
+```csharp
+// A 3.2 x 1.5 tuning-fork crystal: pads 0.65 x 1.3 with a 1.7 gap (pitch 2.35) and a C0.2
+// index. The drawing puts the index on pad #2; the pads of a crystal are interchangeable,
+// so it is built on pad 1, which is the drawing turned 180 degrees.
+var crystal = new CrystalPackage
+{
+    Name = "XTAL320X150X85-2",
+    Kind = "XTAL",
+    Pads = 2,
+    L = Dim.Range(3.10, 3.30, 3.20),
+    W = Dim.Range(1.40, 1.60, 1.50),
+    A = 0.85,
+    A1 = 0.02,
+    PadLength = 0.65,
+    PadWidth = 1.30,
+    PitchX = 2.35,
+    Pin1Chamfer = 0.20,
+    CornerCastellation = 0.10,
+    PlatingThickness = 0.03,
+    SealRingThickness = 0.06,
+    SealRingInset = 0.05,
+    LidThickness = 0.07,
+    LidInset = 0.12,
+    LidCornerRadius = 0.20,
     LidEdgeRound = 0.03,
     Pin1 = Pin1Mark.None,
 };
@@ -280,8 +354,9 @@ ComponentModel model = crystal.Build();
 - A lid inset smaller than the seal ring inset, or a lid corner radius of half the lid or more.
 - Castellations that overlap each other, do not fit their side, or reach more than half way to
   the body's centre line.
-- A castellation that passes within 0.02 of a pad, or cuts less than 0.02 into it: either
+- A castellation that passes within 0.005 of a pad, or cuts less than 0.005 into it: either
   would leave a sliver. Move it clear of the pad or into it.
+- A plating height at or below the pads' top, or above the base.
 - A lid that overhangs a castellation's keep-out (the castellation grown by the seal ring
   inset). Increase `LidInset` or `LidCornerRadius`.
 - `Pin1Mark.Dimple`: lids are marked with a dot.
@@ -290,8 +365,7 @@ ComponentModel model = crystal.Build();
 
 - Pads are rectangles of one size. Packages with unequal pads, or six pads (VCXOs with a
   control pin pair), are not covered.
-- The castellations run the full height of the base. Some packages stop them below the seal
-  ring.
+- One plating height serves every castellation.
 - The lid is a flat plate. Drawn (domed or stepped) lids and glass-sealed ceramic lids are not
   modelled.
 - No moulded plastic packages: crystals in an epoxy body are not covered.

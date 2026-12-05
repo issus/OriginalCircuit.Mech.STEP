@@ -74,6 +74,9 @@ public sealed record CrystalPackage : PackageTemplate
     /// <summary>Further castellations in the base's sides (default none).</summary>
     public IReadOnlyList<Castellation>? Castellations { get; init; }
 
+    /// <summary>How far up from the seating plane the castellations' plating runs (default the full height of the base).</summary>
+    public Dim? PlatingHeight { get; init; }
+
     /// <summary>The thickness of the castellations' plating (default 0.03, at most a third of the smallest castellation).</summary>
     public Dim? PlatingThickness { get; init; }
 
@@ -210,6 +213,25 @@ public sealed record CrystalPackage : PackageTemplate
             }
         }
 
+        double plating = notches.Count == 0 ? 0
+            : ctx.Use("plating thickness", PlatingThickness, Math.Min(0.03, notches.Min(n => n.Size) / 3), "visible plating");
+        if (notches.Count > 0 && (plating <= 0 || !(plating < notches.Min(n => n.Size))))
+        {
+            throw new ArgumentException($"{kind}: the plating ({plating}) must be thinner than the smallest castellation.");
+        }
+
+        double platingTop = baseTop;
+        if (notches.Count > 0)
+        {
+            platingTop = PlatingHeight is Dim ph
+                ? ctx.Positive("plating height", ph)
+                : ctx.Derive("plating height", baseTop, "the full height of the base");
+            if (!(platingTop > padT) || platingTop > baseTop + 1e-9)
+            {
+                throw new ArgumentException($"{kind}: the plating height ({platingTop}) must be above the pads ({padT}) and no higher than the base ({baseTop}).");
+            }
+        }
+
         // The lid's corners: proportional, or rounder where that is needed to clear the corner
         // castellations' keep-out. A corner of radius R inset i from the body's corner comes within
         // (i + R)√2 − R of it, which must be at least the keep-out radius plus a margin.
@@ -223,13 +245,6 @@ public sealed record CrystalPackage : PackageTemplate
         if (lidR < 0 || !(lidR < Math.Min(lidL, lidW) / 2))
         {
             throw new ArgumentException($"{kind}: the lid corner radius ({lidR}) must be less than half the lid's smaller side.");
-        }
-
-        double plating = notches.Count == 0 ? 0
-            : ctx.Use("plating thickness", PlatingThickness, Math.Min(0.03, notches.Min(n => n.Size) / 3), "visible plating");
-        if (notches.Count > 0 && (plating <= 0 || !(plating < notches.Min(n => n.Size))))
-        {
-            throw new ArgumentException($"{kind}: the plating ({plating}) must be thinner than the smallest castellation.");
         }
 
         // The pads; each stops at any castellation it meets, whose plating carries on up the side.
@@ -267,17 +282,18 @@ public sealed record CrystalPackage : PackageTemplate
         }
 
         Solid ceramic = Feature.Extrude(plan, Workplane.XY.Offset(a1), baseTop - a1, new ExtrudeOptions(Name: "base"));
+
         foreach (Solid pin in pins)
         {
             ceramic = ceramic.Subtract(pin);
         }
 
-        // The plating in each notch, from the seating plane to the top of the base.
+        // The plating in each notch, from the seating plane up to the plating height.
         var linings = new List<(string Name, Solid Lining)>();
         foreach ((string name, Profile notch, _) in notches)
         {
             Profile lining = notch.Intersect(outline).Subtract(notch.Offset(-plating));
-            linings.Add((name, Feature.Extrude(lining, Workplane.XY, baseTop, new ExtrudeOptions(Name: "castellation"))));
+            linings.Add((name, Feature.Extrude(lining, Workplane.XY, platingTop, new ExtrudeOptions(Name: "castellation"))));
         }
 
         // The seal ring, inset from the edge and clear of the castellations, and the lid on it.
@@ -390,8 +406,12 @@ public sealed record CrystalPackage : PackageTemplate
         return vertical ? Profile.Rect(2 * depth, c.Width, centre) : Profile.Rect(c.Width, 2 * depth, centre);
     }
 
-    /// <summary>The narrowest gap or overlap allowed between a castellation and a pad (mm).</summary>
-    private const double Sliver = 0.02;
+    /// <summary>
+    /// The narrowest gap or overlap allowed between a castellation and a pad (mm). Drawings put
+    /// R0.15 corner castellations by pads 0.10 in from both edges, a bite of 0.009, so this is
+    /// smaller than that; gaps below it (0.001 has been seen) leave faces too thin to mesh.
+    /// </summary>
+    private const double Sliver = 0.005;
 
     private static double Square(double x) => x * x;
 
@@ -421,19 +441,22 @@ public sealed record CrystalPackage : PackageTemplate
             throw new ArgumentOutOfRangeException(nameof(pads), pads, "Crystals have two or four pads.");
         }
 
-        // (L, W, A nominal, A max, pad length, pad width, pitch X)
+        // (L, W, A nominal, A max, pad length, pad width, pitch X). The 3215 is the 32.768 kHz
+        // tuning-fork size: its pads follow the Abracon ABS07, NDK NX3215SA and SII SC-32S drawings
+        // (0.60 to 0.75 long, 1.30 wide, 1.70 to 1.80 apart).
         (double l, double w, double a, double amax, double pl, double pw, double ex) = size switch
         {
-            "3215" => (3.2, 1.5, 0.80, 0.90, 0.90, 1.20, 2.20),
+            "3215" => (3.2, 1.5, 0.80, 0.90, 0.65, 1.30, 2.35),
             "5032" => (5.0, 3.2, 1.00, 1.10, 1.60, 2.40, 3.20),
             "6035" => (6.0, 3.5, 1.00, 1.20, 1.80, 2.60, 4.00),
             _ => throw new ArgumentOutOfRangeException(nameof(size), size, "Two-pad crystal presets come in 3215, 5032 and 6035."),
         };
+        double t = l < 4 ? 0.10 : 0.15;
         return new CrystalPackage
         {
             Kind = "XTAL",
             Pads = 2,
-            L = Dim.Range(l - 0.15, l + 0.15, l), W = Dim.Range(w - 0.15, w + 0.15, w), A = new Dim(a, Max: amax),
+            L = Dim.Range(l - t, l + t, l), W = Dim.Range(w - t, w + t, w), A = new Dim(a, Max: amax),
             PadLength = pl, PadWidth = pw, PitchX = ex,
         };
     }

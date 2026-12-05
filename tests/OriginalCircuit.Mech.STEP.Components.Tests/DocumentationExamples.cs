@@ -758,30 +758,101 @@ internal static class DocumentationExamples
         return model;
     }
 
-    public static ComponentModel Crystal5032TwoPad()
+    public static ComponentModel CrystalAbs07()
     {
-        // example: Crystal5032TwoPad
-        // A 5.0 x 3.2 crystal with a pad across each end.
+        // example: CrystalAbs07
+        // A 3.2 x 1.5 tuning-fork crystal: pads 0.6 x 1.3 with a 1.8 gap (pitch 2.4), R0.15 corner
+        // castellations, and a lid and seal ring 0.25 tall set 0.1 in from the edge.
         var crystal = new CrystalPackage
         {
-            Name = "XTAL500X320X110-2",
+            Name = "XTAL320X150X90-2",
             Kind = "XTAL",
             Pads = 2,
-            L = Dim.Range(4.85, 5.15, 5.00),
-            W = Dim.Range(3.05, 3.35, 3.20),
-            A = 1.10,
+            L = Dim.Range(3.10, 3.30, 3.20),
+            W = Dim.Range(1.40, 1.60, 1.50),
+            A = 0.90,
             A1 = 0.02,
-            PadLength = 1.60,
-            PadWidth = 2.40,
-            PitchX = 3.20,
-            Pin1Chamfer = 0,
-            CornerCastellation = 0.20,
+            PadLength = 0.60,
+            PadWidth = Dim.Range(1.20, 1.40, 1.30),
+            PitchX = 2.40,
+            Pin1Chamfer = 0.30,
+            CornerCastellation = 0.15,
             PlatingThickness = 0.03,
-            SealRingThickness = 0.10,
+            SealRingThickness = 0.15,
+            SealRingInset = 0.10,
+            LidThickness = 0.10,
+            LidInset = 0.10,
+            LidCornerRadius = 0.30,
+            LidEdgeRound = 0.03,
+            Pin1 = Pin1Mark.None,
+        };
+        ComponentModel model = crystal.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel CrystalNx3215()
+    {
+        // example: CrystalNx3215
+        // A 3.2 x 1.5 tuning-fork crystal: pads 0.75 x 1.3 flush with the ends (the 1.7 gap plus a
+        // pad gives a 2.45 pitch). The corner castellations run the full height but are plated only
+        // at the bottom. The pin-1 chamfer and the castellation and lid sizes are scaled off the
+        // drawing, which does not dimension them.
+        var crystal = new CrystalPackage
+        {
+            Name = "XTAL320X150X80-2",
+            Kind = "XTAL",
+            Pads = 2,
+            L = Dim.Range(3.10, 3.30, 3.20),
+            W = Dim.Range(1.40, 1.60, 1.50),
+            A = Dim.Range(0.70, 0.90, 0.80),
+            A1 = 0.02,
+            PadLength = 0.75,
+            PadWidth = 1.30,
+            PitchX = 2.45,
+            Pin1Chamfer = 0.15,
+            CornerCastellation = 0.15,
+            PlatingThickness = 0.03,
+            PlatingHeight = 0.30,
+            SealRingThickness = 0.05,
             SealRingInset = 0.05,
-            LidThickness = 0.08,
-            LidInset = 0.20,
-            LidCornerRadius = 0.25,
+            LidThickness = 0.07,
+            LidInset = 0.12,
+            LidCornerRadius = 0.20,
+            LidEdgeRound = 0.03,
+            Pin1 = Pin1Mark.None,
+        };
+        ComponentModel model = crystal.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel CrystalSc32s()
+    {
+        // example: CrystalSc32s
+        // A 3.2 x 1.5 tuning-fork crystal: pads 0.65 x 1.3 with a 1.7 gap (pitch 2.35) and a C0.2
+        // index. The drawing puts the index on pad #2; the pads of a crystal are interchangeable,
+        // so it is built on pad 1, which is the drawing turned 180 degrees.
+        var crystal = new CrystalPackage
+        {
+            Name = "XTAL320X150X85-2",
+            Kind = "XTAL",
+            Pads = 2,
+            L = Dim.Range(3.10, 3.30, 3.20),
+            W = Dim.Range(1.40, 1.60, 1.50),
+            A = 0.85,
+            A1 = 0.02,
+            PadLength = 0.65,
+            PadWidth = 1.30,
+            PitchX = 2.35,
+            Pin1Chamfer = 0.20,
+            CornerCastellation = 0.10,
+            PlatingThickness = 0.03,
+            SealRingThickness = 0.06,
+            SealRingInset = 0.05,
+            LidThickness = 0.07,
+            LidInset = 0.12,
+            LidCornerRadius = 0.20,
             LidEdgeRound = 0.03,
             Pin1 = Pin1Mark.None,
         };

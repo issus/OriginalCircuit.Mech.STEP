@@ -72,6 +72,23 @@ public sealed class CrystalPackageTests
     }
 
     [Fact]
+    public void Plating_can_stop_short_of_the_top_of_a_full_height_notch()
+    {
+        // Pads flush with the ends, bitten by the corner castellations; plating only at the foot.
+        CrystalPackage p = CrystalPackage.Crystal("3215", pads: 2) with { PadLength = 0.75, PitchX = 2.45, CornerCastellation = 0.15, PlatingHeight = 0.30 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Solid lining = m.Body("castellation corner 4"), ceramic = m.Body("base");
+        Assert.Equal(0.30, lining.Bounds.Max.Z, 12);
+        Assert.Equal(Math.PI / 4 * ((0.15 * 0.15) - (0.12 * 0.12)) * 0.30, lining.MassProperties.Volume, 9);
+
+        // The notch still runs up the whole base: its wall reaches the base's top.
+        double top = ceramic.Bounds.Max.Z;
+        Assert.Contains(ceramic.Faces, f => f.Surface is CylinderGeom && f.Loops.SelectMany(l => l.Coedges).Any(c => Math.Abs(c.Edge.Start.Point.Z - top) < 1e-9));
+        Checks.AssertPinAt(m, "2", null, 0, 1e-6);
+        Assert.Equal(1.6, m.Pin("2").ContactBounds.Max.X, 9);
+    }
+
+    [Fact]
     public void Two_pad_crystals_have_end_pads_and_no_index()
     {
         CrystalPackage p = CrystalPackage.Crystal("5032", pads: 2);
@@ -104,7 +121,7 @@ public sealed class CrystalPackageTests
         Assert.Equal(-2.5, round.Bounds.Min.X, 9);
     }
 
-    public static TheoryData<string> Examples => ["Oscillator5032", "Oscillator3225", "Oscillator7050", "Crystal5032TwoPad"];
+    public static TheoryData<string> Examples => ["Oscillator5032", "Oscillator3225", "Oscillator7050", "CrystalAbs07", "CrystalNx3215", "CrystalSc32s"];
 
     [Theory]
     [MemberData(nameof(Examples))]
