@@ -39,7 +39,7 @@ example, lossless STEP editing with no geometry or renderer):
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | 
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | 
 | `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | 
-| `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, validation, mass properties, bounds, per-face colour and lineage | 
+| `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, sketch profiles with 2D booleans, extrude (draft, filleted or chamfered caps), revolve, sweep, rounded boxes, mirror and patterns; validation, mass properties, bounds, per-face colour and lineage | 
 | `OriginalCircuit.Mech.STEP.Build` | `StepExporter` (modelled part → complete AP214/AP242 file) and the low-level `StepBuilder` creation API | 
 
 ## Quick start (Core)
@@ -93,6 +93,15 @@ Solid body = Primitives.Box(new Vec3(-1.75, -1.4, 0), new Vec3(1.75, 1.4, 0.7), 
 Part part = new Part("LED-2835").Add("body", body, Appearance.FromHex("#F4F4F0"));
 Console.WriteLine(body.MassProperties.Volume);   // exact, from the B-rep
 StepExporter.Export(part).Save("led.step");     // validated before writing
+
+// Features build bodies from 2D profiles: a drafted IC body with a rounded top edge, a
+// gull-wing lead swept along a bent path, and copies placed by pattern and mirror.
+Solid ic = Feature.Extrude(Profile.RoundedRect(3.9, 4.9, 0.3), Workplane.XY.Offset(0.1), 1.45,
+    new ExtrudeOptions(Draft: Angle.Deg(5), NeutralOffset: 0.6, EndEdges: EdgeTreatment.Fillet(0.1)));
+Solid lead = Feature.Sweep(Profile.Rect(0.2, 0.41), PlanarPath.Begin(Workplane.XZ, new Vec2(1.9, 0.7), Vec2.UnitX)
+    .Line(0.25).Arc(0.2, Angle.Deg(-80)).Line(0.27).Arc(0.2, Angle.Deg(80)).Line(0.46));
+IReadOnlyList<Solid> leads = Pattern.Linear(lead.Translated(new Vec3(0, 1.905, 0)), new Vec3(0, -1.27, 0), 4);
+Solid pin1 = leads[0].Mirrored(Vec3.Zero, Vec3.UnitX);
 
 // Or append raw solids to a file you control.
 StepBuilder b = StepBuilder.NewModel("my part");
