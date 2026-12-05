@@ -9,9 +9,10 @@ Build valid STEP files programmatically — from a coloured component body to ha
   selectors such as `Faces.Of("cup").Role(FaceRole.Wall)` find them after later operations.
   `MassProperties` and `Bounds` are exact, computed from the B-rep without meshing.
 - **Booleans and feature operations**: `Boss`, `Cut` (pockets with drafted walls), `Subtract`,
-  `Union`, `Intersect`, `CutPlane`, `Imprint` and `Paint`. The LED is built this way: a drafted
-  housing on a base band, a chamfered-octagon reflector cup filled flush with phosphor, a stepped
-  cathode marker, pockets for the lead frame and side notches.
+  `Union`, `Intersect`, `CutPlane`, `Imprint` and `Paint`, and `Fillet`/`Chamfer` on the edges
+  of a finished body. The LED is built this way: a drafted housing on a base band with its top
+  edges rounded, a chamfered-octagon reflector cup filled flush with phosphor, a stepped cathode
+  marker, pockets for the lead frame and side notches.
 - **Sketch-based features**: a `Profile` of lines and arcs is extruded (with draft both ways from
   a parting line and a filleted top edge), revolved, or swept along a `PlanarPath` of straight
   runs and bends; `Mirrored` and `Pattern.Linear`/`Grid` place copies. The example builds an
