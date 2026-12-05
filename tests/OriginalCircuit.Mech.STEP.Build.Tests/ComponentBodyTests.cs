@@ -16,8 +16,8 @@ namespace OriginalCircuit.Mech.STEP.Build.Tests;
 /// </summary>
 public sealed class ComponentBodyTests
 {
-    private static readonly Appearance Epoxy = Appearance.FromHex("#1C1C1C", "black epoxy");
-    private static readonly Appearance Tin = Appearance.FromHex("#C8CACC", "matte tin");
+    internal static readonly Appearance Epoxy = Appearance.FromHex("#1C1C1C", "black epoxy");
+    internal static readonly Appearance Tin = Appearance.FromHex("#C8CACC", "matte tin");
     private static readonly TessellationOptions Mesh = new() { ChordTolerance = 2e-4, MaxCurveSegments = 2000 };
 
     /// <summary>
@@ -197,17 +197,17 @@ public sealed class ComponentBodyTests
 
     private static readonly Appearance Silver = Appearance.FromHex("#D9DBDE", "silver plating");
 
-    private static Box3 Bounds(Part part) =>
+    internal static Box3 Bounds(Part part) =>
         part.Bodies.Aggregate(Box3.Empty, (box, b) => box.Union(b.Solid.Bounds));
 
-    private static void AssertBounds(Part part, Vec3 min, Vec3 max)
+    internal static void AssertBounds(Part part, Vec3 min, Vec3 max)
     {
         Box3 box = Bounds(part);
         Assert.True(box.Min.ApproximatelyEquals(min, 1e-9) && box.Max.ApproximatelyEquals(max, 1e-9), $"{part.Name} bounds {box}");
     }
 
     /// <summary>Every body validates, exports, reads back and meshes watertight with its exact volume.</summary>
-    private static StepModel AssertExportsCleanly(Part part)
+    internal static StepModel AssertExportsCleanly(Part part)
     {
         foreach (PartBody body in part.Bodies)
         {
