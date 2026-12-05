@@ -245,4 +245,34 @@ public sealed class StepExporterTests
             Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9));
         }
     }
+
+    [Fact]
+    public void Revolved_solids_with_poles_round_trip_through_the_reader()
+    {
+        // Kept small: the reader's fine tessellation of sphere and torus faces grows with area.
+        Profile half = Profile.Begin(new Vec2(0, -0.4)).ArcTo(new Vec2(0, 0.4), Vec2.Zero).Close();
+        double r = 0.25, c = 0.2;
+        Profile ball = Profile.Begin(new Vec2(0, 0)).LineTo(new Vec2(Math.Sqrt((r * r) - (c * c)), 0))
+            .ArcTo(new Vec2(Math.Sqrt((r * r) - (0.2 * 0.2)), 0.4), new Vec2(0, c)).LineTo(new Vec2(0, 0.4)).Close();
+        Part part = new Part("revolved")
+            .Add("sphere", Feature.Revolve(half, Workplane.XY, Vec2.Zero, Vec2.UnitY))
+            .Add("ball", Feature.Revolve(ball, Workplane.XZ.Offset(-3), Vec2.Zero, Vec2.UnitY))
+            .Add("cone", Feature.Revolve(Profile.Polygon([new(0, 0), new(1, 0), new(0, 2)]), Workplane.XY.Offset(3), Vec2.Zero, Vec2.UnitY))
+            .Add("torus", Feature.Revolve(Profile.Circle(0.15, new Vec2(0.5, 0)), Workplane.YZ.Offset(6), Vec2.Zero, Vec2.UnitY))
+            .Add("wedge", Feature.Revolve(half, Workplane.XY.Offset(9), Vec2.Zero, Vec2.UnitY, Angle.Deg(200)));
+
+        StepModel model = RoundTrip(StepExporter.Export(part), out _);
+        var tess = new Tessellator(model, Fine);
+        foreach (ManifoldSolidBrep brep in model.OfType<ManifoldSolidBrep>())
+        {
+            Solid solid = part.Bodies.Single(b => b.Name == brep.Name).Solid;
+            TriangleMesh mesh = tess.TessellateShell(brep.Outer!);
+            Assert.Equal(0, tess.UnsupportedFaceCount);
+            Assert.True(MeshChecks.IsWatertight(mesh), $"{brep.Name} is not watertight");
+            double expected = solid.MassProperties.Volume;
+            Assert.True(Math.Abs(MeshChecks.Volume(mesh) - expected) <= 2e-3 * expected,
+                $"{brep.Name}: mesh volume {MeshChecks.Volume(mesh)} vs exact {expected}");
+            Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9), $"{brep.Name}: mesh outside bounds");
+        }
+    }
 }

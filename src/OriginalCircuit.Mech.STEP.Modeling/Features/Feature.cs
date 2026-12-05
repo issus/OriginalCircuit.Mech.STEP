@@ -48,4 +48,50 @@ public static class Feature
 
         return new Extruder(profile, workplane, distance, o, tolerance).Build();
     }
+
+    /// <summary>
+    /// Revolves a profile about an axis in its workplane: a full turn by default, or by
+    /// <paramref name="angle"/> (right-handed about <paramref name="axisDirection"/>; negative turns
+    /// the other way) with planar end caps.
+    /// </summary>
+    /// <remarks>
+    /// The profile must lie on one side of the axis; it may touch it, and segments lying on the
+    /// axis are allowed. Line segments make planes, cylinders and cones; arcs make spheres (centre
+    /// on the axis) and tori. Faces: <see cref="FaceRole.Revolved"/> per profile segment (two
+    /// halves on a full turn, or a sweep over π), plus <see cref="FaceRole.StartCap"/> (the
+    /// profile in place) and <see cref="FaceRole.EndCap"/> for a partial turn.
+    /// </remarks>
+    /// <param name="profile">The profile to revolve.</param>
+    /// <param name="workplane">The plane of the profile and the axis.</param>
+    /// <param name="axisPoint">A point on the axis, in workplane coordinates.</param>
+    /// <param name="axisDirection">The axis direction, in workplane coordinates.</param>
+    /// <param name="angle">The sweep, up to a full turn; null for a full turn.</param>
+    /// <param name="name">The feature name recorded in the faces' lineage. Defaults to "revolve".</param>
+    /// <param name="tolerance">The modelling tolerance.</param>
+    /// <exception cref="ArgumentException">A zero axis direction or a zero or over-full sweep.</exception>
+    /// <exception cref="ModelingException">The profile crosses the axis.</exception>
+    /// <exception cref="UnsupportedGeometryException">An arc that would sweep a self-intersecting torus.</exception>
+    public static Solid Revolve(Profile profile, Workplane workplane, Vec2 axisPoint, Vec2 axisDirection, Angle? angle = null, string? name = null, ModelingTolerance? tolerance = null)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (axisDirection.Length <= 1e-12)
+        {
+            throw new ArgumentException("The axis direction must be non-zero.", nameof(axisDirection));
+        }
+
+        double sweep = angle?.Radians ?? 2 * System.Math.PI;
+        if (sweep < 0)
+        {
+            // Turning by −θ about d is turning by θ about −d.
+            sweep = -sweep;
+            axisDirection = -axisDirection;
+        }
+
+        if (sweep <= 1e-9 || sweep > (2 * System.Math.PI) + 1e-12 || !double.IsFinite(sweep))
+        {
+            throw new ArgumentException($"A revolve sweep must be in (0°, 360°] (got {angle}).", nameof(angle));
+        }
+
+        return new Revolver(profile, workplane, axisPoint, axisDirection, System.Math.Min(sweep, 2 * System.Math.PI), name, tolerance).Build();
+    }
 }
