@@ -9,11 +9,45 @@ namespace OriginalCircuit.Mech.STEP.Modeling.Analysis;
 /// the (−π, π] branch cut still has a simple, correctly oriented boundary. Faces never span a full
 /// period (the kernel splits closed surfaces), which makes the unwrapping unambiguous.
 /// </summary>
+/// <remarks>
+/// A boundary may pass through a singular point of the parameterisation, where ∂S/∂u vanishes: a
+/// sphere's pole or a cone's apex. There u is undefined (the boundary jumps from one meridian to
+/// another), so such points are skipped when unwrapping and the jump is taken to the nearest
+/// branch. That is unambiguous only if the face spans less than half a period across the
+/// singularity, which the features that create such faces guarantee.
+/// </remarks>
 internal static class FaceUv
 {
-    /// <summary>The raw parameters of the face's first boundary vertex: the unwrapping anchor.</summary>
-    public static (double U, double V) Reference(Face face) =>
-        face.Surface.Project(face.OuterLoop.Coedges[0].StartVertex.Point);
+    /// <summary>
+    /// The raw parameters of the face's first regular boundary vertex (not at a pole or apex): the
+    /// unwrapping anchor.
+    /// </summary>
+    public static (double U, double V) Reference(Face face)
+    {
+        SurfaceGeom s = face.Surface;
+        foreach (Coedge ce in face.OuterLoop.Coedges)
+        {
+            (double U, double V) uv = s.Project(ce.StartVertex.Point);
+            if (!IsSingular(s, uv))
+            {
+                return uv;
+            }
+        }
+
+        return s.Project(face.OuterLoop.Coedges[0].StartVertex.Point);
+    }
+
+    /// <summary>True where the parameterisation is singular in u (∂S/∂u vanishes): a pole or apex.</summary>
+    public static bool IsSingular(SurfaceGeom surface, (double U, double V) uv)
+    {
+        if (surface.PeriodU == 0)
+        {
+            return false;
+        }
+
+        (Vec3 du, Vec3 dv) = surface.Derivatives(uv.U, uv.V);
+        return du.Length <= 1e-9 * SMath.Max(dv.Length, 1e-300);
+    }
 
     /// <summary>The value equal to <paramref name="value"/> modulo the period that is nearest <paramref name="near"/>.</summary>
     public static double UnwrapNear(double value, double near, double period) =>
@@ -44,7 +78,8 @@ internal static class FaceUv
         var result = new List<List<Vec2>>(face.Loops.Count);
         foreach (Loop loop in face.Loops)
         {
-            var poly = new List<Vec2>();
+            // Unwrap the regular samples; singular ones (poles) keep only their v for now.
+            var samples = new List<(double U, double V, bool Singular)>();
             (double U, double V) prev = reference;
             foreach (Coedge ce in loop.Coedges)
             {
@@ -54,9 +89,51 @@ internal static class FaceUv
                 {
                     double f = (double)k / pieces;
                     double t = ce.SameSense ? e.T0 + ((e.T1 - e.T0) * f) : e.T1 - ((e.T1 - e.T0) * f);
-                    prev = ProjectNear(s, e.PointAt(t), prev);
-                    poly.Add(new Vec2(prev.U, prev.V));
+                    (double u, double v) = s.Project(e.PointAt(t));
+                    if (IsSingular(s, (u, v)))
+                    {
+                        samples.Add((0, UnwrapNear(v, prev.V, s.PeriodV), true));
+                        continue;
+                    }
+
+                    prev = (UnwrapNear(u, prev.U, s.PeriodU), UnwrapNear(v, prev.V, s.PeriodV));
+                    samples.Add((prev.U, prev.V, false));
                 }
+            }
+
+            // A pole is a segment in parameter space: from the u of the regular sample before it
+            // to the u of the one after it, at the pole's v.
+            var poly = new List<Vec2>(samples.Count + 4);
+            int n = samples.Count;
+            for (int i = 0; i < n; i++)
+            {
+                if (!samples[i].Singular)
+                {
+                    poly.Add(new Vec2(samples[i].U, samples[i].V));
+                    continue;
+                }
+
+                double before = double.NaN, after = double.NaN;
+                for (int j = 1; j < n && (double.IsNaN(before) || double.IsNaN(after)); j++)
+                {
+                    if (double.IsNaN(before) && !samples[(i - j + n) % n].Singular)
+                    {
+                        before = samples[(i - j + n) % n].U;
+                    }
+
+                    if (double.IsNaN(after) && !samples[(i + j) % n].Singular)
+                    {
+                        after = samples[(i + j) % n].U;
+                    }
+                }
+
+                if (double.IsNaN(before))
+                {
+                    continue; // no regular sample at all: nothing to anchor the pole to
+                }
+
+                poly.Add(new Vec2(before, samples[i].V));
+                poly.Add(new Vec2(after, samples[i].V));
             }
 
             result.Add(poly);

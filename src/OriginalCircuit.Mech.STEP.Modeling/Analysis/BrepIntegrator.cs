@@ -27,8 +27,10 @@ namespace OriginalCircuit.Mech.STEP.Modeling.Analysis;
 /// Area (an unsigned integrand) is therefore multiplied by the face's sense sign.
 /// </para>
 /// <para>
-/// Limitation: the parameterisation must be regular along the boundary, i.e. no boundary may run
-/// through a sphere pole or cone apex. Features that create such faces must reparameterise them.
+/// A boundary may pass through a pole or apex (where ∂S/∂u vanishes), as revolved faces do: the
+/// Gauss nodes never land on the singular end point itself, and the integrand dv/dt·P is bounded
+/// there, so the rule stays exact. The jump in u across the singularity is taken to the nearest
+/// branch, which needs the face to span less than half a period there (see <see cref="FaceUv"/>).
 /// </para>
 /// </remarks>
 internal static class BrepIntegrator
