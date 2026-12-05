@@ -21,31 +21,64 @@ string outDir = Path.Combine(Directory.GetCurrentDirectory(), "output");
 Directory.CreateDirectory(outDir);
 
 // ---------------------------------------------------------------------------
-// 1. Modelling a component body: a 2835-style LED
+// 1. Modelling a component body: a 2835 LED
 // ---------------------------------------------------------------------------
 // The modelling kernel builds exact, validated solids. Coordinates follow the component
 // convention: origin at the body centre, Z = 0 on the seating plane, +Z up, millimetres.
 // A Part holds named bodies; each body (and any face) can carry its own colour, and faces keep
-// lineage (feature name + role) so they can be selected later — here, to paint the housing top.
+// lineage (feature name + role) so they can be selected later.
+//
+// The body is built from features and booleans: a base band with a drafted housing on top
+// (Boss), a drafted reflector cup (Cut) filled flush with phosphor, a stepped cathode marker,
+// pockets for the lead frame (Subtract) and side notches that open down onto the leads.
 {
     Appearance white = Appearance.FromHex("#F4F4F0", "housing white");
-    Appearance phosphor = Appearance.FromHex("#F2D45C", "phosphor");
-    Appearance tin = Appearance.FromHex("#C8CACC", "tin");
+    Appearance phosphorYellow = Appearance.FromHex("#F2C14E", "phosphor");
+    Appearance silver = Appearance.FromHex("#D9DBDE", "silver plating");
+    const double height = 0.70, baseTop = 0.20, cupDepth = 0.40;
 
-    // Housing: 3.50 × 2.80, 0.70 tall, standing on the pads. Its top cap is the phosphor window.
-    Solid housing = Primitives.Box(new Vec3(-1.75, -1.40, 0.05), new Vec3(1.75, 1.40, 0.70), name: "housing")
-        .Paint(face => face.Lineage?.Role == FaceRole.EndCap, phosphor);
+    // Housing: a 3.50 × 2.80 base band carrying a 3.30-long housing with 3° draft.
+    Solid housing = Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, baseTop, new ExtrudeOptions(Name: "base"))
+        .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(baseTop), height - baseTop,
+            new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"));
 
-    // Two pads under the body (2.02 and 0.96 wide, 1.90 deep): any simple polygon can be
-    // extruded into a prism.
-    var padFrame = new Frame(Vec3.Zero, Vec3.UnitX, Vec3.UnitY, Vec3.UnitZ);
-    Solid anode = Primitives.Prism([new(-1.60, -0.95), new(0.42, -0.95), new(0.42, 0.95), new(-1.60, 0.95)], 0.05, padFrame, name: "anode");
-    Solid cathode = Primitives.Prism([new(0.64, -0.95), new(1.60, -0.95), new(1.60, 0.95), new(0.64, 0.95)], 0.05, padFrame, name: "cathode");
+    // The reflector cup: a chamfered octagon, 2.85 × 2.33 at the top, walls drafted 20°. The
+    // phosphor is the same drafted extrusion, so it fills the cup exactly.
+    Profile cup = Profile.ChamferedRect(2.85, 2.33, 0.46);
+    var cupOptions = new ExtrudeOptions(Draft: Angle.Deg(20), Name: "cup");
+    housing = housing.Cut(cup, Workplane.XY.Offset(height), cupDepth, cupOptions);
+    Solid phosphor = Feature.Extrude(cup, Workplane.XY.Offset(height - cupDepth), cupDepth,
+        cupOptions with { NeutralOffset = cupDepth, Name = "phosphor" });
+
+    // Cathode marker: a 0.2-deep step across the +X −Y corner.
+    housing = housing.Cut(Profile.Polygon([new(0.90, -1.60), new(1.90, -1.60), new(1.90, -0.60)]),
+        Workplane.XY.Offset(height), 0.20, new ExtrudeOptions(Name: "marker"));
+
+    // Lead frame: cathode 2.02 wide, anode 0.96, both 1.90 deep, flush with the underside and
+    // showing at the ends. Subtracting them leaves matching pockets in the housing.
+    Solid cathode = Primitives.Box(new Vec3(-0.27, -0.95, 0), new Vec3(1.75, 0.95, baseTop), name: "cathode");
+    Solid anode = Primitives.Box(new Vec3(-1.75, -0.95, 0), new Vec3(-0.79, 0.95, baseTop), name: "anode");
+    housing = housing.Subtract(cathode).Subtract(anode);
+
+    // Side notches at both ends, down to the leads.
+    foreach (double x in (double[])[-1.65, 1.65])
+    {
+        foreach (double y in (double[])[-0.50, 0.50])
+        {
+            housing = housing.Cut(Profile.Rect(0.16, 0.30, new Vec2(x, y)), Workplane.XY.Offset(height),
+                height - baseTop, new ExtrudeOptions(Name: "notch"));
+        }
+    }
+
+    // Selectors find faces by lineage and assert how many they expect.
+    Console.WriteLine($"  cup walls: {Faces.Of("cup").Role(FaceRole.Wall).Exactly(8).Select(housing).Count}, " +
+        $"marker step at z = {Faces.Of("marker").Role(FaceRole.Floor).Single().Select(housing)[0].Surface.Evaluate(0, 0).Z:F2}");
 
     Part led = new Part("LED-2835")
         .Add("housing", housing, white)
-        .Add("anode", anode, tin)
-        .Add("cathode", cathode, tin);
+        .Add("phosphor", phosphor, phosphorYellow)
+        .Add("anode", anode, silver)
+        .Add("cathode", cathode, silver);
 
     // Exact mass properties and bounds come straight from the B-rep, no meshing involved.
     foreach (PartBody body in led.Bodies)
