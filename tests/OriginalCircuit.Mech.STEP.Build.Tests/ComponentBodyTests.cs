@@ -147,6 +147,56 @@ public sealed class ComponentBodyTests
         return part;
     }
 
+    private const double LedHeight = 0.70, LedBaseTop = 0.20, LedCupDepth = 0.40;
+    private static readonly Profile LedCup = Profile.ChamferedRect(2.85, 2.33, 0.46);
+    private static readonly ExtrudeOptions LedCupOptions = new(Draft: Angle.Deg(20), Name: "cup");
+
+    /// <summary>
+    /// A 2835 mid-power LED: 3.50 × 2.80 × 0.70. A moulded base band carries a narrower housing
+    /// with 3° draft; a chamfered-octagon reflector cup (2.85 × 2.33 at the top, 20° walls) is
+    /// filled flush with phosphor; a stepped corner at +X −Y marks the cathode; the lead frame
+    /// (cathode 2.02 wide at +X, anode 0.96 at −X, 1.90 deep) sits flush in pockets in the
+    /// housing's underside and shows at its ends, and side notches open down onto the leads.
+    /// Major dimensions follow the datasheet drawing; cup depth, draft, base height and notch
+    /// sizes are inferred.
+    /// </summary>
+    internal static Part Led2835()
+    {
+        Solid housing = Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, LedBaseTop, new ExtrudeOptions(Name: "base"))
+            .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(LedBaseTop), LedHeight - LedBaseTop,
+                new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"));
+
+        // The cup, and the phosphor that fills it: the same drafted tool, so they meet exactly.
+        housing = housing.Cut(LedCup, Workplane.XY.Offset(LedHeight), LedCupDepth, LedCupOptions);
+        Solid phosphor = Feature.Extrude(LedCup, Workplane.XY.Offset(LedHeight - LedCupDepth), LedCupDepth,
+            LedCupOptions with { NeutralOffset = LedCupDepth, Name = "phosphor" });
+
+        // Cathode marker: a triangle overhanging the corner takes 0.5 off each top edge, 0.2 deep.
+        housing = housing.Cut(Profile.Polygon([new(0.90, -1.60), new(1.90, -1.60), new(1.90, -0.60)]),
+            Workplane.XY.Offset(LedHeight), 0.20, new ExtrudeOptions(Name: "marker"));
+
+        Solid cathode = Primitives.Box(new Vec3(-0.27, -0.95, 0), new Vec3(1.75, 0.95, LedBaseTop), name: "cathode");
+        Solid anode = Primitives.Box(new Vec3(-1.75, -0.95, 0), new Vec3(-0.79, 0.95, LedBaseTop), name: "anode");
+        housing = housing.Subtract(cathode).Subtract(anode);
+
+        foreach (double x in (double[])[-1.65, 1.65])
+        {
+            foreach (double y in (double[])[-0.50, 0.50])
+            {
+                housing = housing.Cut(Profile.Rect(0.16, 0.30, new Vec2(x, y)), Workplane.XY.Offset(LedHeight),
+                    LedHeight - LedBaseTop, new ExtrudeOptions(Name: "notch"));
+            }
+        }
+
+        return new Part("LED-2835")
+            .Add("housing", housing, Appearance.FromHex("#F4F4F0", "housing white"))
+            .Add("phosphor", phosphor, Appearance.FromHex("#F2C14E", "phosphor"))
+            .Add("anode", anode, Silver)
+            .Add("cathode", cathode, Silver);
+    }
+
+    private static readonly Appearance Silver = Appearance.FromHex("#D9DBDE", "silver plating");
+
     private static Box3 Bounds(Part part) =>
         part.Bodies.Aggregate(Box3.Empty, (box, b) => box.Union(b.Solid.Bounds));
 
@@ -256,5 +306,58 @@ public sealed class ComponentBodyTests
         Assert.Equal(expected, a1.MassProperties.Volume, 1e-12);
 
         AssertExportsCleanly(bga);
+    }
+
+    [Fact]
+    public void Led2835_has_a_filled_cup_a_cathode_step_and_a_flush_lead_frame()
+    {
+        Part led = Led2835();
+        Assert.Equal(4, led.Bodies.Count);
+        AssertBounds(led, new Vec3(-1.75, -1.40, 0), new Vec3(1.75, 1.40, LedHeight));
+        Solid housing = led.Bodies.Single(b => b.Name == "housing").Solid;
+        Solid phosphor = led.Bodies.Single(b => b.Name == "phosphor").Solid;
+
+        // The phosphor is flush with the top and exactly the cup's 2.85 × 2.33 opening.
+        Box3 p = phosphor.Bounds;
+        Assert.True(p.Min.ApproximatelyEquals(new Vec3(-1.425, -1.165, LedHeight - LedCupDepth), 1e-9) &&
+            p.Max.ApproximatelyEquals(new Vec3(1.425, 1.165, LedHeight), 1e-9), $"phosphor {p}");
+
+        // Its section is the opening offset inwards by s·tan 20° at depth s, an area quadratic in
+        // s, so the prismatoid formula V = h/6·(A₀ + 4M + A₁) is exact.
+        double inset = LedCupDepth * Math.Tan(LedCupOptions.Draft.Radians);
+        double a0 = LedCup.Area, m = LedCup.Offset(-inset / 2).Area, a1 = LedCup.Offset(-inset).Area;
+        Assert.True(a1 < m && m < a0);
+        Assert.Equal(LedCupDepth / 6 * (a0 + (4 * m) + a1), phosphor.MassProperties.Volume, 1e-9);
+
+        // Structure, by lineage: eight cup walls and a floor, the marker's step, the notches,
+        // and pockets for the leads (their faces carry the lead's name).
+        Assert.Equal(8, Faces.Of("cup").Role(FaceRole.Wall).Select(housing).Count);
+        Faces.Of("cup").Role(FaceRole.Floor).Single().Select(housing);
+        Face step = Faces.Of("marker").Role(FaceRole.Floor).Single().Select(housing)[0];
+        Assert.Equal(LedHeight - 0.20, step.Surface.Evaluate(0, 0).Z, 1e-12);
+        Faces.Of("marker").Role(FaceRole.Wall).Single().Select(housing);
+        Faces.Of("notch").Role(FaceRole.Wall).AtLeast(4).Select(housing);
+        Faces.Of("cathode").AtLeast(1).Select(housing);
+        Faces.Of("anode").AtLeast(1).Select(housing);
+
+        // The leads sit flush in the underside: housing, phosphor and leads together fill the
+        // housing's own outer envelope with no overlap, so the bodies' volumes add up to the
+        // envelope's (the drafted boss above the base, less the marker and the notches).
+        Solid envelope = Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, LedBaseTop, new ExtrudeOptions(Name: "base"))
+            .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(LedBaseTop), LedHeight - LedBaseTop, new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"));
+        envelope = envelope.Cut(Profile.Polygon([new(0.90, -1.60), new(1.90, -1.60), new(1.90, -0.60)]), Workplane.XY.Offset(LedHeight), 0.20);
+        foreach (double x in (double[])[-1.65, 1.65])
+        {
+            foreach (double y in (double[])[-0.50, 0.50])
+            {
+                envelope = envelope.Cut(Profile.Rect(0.16, 0.30, new Vec2(x, y)), Workplane.XY.Offset(LedHeight), LedHeight - LedBaseTop);
+            }
+        }
+
+        // (Where a notch opens onto a lead, the lead fills what the envelope's base filled.)
+        double total = led.Bodies.Sum(b => b.Solid.MassProperties.Volume);
+        Assert.Equal(envelope.MassProperties.Volume, total, 1e-9);
+
+        AssertExportsCleanly(led);
     }
 }
