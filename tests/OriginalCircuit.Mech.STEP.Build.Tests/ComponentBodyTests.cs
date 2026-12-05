@@ -372,4 +372,17 @@ public sealed class ComponentBodyTests
 
         AssertExportsCleanly(led);
     }
+
+    [Fact]
+    public void Traced_blend_seams_export_as_b_splines_and_mesh_watertight()
+    {
+        // The top edges of a D-shaped prism meet the arc at sharp corners, so the torus round the
+        // arc meets the side fillets in curves with no closed form; they are traced and fitted.
+        Profile d = Profile.Begin(new Vec2(-1, -1)).LineTo(new Vec2(1, -1)).LineTo(new Vec2(1, 1)).ArcTo(new Vec2(-1, 1), Vec2.Zero).Close();
+        Solid body = Feature.Extrude(d, Workplane.XY, 1)
+            .Fillet(Edges.All.Where(e => e.Start.Point.Z > 0.5 && e.End.Point.Z > 0.5), 0.2);
+        Assert.Equal(2, body.Edges.Count(e => e.Curve is SplineGeom));
+        StepModel model = AssertExportsCleanly(new Part("D").Add("body", body, Epoxy));
+        Assert.Equal(2, model.OfType<BSplineCurveWithKnots>().Count());
+    }
 }
