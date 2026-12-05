@@ -139,9 +139,9 @@ internal static class BooleanOperation
         Vec3 normal = OutwardNormal(f, p);
         foreach (Face g in engine.CoplanarWith(f.Source))
         {
-            (double u, double v) = g.Surface.Project(p);
-            if (FaceUv.Contains(FaceUv.LoopPolygons(g, 512), new Vec2(u, v)))
+            if (engine.Contains(g, p))
             {
+                (double u, double v) = g.Surface.Project(p);
                 Vec3 ng = g.OutwardNormal(u, v);
                 return ng.Dot(normal) > 0 ? Placement.OnSame : Placement.OnOpposite;
             }
@@ -160,20 +160,12 @@ internal static class BooleanOperation
     /// <summary>A point well inside a fragment, on its surface.</summary>
     private static Vec3 InteriorPoint(BFace f)
     {
-        if (f.Surface is PlaneGeom plane)
-        {
-            var frame = new Frame2D(plane, f.SameSense);
-            List<List<Vec2>> polys = [.. f.Loops.Select(l => LoopTracer.Polygon(l, frame))];
-            List<List<Vec2>> obstacles = [
-                .. f.TouchingEdges.Select(e => LoopTracer.Polygon([new BCoedge(e, true)], frame).Append(frame.To2D(e.End.P)).ToList()),
-                .. f.TouchingVertices.Select(v => new List<Vec2> { frame.To2D(v.P) })];
-            Vec2 q = LoopTracer.InteriorPoint(polys, obstacles) ?? throw new ModelingException($"Boolean: {f} has no interior.");
-            return frame.To3D(q);
-        }
-
-        // Curved faces are not split in this kernel, so the source face's own loops apply.
-        List<List<Vec2>> uv = FaceUv.LoopPolygons(f.Source, 256);
-        Vec2 r = LoopTracer.InteriorPoint(uv) ?? throw new ModelingException($"Boolean: {f} has no interior.");
-        return f.Surface.Evaluate(r.X, r.Y);
+        SurfaceChart chart = f.Chart;
+        List<List<Vec2>> polys = [.. f.Loops.Select(l => LoopTracer.Polygon(l, chart))];
+        List<List<Vec2>> obstacles = [
+            .. f.TouchingEdges.Select(e => LoopTracer.Polygon([new BCoedge(e, true)], chart).Append(chart.To2D(e.End.P)).ToList()),
+            .. f.TouchingVertices.Select(v => new List<Vec2> { chart.To2D(v.P) })];
+        Vec2 q = LoopTracer.InteriorPoint(polys, obstacles) ?? throw new ModelingException($"Boolean: {f} has no interior.");
+        return chart.To3D(q);
     }
 }

@@ -96,12 +96,13 @@ internal static class ShellBuilder
 
             BFace first = group[0];
             List<BCoedge> half = [.. group.SelectMany(f => f.Coedges).Where(c => count[c.Edge] == 1)];
-            var frame = new Frame2D((PlaneGeom)first.Surface, first.SameSense);
+            SurfaceChart frame = SurfaceChart.Plane((PlaneGeom)first.Surface, first.SameSense);
             List<List<BCoedge>> cycles = LoopTracer.Trace(half, frame);
             foreach (List<List<BCoedge>> region in LoopTracer.Regions(cycles, frame, first.Source.ToString()!))
             {
                 result.Add(new BFace(first.Source, first.Body, first.Surface, first.SameSense, region)
                 {
+                    Chart = frame,
                     Appearance = first.Appearance,
                     Lineage = first.Lineage,
                 });

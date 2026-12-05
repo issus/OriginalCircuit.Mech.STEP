@@ -179,6 +179,9 @@ internal sealed class BFace
     /// <summary>Vertices of the other body resting on this face's interior.</summary>
     public List<BVertex> TouchingVertices { get; init; } = [];
 
+    /// <summary>The 2D chart of the face's surface the fragment was traced in.</summary>
+    public required SurfaceChart Chart { get; init; }
+
     /// <summary>Flips the face: reverses every loop and the sense (a tool face kept by a subtraction).</summary>
     public void Reverse()
     {
@@ -187,38 +190,6 @@ internal sealed class BFace
     }
 
     public override string ToString() => $"{(Body == 0 ? "A" : "B")}:{Source}";
-}
-
-/// <summary>
-/// The 2D frame of a plane oriented by a face's outward normal: X along the plane's X and Y
-/// chosen so that X × Y is the outward normal. Loops that are counter-clockwise about the outward
-/// normal are counter-clockwise here.
-/// </summary>
-internal readonly struct Frame2D
-{
-    public Frame2D(PlaneGeom plane, bool sameSense)
-    {
-        Origin = plane.Frame.Origin;
-        X = plane.Frame.X;
-        Y = sameSense ? plane.Frame.Y : -plane.Frame.Y;
-        Normal = sameSense ? plane.Frame.Z : -plane.Frame.Z;
-    }
-
-    public Vec3 Origin { get; }
-
-    public Vec3 X { get; }
-
-    public Vec3 Y { get; }
-
-    public Vec3 Normal { get; }
-
-    public Vec2 To2D(Vec3 p)
-    {
-        Vec3 d = p - Origin;
-        return new Vec2(d.Dot(X), d.Dot(Y));
-    }
-
-    public Vec3 To3D(Vec2 p) => Origin + (X * p.X) + (Y * p.Y);
 }
 
 /// <summary>

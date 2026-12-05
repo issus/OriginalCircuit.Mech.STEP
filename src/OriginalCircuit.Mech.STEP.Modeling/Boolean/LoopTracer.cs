@@ -28,7 +28,7 @@ internal static class LoopTracer
 
     /// <summary>Traces every half-edge into closed cycles.</summary>
     /// <exception cref="ModelingException">The half-edges do not form a consistent arrangement.</exception>
-    public static List<List<BCoedge>> Trace(IReadOnlyList<BCoedge> halfEdges, Frame2D frame)
+    public static List<List<BCoedge>> Trace(IReadOnlyList<BCoedge> halfEdges, SurfaceChart frame)
     {
         int n = halfEdges.Count;
         var depart = new double[n];
@@ -113,7 +113,7 @@ internal static class LoopTracer
     /// Sorts traced cycles into regions: each counter-clockwise cycle is an outer loop and takes
     /// as holes the clockwise cycles of other components that it most tightly encloses.
     /// </summary>
-    public static List<List<List<BCoedge>>> Regions(List<List<BCoedge>> cycles, Frame2D frame, string context)
+    public static List<List<List<BCoedge>>> Regions(List<List<BCoedge>> cycles, SurfaceChart frame, string context)
     {
         var polys = cycles.Select(c => Polygon(c, frame)).ToList();
         double[] areas = [.. polys.Select(FaceUvArea)];
@@ -190,7 +190,7 @@ internal static class LoopTracer
     }
 
     /// <summary>A loop sampled as a polygon in the frame (lines exactly, curves finely).</summary>
-    public static List<Vec2> Polygon(IReadOnlyList<BCoedge> loop, Frame2D frame)
+    public static List<Vec2> Polygon(IReadOnlyList<BCoedge> loop, SurfaceChart frame)
     {
         var poly = new List<Vec2>();
         foreach (BCoedge c in loop)
@@ -326,7 +326,7 @@ internal static class LoopTracer
         return best;
     }
 
-    private static double Direction(Frame2D frame, Vec3 from, Vec3 to)
+    private static double Direction(SurfaceChart frame, Vec3 from, Vec3 to)
     {
         Vec2 d = frame.To2D(to) - frame.To2D(from);
         return SMath.Atan2(d.Y, d.X);
