@@ -94,4 +94,58 @@ public static class Feature
 
         return new Revolver(profile, workplane, axisPoint, axisDirection, System.Math.Min(sweep, 2 * System.Math.PI), name, tolerance).Build();
     }
+
+    /// <summary>
+    /// Sweeps a section along a planar path of straight runs and bends (a lead, a wire, a bent
+    /// pin). The section is placed perpendicular to the path at its start: section x lies in the
+    /// path plane to the left of travel, section y along the path plane's normal, and the section
+    /// origin on the path.
+    /// </summary>
+    /// <remarks>
+    /// Straight runs make planes and cylinders; bends make what a revolve about the bend axis
+    /// makes: planes, cylinders, cones, spheres and tori. Faces: <see cref="FaceRole.Swept"/> per
+    /// section segment and path piece (bends over 180° are split), plus
+    /// <see cref="FaceRole.StartCap"/> and <see cref="FaceRole.EndCap"/>. With the section's
+    /// centroid on the path, the volume is the section area times the path length (Pappus).
+    /// </remarks>
+    /// <exception cref="ArgumentException">An empty path.</exception>
+    /// <exception cref="ModelingException">The section reaches the axis of a bend (the bend is too tight).</exception>
+    public static Solid Sweep(Profile section, PlanarPath path, string? name = null, ModelingTolerance? tolerance = null)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        ArgumentNullException.ThrowIfNull(path);
+        return new Sweeper(section, path, name, tolerance).Build();
+    }
+
+    /// <summary>
+    /// A box of the given size with every edge and corner rounded to <paramref name="edgeRadius"/>:
+    /// flat faces, quarter-cylinder edges and sphere-octant corners. A zero radius gives a plain
+    /// box.
+    /// </summary>
+    /// <remarks>
+    /// Faces: six <see cref="FaceRole.Side"/> faces named "+X", "-X", "+Y", "-Y", "+Z", "-Z", and
+    /// twenty <see cref="FaceRole.Fillet"/> faces (twelve cylinders, eight sphere octants).
+    /// </remarks>
+    /// <exception cref="ArgumentException">A non-positive size, or a radius that is negative or not under half the smallest size.</exception>
+    public static Solid RoundedBox(Vec3 size, double edgeRadius, Vec3? centre = null, string? name = null, ModelingTolerance? tolerance = null)
+    {
+        if (!(size.X > 0) || !(size.Y > 0) || !(size.Z > 0))
+        {
+            throw new ArgumentException($"A box needs a positive size (got {size}).", nameof(size));
+        }
+
+        double smallest = System.Math.Min(size.X, System.Math.Min(size.Y, size.Z));
+        if (!(edgeRadius >= 0) || edgeRadius >= smallest / 2)
+        {
+            throw new ArgumentException($"The edge radius must be at least 0 and under half the smallest size {smallest} (got {edgeRadius}).", nameof(edgeRadius));
+        }
+
+        Vec3 c = centre ?? Vec3.Zero;
+        if (edgeRadius == 0)
+        {
+            return Primitives.Box(c - (size * 0.5), c + (size * 0.5), name ?? "roundedBox", tolerance);
+        }
+
+        return new RoundedBoxBuilder(size, edgeRadius, c, name, tolerance).Build();
+    }
 }

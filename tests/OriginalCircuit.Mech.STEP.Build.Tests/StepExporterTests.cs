@@ -275,4 +275,30 @@ public sealed class StepExporterTests
             Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9), $"{brep.Name}: mesh outside bounds");
         }
     }
+
+    [Fact]
+    public void Swept_and_rounded_solids_round_trip_through_the_reader()
+    {
+        PlanarPath lead = PlanarPath.Begin(Workplane.XZ, new Vec2(0, 0.35), Vec2.UnitX)
+            .Line(0.15).Arc(0.175, Angle.Deg(-70)).Line(0.12).Arc(0.175, Angle.Deg(70)).Line(0.3);
+        PlanarPath wire = PlanarPath.Begin(Workplane.XY.Offset(2), Vec2.Zero, Vec2.UnitX).Line(0.5).Arc(0.3, Angle.Deg(120)).Line(0.5);
+        Part part = new Part("swept")
+            .Add("lead", Feature.Sweep(Profile.Rect(0.15, 0.4), lead))
+            .Add("wire", Feature.Sweep(Profile.Circle(0.08), wire))
+            .Add("chip", Feature.RoundedBox(new Vec3(1.6, 0.8, 0.45), 0.08, new Vec3(0, 0, -2)));
+
+        StepModel model = RoundTrip(StepExporter.Export(part), out _);
+        var tess = new Tessellator(model, Fine);
+        foreach (ManifoldSolidBrep brep in model.OfType<ManifoldSolidBrep>())
+        {
+            Solid solid = part.Bodies.Single(b => b.Name == brep.Name).Solid;
+            TriangleMesh mesh = tess.TessellateShell(brep.Outer!);
+            Assert.Equal(0, tess.UnsupportedFaceCount);
+            Assert.True(MeshChecks.IsWatertight(mesh), $"{brep.Name} is not watertight");
+            double expected = solid.MassProperties.Volume;
+            Assert.True(Math.Abs(MeshChecks.Volume(mesh) - expected) <= 2e-3 * expected,
+                $"{brep.Name}: mesh volume {MeshChecks.Volume(mesh)} vs exact {expected}");
+            Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9), $"{brep.Name}: mesh outside bounds");
+        }
+    }
 }
