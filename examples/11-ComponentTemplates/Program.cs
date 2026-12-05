@@ -3,8 +3,9 @@
 // OriginalCircuit.Mech.STEP.Components has a template for each common package family. A template
 // is a record of the drawing's dimensions under their JEDEC/IPC names; Build() makes an exact
 // multi-body part in the component convention (origin at the body centre, Z = 0 on the seating
-// plane, pin 1 at the top left), checks it against its envelope, finds each terminal's contact
-// on the seating plane, and reports every value it had to assume.
+// plane, pin 1 at the top left; crystals and oscillators follow their drawings), checks it
+// against its envelope, finds each terminal's contact on the seating plane, and reports every
+// value it had to assume.
 //
 // This example builds one of each, writes them as STEP files with their build reports, and
 // renders a contact sheet of the lot.
@@ -57,6 +58,7 @@ var parts = new List<PackageTemplate>
     QuadFlatPack.Lqfp(48, 7, 0.5),
     FlatNoLead.Qfn(32, 5, 0.5),
     FlatNoLead.Dfn(8, 3, 3, 0.65),
+    CrystalPackage.Oscillator("3225"),
 };
 
 // ---------------------------------------------------------------------------
@@ -74,6 +76,22 @@ parts.Add(new Lga { D = 5, E = 5, A = 0.9, SubstrateThickness = 0.3, Pitch = 0.8
 
 // A perimeter LGA: QFN-like lands inset from the edge, with a central pad.
 parts.Add(new Lga { Name = "LGA-16-PERIMETER", D = 3, E = 3, A = 1.0, Pitch = 0.5, ND = 4, NE = 4, LeadWidth = 0.25, L = 0.35, D2 = 1.2, E2 = 1.2 });
+
+// A 5.0 x 3.2 TCXO from its drawing: pads 1.1 x 0.7 with gaps of 2.6 and 1.6 (pitch = gap + pad),
+// and a pair of rectangular castellations in the middle of each long side.
+parts.Add(CrystalPackage.Oscillator("5032") with
+{
+    Name = "TCXO-5032",
+    Kind = "TCXO",
+    A = 1.5,
+    PadLength = 1.1, PadWidth = 0.7, PitchX = 3.7, PitchY = 2.3,
+    LidInset = 0.25,
+    Castellations =
+    [
+        new Castellation(PackageSide.Bottom, -0.35, 0.35, Depth: 0.12), new Castellation(PackageSide.Bottom, 0.35, 0.35, Depth: 0.12),
+        new Castellation(PackageSide.Top, -0.35, 0.35, Depth: 0.12), new Castellation(PackageSide.Top, 0.35, 0.35, Depth: 0.12),
+    ],
+});
 
 var images = new List<Image>();
 foreach (PackageTemplate template in parts)
