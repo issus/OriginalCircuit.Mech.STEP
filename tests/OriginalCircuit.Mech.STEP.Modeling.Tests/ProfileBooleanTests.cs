@@ -66,4 +66,32 @@ public class ProfileBooleanTests
         Assert.Throws<InvalidProfileException>(() => bar.Subtract(cutter));
         Assert.Empty(Profile.Boolean(Profile.Rect(1, 1), Profile.Rect(1, 1, new Vec2(5, 5)), ProfileBooleanOp.Intersect));
     }
+
+    [Theory]
+    [InlineData(0.15)]  // a radius whose centre and lowest point do not subtract exactly in floating point
+    [InlineData(0.25)]
+    public void A_ray_grazing_an_arc_end_at_the_bottom_of_its_circle_counts_the_crossing(double r)
+    {
+        // A pad whose top right corner is bitten by a notch centred on its right side: the
+        // boundary runs up the right side to the notch's lowest point, then round the notch's arc.
+        // A ray along +X at that height grazes the circle exactly at the arc's end, where the
+        // boundary crosses from below the ray to above it: one crossing.
+        Profile pad = Profile.Rect(1, 2, new Vec2(-0.5, 0)).Subtract(Profile.Circle(r, new Vec2(0, 1)));
+        Vec2 left = new(-2, 1 - r), right = new(0.5, 1 - r);
+        Assert.False(pad.Contains(left));
+        Assert.False(pad.Contains(right));
+        Assert.True(pad.Contains(new Vec2(-0.5, 1 - r)));
+
+        // So a notch level with it but beyond the pad is disjoint from it.
+        Assert.Empty(Profile.Boolean(pad, Profile.Circle(r, new Vec2(-2, 1)), ProfileBooleanOp.Intersect));
+    }
+
+    [Fact]
+    public void A_ray_grazing_the_inside_of_an_arc_does_not_cross_it()
+    {
+        // The top half of a circle: a ray through the arc's highest point only touches it.
+        Profile dome = Profile.Begin(new Vec2(1, 0)).ArcTo(new Vec2(-1, 0), Vec2.Zero).Close();
+        Assert.False(dome.Contains(new Vec2(-2, 1)));
+        Assert.True(dome.Contains(new Vec2(0, 0.5)));
+    }
 }
