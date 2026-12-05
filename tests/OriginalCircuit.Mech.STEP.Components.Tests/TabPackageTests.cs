@@ -1,0 +1,85 @@
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components.Tests;
+
+public sealed class TabPackageTests
+{
+    [Fact]
+    public void Sot89_runs_its_centre_lead_under_the_body_and_out_as_the_tab()
+    {
+        Sot89 p = Sot89.Standard();
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Assert.Equal("SOT-89", m.Part.Name);
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(3, m.Terminals.Count);
+
+        // Leads stand out 1.00 on the left; the tab 4.10 − 2.50 − 1.00 = 0.60 on the right.
+        Assert.Equal(-2.25, m.Envelope.Bounds.Min.X, 9);
+        Assert.Equal(1.85, m.Envelope.Bounds.Max.X, 9);
+        Assert.Equal(0, m.Body("body").Bounds.Min.Z, 12);
+
+        // Outer leads: L plus the quarter of the body they run under, b wide; pin 1 at the top.
+        Assert.Equal((1.00 + 0.625) * 0.42, m.Pin("1").ContactArea, 9);
+        Checks.AssertPinAt(m, "1", -2.25 + (1.625 / 2), 1.50);
+        Checks.AssertPinAt(m, "3", null, -1.50);
+
+        // The centre lead and the paddle-tab are one T-shaped terminal.
+        Assert.Equal((1.625 * 0.50) + (2.475 * 1.73), m.Pin("2").ContactArea, 9);
+        Assert.Equal(1.85, m.Pin("2").ContactBounds.Max.X, 9);
+        Assert.Equal(1.73, m.Pin("2").ContactBounds.Max.Y - m.Pin("2").ContactBounds.Min.Y, 9);
+    }
+
+    [Fact]
+    public void Sot89_rejects_a_tab_that_would_touch_the_outer_leads()
+    {
+        Assert.Throws<ArgumentException>(() => (Sot89.Standard() with { TabWidth = 2.8 }).Build());
+        Assert.Throws<ArgumentException>(() => (Sot89.Standard() with { Leads = 4 }).Build());
+    }
+
+    [Fact]
+    public void Dpak_cuts_its_centre_lead_and_numbers_the_tab_after_it()
+    {
+        PowerTabPackage p = PowerTabPackage.Dpak();
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Assert.Equal("TO-252-3", m.Part.Name);
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(["1", "3", "2"], m.Terminals.Select(t => t.Name));
+
+        // H 9.91 from the lead tips to the tab's end, which stands 1.02 out of the 6.10 body.
+        Assert.Equal(3.05 + 1.02, m.Envelope.Bounds.Max.X, 9);
+        Assert.Equal(3.05 + 1.02 - 9.91, m.Envelope.Bounds.Min.X, 9);
+
+        // The stub stands off the seating plane; the tab's whole underside is the pin-2 contact.
+        Assert.True(m.Body("stub2").Bounds.Min.Z > 0.5);
+        Assert.Equal((1.02 + (0.7 * 6.10)) * 5.21, m.Pin("2").ContactArea, 9);
+        Assert.Equal(0, m.Body("body").Bounds.Min.Z, 12);
+
+        // Gull-wing feet L long and b wide, pin 1 at the top.
+        Assert.Equal(1.59 * 0.76, m.Pin("1").ContactArea, 6);
+        Checks.AssertPinAt(m, "1", null, 2.29, 1e-6);
+        Assert.Equal(3.05 + 1.02 - 9.91, m.Pin("3").ContactBounds.Min.X, 9);
+    }
+
+    public static TheoryData<string, int> Multi => new() { { "TO-252", 5 }, { "TO-263", 3 }, { "TO-263", 5 }, { "TO-263", 7 } };
+
+    [Theory]
+    [MemberData(nameof(Multi))]
+    public void Power_tab_packages_place_every_lead_and_the_tab(string kind, int leads)
+    {
+        PowerTabPackage p = kind == "TO-252" ? PowerTabPackage.Dpak(leads) : PowerTabPackage.D2pak(leads);
+        ComponentModel m = Checks.AssertClean(p.Build(), export: leads != 7);
+        Checks.AssertFillsEnvelope(m);
+        int seated = leads == 3 ? 2 : leads;
+        Assert.Equal(seated + 1, m.Terminals.Count);
+        Assert.Equal(leads == 3 ? "2" : $"{leads + 1}", m.Terminals[^1].Name);
+        Assert.Equal(m.Pin("1").Position.Y, -m.Terminals[seated - 1].Position.Y, 6);
+        Assert.Contains(m.Report.Assumptions, d => d.Name == "D1");
+    }
+
+    [Fact]
+    public void Power_tab_packages_reject_leads_with_no_room_for_their_feet()
+    {
+        Assert.Throws<ArgumentException>(() => (PowerTabPackage.Dpak() with { H = 8.0 }).Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() => (PowerTabPackage.Dpak() with { CutLead = 4 }).Build());
+    }
+}
