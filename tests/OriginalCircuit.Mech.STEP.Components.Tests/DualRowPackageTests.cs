@@ -29,7 +29,7 @@ public sealed class DualRowPackageTests
         // Draft, parting line, rounds and the dimple are assumptions; D, E, A come from the drawing.
         Assert.Contains(m.Report.Assumptions, d => d.Name == "draft" && d.Used == 7);
         Assert.DoesNotContain(m.Report.Assumptions, d => d.Name is "D" or "E" or "A");
-        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1");
+        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1" && f.Appearance == Palette.Default.Marking);
     }
 
     [Fact]

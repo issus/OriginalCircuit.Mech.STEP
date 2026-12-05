@@ -34,7 +34,7 @@ public sealed class NoLeadPackageTests
         Assert.Equal((pad * pad) - (k * k / 2), m.Pin($"{pins + 1}").ContactArea, 9);
         Assert.Equal("pad", m.Pin($"{pins + 1}").Function);
         Assert.Equal(0.02, m.Body("body").Bounds.Min.Z, 12);
-        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1dot" && f.Appearance == Palette.Default.Laser);
+        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1dot" && f.Appearance == Palette.Default.Marking);
     }
 
     [Fact]
