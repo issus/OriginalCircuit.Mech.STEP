@@ -234,10 +234,14 @@ internal static class Shapes
     /// <summary>The half-extent of the body along a side's normal (X for left/right, Y for top/bottom).</summary>
     public static double HalfAcross(PackageSide side, double halfX, double halfY) => side is PackageSide.Left or PackageSide.Right ? halfX : halfY;
 
-    /// <summary>Marks pin 1 on a planar top at <paramref name="top"/>: a dimple or a laser dot, as a cosmetic feature.</summary>
+    /// <summary>
+    /// Marks pin 1 on a planar top at <paramref name="top"/>: a dimple or a laser dot, as a cosmetic
+    /// feature, painted in the palette's <see cref="Palette.Marking"/> so it shows in renders.
+    /// </summary>
     public static Solid MarkPin1(BuildContext ctx, Solid body, Pin1Mark mark, double top, Vec2 at, double diameter, double depth) => mark switch
     {
-        Pin1Mark.Dimple => ctx.Cosmetic("pin-1 dimple", body, s => s.Dimple(Workplane.XY.Offset(top).MovedTo(at), diameter, depth, "pin1"),
+        Pin1Mark.Dimple => ctx.Cosmetic("pin-1 dimple", body,
+            s => s.Dimple(Workplane.XY.Offset(top).MovedTo(at), diameter, depth, "pin1").Paint(Faces.Of("pin1"), ctx.Palette.Marking),
             s => Dot(ctx, s, top, at, diameter)),
         Pin1Mark.Dot => ctx.Cosmetic("pin-1 dot", body, s => Dot(ctx, s, top, at, diameter)),
         _ => body,
@@ -245,7 +249,7 @@ internal static class Shapes
 
     private static Solid Dot(BuildContext ctx, Solid s, double top, Vec2 at, double diameter) =>
         s.Imprint(Profile.Circle(diameter / 2, at), Workplane.XY.Offset(top), "pin1dot")
-            .Paint(Faces.Of("pin1dot").Role(FaceRole.Imprint), ctx.Palette.Laser);
+            .Paint(Faces.Of("pin1dot").Role(FaceRole.Imprint), ctx.Palette.Marking);
 
     /// <summary>A printed band on a planar top: the rectangle imprinted and painted, as a cosmetic feature.</summary>
     public static Solid Band(BuildContext ctx, Solid body, double top, Vec2 min, Vec2 max, Appearance colour, string name = "band") =>

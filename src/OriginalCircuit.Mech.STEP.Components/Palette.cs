@@ -26,8 +26,11 @@ public sealed record Palette
     /// <summary>Bare copper (windings).</summary>
     public Appearance Copper { get; init; } = Appearance.FromHex("#B87333", "copper");
 
-    /// <summary>Laser marking on moulded tops (pin-1 dots).</summary>
-    public Appearance Laser { get; init; } = Appearance.FromHex("#4A4A4A", "laser mark");
+    /// <summary>
+    /// The pin-1 mark on moulded tops, dimple or dot. White rather than a true laser grey, so the
+    /// mark stands out in documentation renders.
+    /// </summary>
+    public Appearance Marking { get; init; } = Appearance.FromHex("#F2F2F2", "white marking");
 
     /// <summary>Printed polarity bands on diodes and capacitors.</summary>
     public Appearance Band { get; init; } = Appearance.FromHex("#B8B8B8", "printed band");
