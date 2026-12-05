@@ -54,8 +54,9 @@ public sealed class TabPackageTests
         Assert.Equal((1.02 + (0.7 * 6.10)) * 5.21, m.Pin("2").ContactArea, 9);
         Assert.Equal(0, m.Body("body").Bounds.Min.Z, 12);
 
-        // Gull-wing feet L long and b wide, pin 1 at the top.
-        Assert.Equal(1.59 * 0.76, m.Pin("1").ContactArea, 6);
+        // Gull-wing feet b wide, L to the gauge plane, bending clear of the body; pin 1 at the top.
+        Assert.Equal(0.76, m.Pin("1").ContactBounds.Max.Y - m.Pin("1").ContactBounds.Min.Y, 9);
+        Checks.AssertGullWing(m, "1", p.D.Nominal / 2, p.LeadThickness.Nominal, -m.Envelope.Bounds.Min.X, p.L.Nominal);
         Checks.AssertPinAt(m, "1", null, 2.29, 1e-6);
         Assert.Equal(3.05 + 1.02 - 9.91, m.Pin("3").ContactBounds.Min.X, 9);
     }

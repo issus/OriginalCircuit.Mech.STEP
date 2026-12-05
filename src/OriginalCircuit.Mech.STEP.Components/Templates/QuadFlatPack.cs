@@ -49,7 +49,7 @@ public sealed record QuadFlatPack : PackageTemplate
     /// <summary>c: the lead thickness.</summary>
     public Dim LeadThickness { get; init; }
 
-    /// <summary>L: the length of the lead's foot on the seating plane, in from its tip.</summary>
+    /// <summary>JEDEC L: the foot, from the tip to where the lead's underside crosses the 0.25 gauge plane, so it includes the foot of the lower bend.</summary>
     public Dim L { get; init; }
 
     /// <summary>Leads on each of the left and right sides (along D).</summary>
@@ -142,8 +142,8 @@ public sealed record QuadFlatPack : PackageTemplate
         }
 
         // One lead for the left and right sides and one for the top and bottom, placed round the body.
-        Solid across = Shapes.GullWingLead(ctx, hx - inset, exit, e / 2, c, b, bend, l);
-        Solid along = e == d && e1 == d1 ? across : Shapes.GullWingLead(ctx, hy - inset, exit, d / 2, c, b, bend, l);
+        Solid across = Shapes.GullWingLead(ctx, hx - inset, hx, exit, e / 2, c, b, bend, l);
+        Solid along = e == d && e1 == d1 ? across : Shapes.GullWingLead(ctx, hy - inset, hy, exit, d / 2, c, b, bend, l);
         List<Solid> pins = [.. Shapes.QuadPlaces(ND, NE, pitch).Select(p => Shapes.Place(p.Side is PackageSide.Left or PackageSide.Right ? across : along, p.Side, p.Offset))];
 
         var terminals = new List<TerminalSpec>();

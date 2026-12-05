@@ -161,7 +161,7 @@ public sealed record PowerTabPackage : PackageTemplate
     /// <summary>c: the lead thickness.</summary>
     public Dim LeadThickness { get; init; }
 
-    /// <summary>L: the length of the lead's foot on the seating plane, in from its tip.</summary>
+    /// <summary>JEDEC L: the foot, from the tip to where the lead's underside crosses the 0.25 gauge plane, so it includes the foot of the lower bend.</summary>
     public Dim L { get; init; }
 
     /// <summary>b3: the tab's width (Y).</summary>
@@ -237,7 +237,7 @@ public sealed record PowerTabPackage : PackageTemplate
         Solid tab = Primitives.Box(new Vec3(xEnd - d1, -b3 / 2, 0), new Vec3(xEnd, b3 / 2, c2), name: "tab");
         Solid body = Shapes.Moulded(ctx, Profile.Rect(d, e), 0, a, exit, draft, topRound, 0).Subtract(tab);
 
-        Solid lead = Shapes.GullWingLead(ctx, (d / 2) - inset, exit, -xTip, c, b, bend, l);
+        Solid lead = Shapes.GullWingLead(ctx, (d / 2) - inset, d / 2, exit, -xTip, c, b, bend, l);
         Solid? stub = null;
         if (CutLead is not null)
         {

@@ -31,6 +31,10 @@ public sealed class TwoTerminalTests
         Assert.True(m.Pin("1").Position.X < 0 && m.Pin("2").Position.X > 0);
         Checks.AssertPinAt(m, "1", null, 0);
         Assert.Equal(-m.Pin("2").Position.X, m.Pin("1").Position.X, 9);
+        if (p.Form == LeadForm.GullWing)
+        {
+            Checks.AssertGullWing(m, "2", p.E1.Nominal / 2, p.LeadThickness.Nominal, p.E.Nominal / 2, p.L.Nominal);
+        }
 
         // The band is painted on the top at the cathode end.
         Face band = Assert.Single(m.Body("body").Faces, f => f.Lineage?.Feature == "polarity band" && f.Appearance is not null);

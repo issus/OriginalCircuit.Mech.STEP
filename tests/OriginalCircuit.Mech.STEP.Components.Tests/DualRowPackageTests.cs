@@ -21,10 +21,14 @@ public sealed class DualRowPackageTests
         Checks.AssertPinAt(m, "8", null, 1.905);
         Assert.True(m.Pin("1").Position.X < -2.5 && m.Pin("8").Position.X > 2.5);
 
-        // The foot is L long from the tip and b wide.
+        // The foot is b wide and ends at the tip; L is measured to the gauge plane, so the flat is
+        // shorter. The lead leaves the body level and bends once clear of it.
         Terminal t = m.Pin("8");
-        Assert.Equal(0.635 * 0.41, t.ContactArea, 1e-9);
+        Assert.Equal(0.41, t.ContactBounds.Max.Y - t.ContactBounds.Min.Y, 1e-9);
         Assert.Equal(3.0, t.ContactBounds.Max.X, 1e-9);
+        Assert.InRange(t.ContactBounds.Max.X - t.ContactBounds.Min.X, 0.2, 0.635);
+        Checks.AssertGullWing(m, "8", 1.95, 0.20, 3.0, 0.635);
+        Checks.AssertGullWing(m, "1", 1.95, 0.20, 3.0, 0.635);
 
         // Draft, parting line, rounds and the dimple are assumptions; D, E, A come from the drawing.
         Assert.Contains(m.Report.Assumptions, d => d.Name == "draft" && d.Used == 7);
@@ -94,6 +98,13 @@ public sealed class DualRowPackageTests
         Terminal[] left = [.. m.Terminals.Where(t => t.Position.X < 0)], right = [.. m.Terminals.Where(t => t.Position.X > 0)];
         Assert.True(left.Zip(left.Skip(1)).All(p => p.First.Position.Y > p.Second.Position.Y), $"{preset}: left pins out of order");
         Assert.True(right.Zip(right.Skip(1)).All(p => p.First.Position.Y < p.Second.Position.Y), $"{preset}: right pins out of order");
+
+        // Gull-wing leads come out of the body before they bend.
+        if (p.Form == LeadForm.GullWing)
+        {
+            Checks.AssertGullWing(m, right[0].Name, p.E1.Nominal / 2, p.LeadThickness.Nominal, p.E.Nominal / 2, p.L.Nominal);
+            Checks.AssertGullWing(m, left[0].Name, p.E1.Nominal / 2, p.LeadThickness.Nominal, p.E.Nominal / 2, p.L.Nominal);
+        }
     }
 
     [Fact]
@@ -132,7 +143,7 @@ public sealed class DualRowPackageTests
         Assert.Equal(4, sot223.Terminals.Count);
         Checks.AssertPinAt(sot223, "1", null, 2.30);
         Checks.AssertPinAt(sot223, "4", null, 0);
-        Assert.Equal(3.00 * 0.90, sot223.Pin("4").ContactArea, 1e-9);
+        Assert.Equal(3.00, sot223.Pin("4").ContactBounds.Max.Y - sot223.Pin("4").ContactBounds.Min.Y, 1e-9);
     }
 
     [Fact]

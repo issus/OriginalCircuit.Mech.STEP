@@ -78,67 +78,93 @@ internal static class Shapes
     public static Solid Round(BuildContext ctx, Solid s, EdgeQuery edges, double radius, string name) =>
         radius <= 0 ? s : ctx.Cosmetic(name, s, x => x.Fillet(edges, radius, name), x => x.Chamfer(edges, radius, name));
 
+    /// <summary>The JEDEC gauge plane: L is measured from the lead tip to where the lead crosses this height.</summary>
+    public const double GaugePlane = 0.25;
+
     /// <summary>
-    /// A gull-wing lead on the right (+X) at y = 0: it starts at x = <paramref name="x0"/> inside the
-    /// body at height <paramref name="zExit"/> (its centre line), runs level, bends down, runs
-    /// straight, bends back level and ends in a straight foot <paramref name="foot"/> long whose
-    /// tip is at x = <paramref name="xTip"/> and whose underside is on Z = 0. The bends are 80°
-    /// where there is room; where the body leaves too little (small SOTs) they steepen to 90°
-    /// and tighten (to no less than the lead's half thickness inside), and only then is the foot
-    /// shortened, with a warning.
+    /// A gull-wing lead on the right (+X) at y = 0. It starts at x = <paramref name="x0"/> inside the
+    /// body at height <paramref name="zExit"/> (its centre line), runs level out of the body's side
+    /// at x = <paramref name="xEdge"/>, and only once clear of it (by half the lead thickness, at least 0.05)
+    /// bends down, runs straight, bends back level and ends in a straight foot whose tip is at
+    /// x = <paramref name="xTip"/> and whose underside is on Z = 0.
     /// </summary>
-    public static Solid GullWingLead(BuildContext ctx, double x0, double zExit, double xTip, double thickness, double width, double bendRadius, double foot)
+    /// <remarks>
+    /// <para>
+    /// <paramref name="footLength"/> is JEDEC's L: measured from the tip to where the lead's underside
+    /// crosses the gauge plane (<see cref="GaugePlane"/>, or half the shoulder's underside height on very low
+    /// leads), so it includes the part of the lower bend below that plane. The straight foot is L
+    /// less that reach, and the shoulder between the body and the first bend takes up what is left
+    /// of E − E1. This is why a drawing's E, E1 and L fit together without the bend having to start
+    /// inside the moulding.
+    /// </para>
+    /// <para>
+    /// The bends are 80° where there is room; where the body leaves too little (small SOTs) they
+    /// steepen to 90° and tighten (to no less than the lead's half thickness inside), then the
+    /// clearance narrows, and only then is the foot shortened, with a warning.
+    /// </para>
+    /// </remarks>
+    public static Solid GullWingLead(BuildContext ctx, double x0, double xEdge, double zExit, double xTip, double thickness, double width,
+        double bendRadius, double footLength)
     {
-        double drop = zExit - (thickness / 2), room = xTip - x0;
+        double c = thickness, drop = zExit - (c / 2);
         if (!(drop > 0))
         {
-            throw new ArgumentException($"A gull-wing lead must leave the body above its own half thickness (exit height {zExit}, thickness {thickness}).");
+            throw new ArgumentException($"A gull-wing lead must leave the body above its own half thickness (exit height {zExit}, thickness {c}).");
         }
 
-        double minRadius = 0.55 * thickness;
-        double t = 0, r = 0, slope = 0, run = double.PositiveInfinity;
-        foreach (double degrees in (ReadOnlySpan<double>)[80, 90])
+        double clearance = Math.Max(c / 2, 0.05), room = xTip - xEdge - clearance;
+        double gauge = Math.Min(GaugePlane, drop / 2), minRadius = Math.Min(0.55 * c, 0.45 * drop);
+
+        // Candidate bends, gentlest first: 80° at the requested radius, then 90° tightening in steps.
+        var candidates = new List<(double Degrees, double Radius)>();
+        double r80 = Math.Min(bendRadius, 0.45 * drop / (1 - Math.Cos(80 * Math.PI / 180)));
+        double r90 = Math.Min(bendRadius, 0.45 * drop);
+        candidates.Add((80, Math.Max(r80, minRadius)));
+        for (int i = 0; i <= 8; i++)
+        {
+            candidates.Add((90, Math.Max(r90 - ((r90 - minRadius) * i / 8), minRadius)));
+        }
+
+        double t = 0, r = 0, slope = 0, run = 0, foot = 0;
+        bool fits = false;
+        foreach ((double degrees, double radius) in candidates)
         {
             t = degrees * Math.PI / 180;
+            r = radius;
 
             // The bends take 2r(1 − cos t) of the drop; the straight between them takes the rest.
-            r = Math.Min(bendRadius, 0.45 * drop / (1 - Math.Cos(t)));
-            if (degrees == 90)
-            {
-                r = Math.Max(Math.Min(r, (room - foot) / 2), Math.Min(minRadius, 0.45 * drop));
-            }
-
             slope = (drop - (2 * r * (1 - Math.Cos(t)))) / Math.Sin(t);
             run = (2 * r * Math.Sin(t)) + (slope * Math.Cos(t));
+            foot = Math.Max(footLength - GaugeReach(t, r, slope, c, zExit, run, gauge), Math.Min(footLength, c / 2));
             if (run + foot <= room + 1e-12)
             {
+                fits = true;
                 break;
             }
         }
 
-        double shoulder = room - run - foot;
-        if (shoulder < -1e-12)
+        // At the tightest bend, a lead a hair too long for the body takes the slack from the clearance
+        // (down to a quarter of the lead thickness) before the foot is shortened.
+        double slack = clearance - Math.Max(c / 4, 0.02);
+        if (!fits && run + foot <= room + slack + 1e-12)
+        {
+            fits = true;
+        }
+
+        if (!fits)
         {
             if (room - run < 0.5 * foot)
             {
-                throw new ArgumentException($"The lead does not fit: from x = {x0:0.###} to the tip at {xTip:0.###} there is no room for the bend ({run:0.###}) and a {foot:0.###} foot.");
+                throw new ArgumentException($"The lead does not fit: from the body's side at x = {xEdge:0.###} to the tip at {xTip:0.###} there is no room for the bend ({run:0.###}) and the foot ({foot:0.###}).");
             }
 
             ctx.Warn($"The gull-wing foot is shortened from {foot:0.###} to {room - run:0.###} to fit between the body and the lead tip.");
             foot = room - run;
-            shoulder = 0;
         }
 
-        PlanarPath path = PlanarPath.Begin(Workplane.XZ, new Vec2(x0, zExit), Vec2.UnitX);
-        if (shoulder > 1e-6)
-        {
-            path = path.Line(shoulder);
-        }
-        else
-        {
-            foot += shoulder;
-        }
-
+        // The level run from inside the body to the first bend: through the side, then the clearance and any slack.
+        double shoulder = xTip - foot - run - x0;
+        PlanarPath path = PlanarPath.Begin(Workplane.XZ, new Vec2(x0, zExit), Vec2.UnitX).Line(shoulder);
         double turn = t * 180 / Math.PI;
         path = path.Arc(r, Angle.Deg(-turn));
         if (slope > 1e-6)
@@ -146,7 +172,40 @@ internal static class Shapes
             path = path.Line(slope);
         }
 
-        return Feature.Sweep(Profile.Rect(thickness, width), path.Arc(r, Angle.Deg(turn)).Line(foot), "lead");
+        return Feature.Sweep(Profile.Rect(c, width), path.Arc(r, Angle.Deg(turn)).Line(foot), "lead");
+    }
+
+    /// <summary>
+    /// How far back from the start of a gull-wing's straight foot its underside rises through
+    /// <paramref name="gauge"/>. With the centre line descending at angle θ (from 0 to −t and back),
+    /// the underside lies c/2 to the right of travel: U = P + (c/2)(sin θ, −cos θ). Round the lower
+    /// bend that is a circle of radius r + c/2 about a centre r + c/2 up, so its height is
+    /// (r + c/2)(1 − cos θ); along the straight it rises by sin t per unit; round the upper bend it
+    /// is a circle of radius r − c/2 about a centre r below the exit height.
+    /// </summary>
+    private static double GaugeReach(double t, double r, double slope, double c, double zExit, double run, double gauge)
+    {
+        double outer = r + (c / 2), inner = r - (c / 2);
+        double lowerTop = outer * (1 - Math.Cos(t));
+        if (gauge <= lowerTop)
+        {
+            return outer * Math.Sin(Math.Acos(1 - (gauge / outer)));
+        }
+
+        double straightTop = lowerTop + (slope * Math.Sin(t));
+        if (gauge <= straightTop)
+        {
+            return (outer * Math.Sin(t)) + ((gauge - lowerTop) / Math.Sin(t) * Math.Cos(t));
+        }
+
+        // Round the upper bend, at angle α from its start: height zExit − r + inner·cos α, x = inner·sin α.
+        if (inner <= 1e-9)
+        {
+            return run;
+        }
+
+        double cosA = Math.Clamp((gauge - zExit + r) / inner, -1, 1);
+        return run - (inner * Math.Sin(Math.Acos(cosA)));
     }
 
     /// <summary>
