@@ -79,4 +79,14 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel CrystalInDrawingOrientation()
+    {
+        // example: CrystalInDrawingOrientation
+        // A 3225 oscillator turned back to its datasheet view: pin 1 at the bottom left.
+        CrystalPackage oscillator = CrystalPackage.Oscillator("3225") with { Rotation = 90 };
+        ComponentModel model = oscillator.Build();
+        // end example
+        return model;
+    }
 }

@@ -16,25 +16,39 @@ four pads. Each part is built the way these packages are made:
 
 ## Orientation and terminals
 
-**This template does not use the IPC zero orientation the other templates use.** It follows
-the drawings' top views, which most footprints also use. The length L runs along X and the
-width W along Y. With four pads, pin 1 is at the bottom left and the pads are numbered
-anticlockwise: 1 bottom left, 2 bottom right, 3 top right, 4 top left. With two pads, pin 1 is
-on the left and pin 2 on the right.
+**Enter the dimensions as the drawing's top view shows them.** Datasheets draw these parts
+with the length L across the page, pins 1 and 2 along the bottom edge, pin 1 at the bottom left
+and the pads numbered anticlockwise. `L`, `W`, the pad sizes, `PitchX`, `PitchY` and the sides
+of `Castellations` all refer to that view: X across it, Y up it.
 
-The IPC orientation (pin 1 at the top left, numbered anticlockwise) would put pins 1 and 2 on
-a short side. These parts have pins 1 and 2 along a long side, so the drawings' orientation is
-the one that matches the datasheet.
+**The part is built in IPC-7351 zero orientation**, like every other template:
 
-The envelope is L × W × A, centred on the origin, from the pads' undersides to the top of the
-lid.
+- **Four pads:** the drawing is turned a quarter turn clockwise. Pin 1 is at the top left and
+  the pads run anticlockwise: 1 top left, 2 bottom left, 3 bottom right, 4 top right. L runs
+  along Y and W along X, and the drawing's bottom side is on the left.
+- **Two pads:** the drawing is kept as it is. Pin 1 is on the left and pin 2 on the right, with
+  L along X.
+
+To match the part's orientation in its carrier tape, or any other, turn it with `Rotation`, in
+quarter turns anticlockwise from the IPC orientation. `Rotation = 90` gives a four-pad part
+back in its drawing's orientation:
+
+<!-- example: CrystalInDrawingOrientation -->
+```csharp
+// A 3225 oscillator turned back to its datasheet view: pin 1 at the bottom left.
+CrystalPackage oscillator = CrystalPackage.Oscillator("3225") with { Rotation = 90 };
+ComponentModel model = oscillator.Build();
+```
+
+The envelope is centred on the origin, from the pads' undersides to the top of the lid, and turns
+with the part.
 
 | Body | Contents |
 | --- | --- |
 | `base` | The ceramic base |
 | `seal ring` | The gold seal ring |
 | `lid` | The metal lid, with the pin-1 dot |
-| `castellation corner 1` … `corner 4` | The plating in the corner castellations: bottom left, bottom right, top right, top left |
+| `castellation corner 1` … `corner 4` | The plating in the corner castellations, numbered by the pad at that corner |
 | `castellation side 1`, `side 2`, … | The plating in each side castellation, in the order given |
 | `pin1`, `pin2`, … | The pads |
 
@@ -51,14 +65,14 @@ example, pads 1.1 long with a 2.6 gap between them are at a pitch of 3.7.
 | --- | --- | --- | --- |
 | `Kind` | | The family name: `"OSC"`, `"XTAL"`, `"TCXO"`, `"VCXO"`, … | `"XTAL"` with two pads, `"OSC"` with four |
 | `Pads` | | 2 or 4 | 4 |
-| `L` | L | Body length (X) | Required |
-| `W` | W | Body width (Y) | Required |
+| `L` | L | Body length, across the drawing (the side with pins 1 and 2) | Required |
+| `W` | W | Body width, up the drawing | Required |
 | `A` | A | Height, from the pads' undersides to the top of the lid. A drawing usually gives only a maximum: enter that. | Required |
 | `A1` | A1 | How far the pads stand proud of the ceramic | 0.02 |
-| `PadLength` | | Pad size along X | Required |
-| `PadWidth` | | Pad size along Y | Required |
-| `PitchX` | | Pad centre distance along X | Required |
-| `PitchY` | | Pad centre distance along Y (four pads only) | Required with four pads |
+| `PadLength` | | Pad size across the drawing (along L) | Required |
+| `PadWidth` | | Pad size up the drawing (along W) | Required |
+| `PitchX` | | Pad centre distance across the drawing | Required |
+| `PitchY` | | Pad centre distance up the drawing (four pads only) | Required with four pads |
 | `Pin1Chamfer` | | Chamfer on pad 1's inner corner (the corner nearest the centre), the index seen from below | A quarter of the smaller pad side with four pads; none with two |
 | `CornerCastellation` | | Radius of the quarter-round castellations in the four corners; 0 for none | min(0.25, 0.07 × min(L, W)). If that would graze a pad, it grows to reach 0.05 into the pad. |
 | `Castellations` | | Further castellations in the sides: `new Castellation(side, offset, width)` for a half-round notch `width` across, or `new Castellation(side, offset, width, Depth: d)` for a rectangular one. `offset` is the centre's position along the side (Y on the left and right, X on the top and bottom). | None |
@@ -73,6 +87,7 @@ example, pads 1.1 long with a 2.6 gap between them are at a pitch of 3.7.
 | `Pin1` | | `Pin1Mark.Dot` or `Pin1Mark.None` | `Dot` with four pads, `None` with two |
 | `Pin1Diameter` | | Diameter of the pin-1 dot | min(0.40, 0.12 × the lid's smaller side) |
 | `PinFunctions` | | What each pin is, in pin order, for example `["OE", "GND", "OUT", "VDD"]` | None |
+| `Rotation` | | Quarter turns anticlockwise from the IPC orientation, in degrees (common to every template) | 0 |
 | `Name` | | The part name | `{Kind}{L×100}X{W×100}X{A×100}-{Pads}`, for example `OSC320X250X100-4` |
 
 The base's height is derived: A less the seal ring and the lid.
@@ -107,7 +122,7 @@ The example above. Two rectangular castellations sit in the middle of each long 
 <!-- example: Oscillator5032 -->
 ```csharp
 // A 5.0 x 3.2 TCXO. The drawing gives the pads (1.1 x 0.7) and the gaps between them
-// (2.6 along X, 1.6 along Y): the pitch is the gap plus the pad.
+// (2.6 across the drawing, 1.6 up it): the pitch is the gap plus the pad.
 var tcxo = new CrystalPackage
 {
     Name = "TCXO500X320X150-4",

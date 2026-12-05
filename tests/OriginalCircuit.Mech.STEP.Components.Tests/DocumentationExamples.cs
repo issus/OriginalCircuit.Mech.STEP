@@ -630,7 +630,7 @@ internal static class DocumentationExamples
     {
         // example: Oscillator5032
         // A 5.0 x 3.2 TCXO. The drawing gives the pads (1.1 x 0.7) and the gaps between them
-        // (2.6 along X, 1.6 along Y): the pitch is the gap plus the pad.
+        // (2.6 across the drawing, 1.6 up it): the pitch is the gap plus the pad.
         var tcxo = new CrystalPackage
         {
             Name = "TCXO500X320X150-4",
