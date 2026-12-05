@@ -1,0 +1,160 @@
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components.Tests;
+
+public sealed class DualRowPackageTests
+{
+    [Fact]
+    public void Soic8_hits_its_drawing_and_reports_what_it_assumed()
+    {
+        ComponentModel m = Checks.AssertClean(Soic.Narrow(8).Build());
+        Assert.Equal("SOIC-8", m.Part.Name);
+        Assert.Equal(9, m.Part.Bodies.Count);
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(new Box3(new Vec3(-3.0, -2.45, 0), new Vec3(3.0, 2.45, 1.65)), m.Envelope.Bounds);
+
+        // Pin 1 tops the left side; pins run down the left and up the right at 1.27.
+        Checks.AssertPinAt(m, "1", null, 1.905);
+        Checks.AssertPinAt(m, "4", null, -1.905);
+        Checks.AssertPinAt(m, "5", null, -1.905);
+        Checks.AssertPinAt(m, "8", null, 1.905);
+        Assert.True(m.Pin("1").Position.X < -2.5 && m.Pin("8").Position.X > 2.5);
+
+        // The foot is L long from the tip and b wide.
+        Terminal t = m.Pin("8");
+        Assert.Equal(0.635 * 0.41, t.ContactArea, 1e-9);
+        Assert.Equal(3.0, t.ContactBounds.Max.X, 1e-9);
+
+        // Draft, parting line, rounds and the dimple are assumptions; D, E, A come from the drawing.
+        Assert.Contains(m.Report.Assumptions, d => d.Name == "draft" && d.Used == 7);
+        Assert.DoesNotContain(m.Report.Assumptions, d => d.Name is "D" or "E" or "A");
+        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1");
+    }
+
+    [Fact]
+    public void Max_material_builds_use_the_drawing_maxima()
+    {
+        // L's 1.27 maximum would not fit between the widest body and the leads' tips: the foot is
+        // shortened, and the report says so.
+        ComponentModel m = Soic.Narrow(8).Build(new ComponentBuildOptions(BuildVariant.MaxMaterial));
+        Assert.Contains(m.Report.Warnings, w => w.Contains("foot is shortened", StringComparison.Ordinal));
+        Assert.Equal(new Box3(new Vec3(-3.1, -2.5, 0), new Vec3(3.1, 2.5, 1.75)), m.Envelope.Bounds);
+        Checks.AssertFillsEnvelope(m);
+    }
+
+    [Fact]
+    public void Simplified_builds_skip_cosmetic_features()
+    {
+        ComponentModel full = Soic.Narrow(8).Build(), simple = Soic.Narrow(8).Build(new ComponentBuildOptions(Detail: DetailLevel.Simplified));
+        Assert.True(simple.Body("body").Faces.Count < full.Body("body").Faces.Count);
+        Assert.DoesNotContain(simple.Body("body").Faces, f => f.Surface is CylinderGeom or TorusGeom or SphereGeom);
+    }
+
+    public static TheoryData<string> Presets => [.. PresetTable.Keys];
+
+    private static readonly Dictionary<string, Func<DualRowPackage>> PresetTable = new()
+    {
+        ["SOIC-14"] = () => Soic.Narrow(14),
+        ["SOIC-16"] = () => Soic.Narrow(16),
+        ["SOIC-16W"] = () => Soic.Wide(16),
+        ["SOIC-28W"] = () => Soic.Wide(28),
+        ["TSSOP-8"] = () => Sop.Tssop(8),
+        ["TSSOP-20"] = () => Sop.Tssop(20),
+        ["TSSOP-28"] = () => Sop.Tssop(28),
+        ["MSOP-8"] = () => Sop.Msop(8),
+        ["MSOP-10"] = () => Sop.Msop(10),
+        ["SSOP-20"] = () => Sop.Ssop(20),
+        ["TSOP-II-44"] = () => Sop.TsopII(44, 0.80, 18.41),
+        ["SOT-23-3"] = () => Sot23.Standard(3),
+        ["SOT-23-5"] = () => Sot23.Standard(5),
+        ["SOT-23-6"] = () => Sot23.Standard(6),
+        ["SOT-23-8"] = () => Sot23.Standard(8),
+        ["SC-70-3"] = () => Sot23.Sc70(3),
+        ["SC-70-5"] = () => Sot23.Sc70(5),
+        ["SC-70-6"] = () => Sot23.Sc70(6),
+        ["SOT-563"] = SotFlatLead.Sot563,
+        ["SOT-723"] = SotFlatLead.Sot723,
+        ["SOT-23F"] = SotFlatLead.Sot23F,
+        ["SOT-143B"] = Sot143.Sot143B,
+        ["SOT-343"] = Sot143.Sot343,
+        ["SOT-223"] = () => Sot223.Standard(),
+        ["SOT-223-5"] = () => Sot223.Standard(5),
+    };
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void Presets_build_clean_and_fill_their_envelopes(string preset)
+    {
+        DualRowPackage p = PresetTable[preset]();
+        ComponentModel m = Checks.AssertClean(p.Build(), export: preset is "SOT-23-5" or "SOT-563" or "SOT-143B" or "SOT-223" or "TSSOP-20");
+        Checks.AssertFillsEnvelope(m);
+
+        // Left pins run downwards, right pins upwards.
+        Terminal[] left = [.. m.Terminals.Where(t => t.Position.X < 0)], right = [.. m.Terminals.Where(t => t.Position.X > 0)];
+        Assert.True(left.Zip(left.Skip(1)).All(p => p.First.Position.Y > p.Second.Position.Y), $"{preset}: left pins out of order");
+        Assert.True(right.Zip(right.Skip(1)).All(p => p.First.Position.Y < p.Second.Position.Y), $"{preset}: right pins out of order");
+    }
+
+    [Fact]
+    public void Sot23_variants_place_their_leads_as_jedec_numbers_them()
+    {
+        ComponentModel three = Sot23.Standard(3).Build();
+        Assert.Equal(3, three.Terminals.Count);
+        Checks.AssertPinAt(three, "1", null, 0.95);
+        Checks.AssertPinAt(three, "2", null, -0.95);
+        Checks.AssertPinAt(three, "3", null, 0);
+        Assert.True(three.Pin("3").Position.X > 0);
+
+        ComponentModel five = Sot23.Standard(5).Build();
+        Checks.AssertPinAt(five, "4", null, -0.95);
+        Checks.AssertPinAt(five, "5", null, 0.95);
+        Assert.True(five.Pin("4").Position.X > 0);
+
+        // Any arrangement: a SOT-23 with four leads, the middle place on each side empty.
+        ComponentModel four = (Sot23.Standard(6) with { Omit = [2, 5], Name = "SOT-23-4" }).Build();
+        Assert.Equal(4, four.Terminals.Count);
+        Checks.AssertPinAt(four, "2", null, -0.95);
+        Checks.AssertPinAt(four, "3", null, -0.95);
+        Assert.True(four.Pin("3").Position.X > 0);
+    }
+
+    [Fact]
+    public void Sot143_has_a_wide_pin1_and_sot223_a_wide_tab()
+    {
+        ComponentModel sot143 = Sot143.Sot143B().Build();
+        Assert.Equal(0.835, sot143.Pin("1").ContactBounds.Max.Y - sot143.Pin("1").ContactBounds.Min.Y, 1e-9);
+        Assert.Equal(0.43, sot143.Pin("2").ContactBounds.Max.Y - sot143.Pin("2").ContactBounds.Min.Y, 1e-9);
+        Checks.AssertPinAt(sot143, "1", null, -0.95 + 1.70);
+        Checks.AssertPinAt(sot143, "4", null, 0.95);
+
+        ComponentModel sot223 = Sot223.Standard().Build();
+        Assert.Equal(4, sot223.Terminals.Count);
+        Checks.AssertPinAt(sot223, "1", null, 2.30);
+        Checks.AssertPinAt(sot223, "4", null, 0);
+        Assert.Equal(3.00 * 0.90, sot223.Pin("4").ContactArea, 1e-9);
+    }
+
+    [Fact]
+    public void Flat_leads_are_cut_flush_into_the_body()
+    {
+        ComponentModel m = SotFlatLead.Sot563().Build();
+        Solid body = m.Body("body");
+        Assert.Equal(0, body.Bounds.Min.Z, 12);
+
+        // The leads run under the body from E1/2 − L/... to the tip; body and leads do not overlap.
+        foreach (Terminal t in m.Terminals)
+        {
+            Assert.Throws<ModelingException>(() => body.Intersect(m.Body(t.Body)));
+            Assert.Equal(body.MassProperties.Volume + m.Body(t.Body).MassProperties.Volume, body.Union(m.Body(t.Body)).MassProperties.Volume, 12);
+        }
+    }
+
+    [Fact]
+    public void Contradictory_dimensions_are_rejected()
+    {
+        Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { E = 3.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { L = 3.0 }).Build());
+        Assert.Throws<ArgumentOutOfRangeException>(() => (Soic.Narrow(8) with { A = 0 }).Build());
+    }
+}

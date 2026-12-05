@@ -1,0 +1,248 @@
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components;
+
+/// <summary>
+/// What a template (or a custom build) works with: the options, the palette, dimension
+/// resolution that records every value in the report, and soft-failing cosmetic features.
+/// </summary>
+public sealed class BuildContext
+{
+    internal BuildContext(ComponentBuildOptions options)
+    {
+        Options = options;
+    }
+
+    /// <summary>The build options.</summary>
+    public ComponentBuildOptions Options { get; }
+
+    /// <summary>The colours.</summary>
+    public Palette Palette => Options.Palette ?? Palette.Default;
+
+    /// <summary>The report being built.</summary>
+    public BuildReport Report { get; } = new();
+
+    /// <summary>Whether cosmetic detail is built.</summary>
+    public bool FullDetail => Options.Detail == DetailLevel.Full;
+
+    /// <summary>The value of <paramref name="value"/> for the build's variant, recorded under <paramref name="name"/>.</summary>
+    public double Use(string name, Dim value)
+    {
+        double v = value.At(Options.Variant);
+        if (!double.IsFinite(v))
+        {
+            throw new ArgumentOutOfRangeException(name, v, $"{name} must be a finite number.");
+        }
+
+        Report.Add(new UsedDimension(name, value, v));
+        return v;
+    }
+
+    /// <summary>The given value if there is one, else <paramref name="assumed"/> recorded as an assumption with <paramref name="note"/>.</summary>
+    public double Use(string name, Dim? given, double assumed, string note) => Use(name, given ?? Dim.Assumed(assumed, note));
+
+    /// <summary>A value computed from others, recorded as derived.</summary>
+    public double Derive(string name, double value, string note) => Use(name, Dim.Derived(value, note));
+
+    /// <summary>A positive value: as <see cref="Use(string, Dim)"/>, rejecting zero or negative values.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public double Positive(string name, Dim value)
+    {
+        double v = Use(name, value);
+        return v > 0 ? v : throw new ArgumentOutOfRangeException(name, v, $"{name} must be positive.");
+    }
+
+    /// <summary>Records a warning in the report.</summary>
+    public void Warn(string message) => Report.Warn(message);
+
+    /// <summary>
+    /// Applies a cosmetic feature that must not stop the build: <paramref name="operation"/>, else
+    /// each fallback in turn, else nothing. Each fallback taken is recorded in the report's
+    /// degradations. At <see cref="DetailLevel.Simplified"/> the input is returned unchanged.
+    /// </summary>
+    public Solid Cosmetic(string name, Solid input, Func<Solid, Solid> operation, params Func<Solid, Solid>[] fallbacks)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(operation);
+        if (!FullDetail)
+        {
+            return input;
+        }
+
+        Func<Solid, Solid>[] attempts = [operation, .. fallbacks];
+        for (int i = 0; i < attempts.Length; i++)
+        {
+            try
+            {
+                Solid result = attempts[i](input);
+                ValidationReport report = result.Validate();
+                if (!report.IsValid)
+                {
+                    throw new ValidationException(report);
+                }
+
+                return result;
+            }
+            catch (ModelingException e)
+            {
+                Report.Degrade(i + 1 < attempts.Length
+                    ? $"{name}: {e.Message} Fell back to the simpler form."
+                    : $"{name}: {e.Message} Left out.");
+            }
+        }
+
+        return input;
+    }
+
+    /// <summary>The terminal for a body of <paramref name="part"/>: its faces on Z = 0 give the seating contact.</summary>
+    internal static Terminal TerminalOf(Part part, TerminalSpec spec)
+    {
+        Solid solid = part.Bodies.FirstOrDefault(b => b.Name == spec.Body)?.Solid
+            ?? throw new ArgumentException($"{part.Name} has no body '{spec.Body}' for terminal {spec.Name}.", nameof(spec));
+        var contacts = new List<IReadOnlyList<Vec2>>();
+
+        // Downward planar faces; those on Z = 0 touch the seating plane. A terminal that stands
+        // off it by design (an exposed pad under a leaded body) takes its lowest such faces.
+        List<Face> down = [.. solid.Faces.Where(f => f.Surface is PlaneGeom p && (f.SameSense ? p.Frame.Z : -p.Frame.Z).Z < -1 + 1e-9)];
+        double level = spec.Seated || down.Count == 0 ? 0 : down.Min(f => ((PlaneGeom)f.Surface).Frame.Origin.Z);
+        foreach (Face f in down)
+        {
+            if (Math.Abs(((PlaneGeom)f.Surface).Frame.Origin.Z - level) > 1e-9)
+            {
+                continue;
+            }
+
+            foreach (Loop loop in f.Loops.Where(l => l.IsOuter))
+            {
+                var outline = new List<Vec2>();
+                foreach (Coedge c in loop.Coedges)
+                {
+                    int samples = c.Edge.Curve is LineGeom ? 1 : 16;
+                    for (int k = 0; k < samples; k++)
+                    {
+                        double t = (double)k / samples;
+                        Vec3 q = c.Edge.PointAtFraction(c.SameSense ? t : 1 - t);
+                        outline.Add(new Vec2(q.X, q.Y));
+                    }
+                }
+
+                if (Terminal.SignedArea(outline) < 0)
+                {
+                    outline.Reverse();
+                }
+
+                contacts.Add(outline);
+            }
+        }
+
+        Vec3 position;
+        double area = contacts.Sum(Terminal.SignedArea);
+        if (area > 1e-12)
+        {
+            double cx = 0, cy = 0;
+            foreach (IReadOnlyList<Vec2> poly in contacts)
+            {
+                for (int i = 0; i < poly.Count; i++)
+                {
+                    Vec2 u = poly[i], v = poly[(i + 1) % poly.Count];
+                    double cross = (u.X * v.Y) - (v.X * u.Y);
+                    cx += (u.X + v.X) * cross;
+                    cy += (u.Y + v.Y) * cross;
+                }
+            }
+
+            position = new Vec3(cx / (6 * area), cy / (6 * area), 0);
+        }
+        else
+        {
+            Vec3 c = solid.Bounds.Center;
+            position = new Vec3(c.X, c.Y, solid.Bounds.Min.Z);
+        }
+
+        return new Terminal(spec.Name, spec.Function, spec.Body, contacts, position);
+    }
+}
+
+/// <summary>Which body of a part is which terminal.</summary>
+/// <param name="Name">The pin number or ball name.</param>
+/// <param name="Body">The part body that is the terminal.</param>
+/// <param name="Function">What the pin is, where the package fixes it.</param>
+/// <param name="Seated">
+/// Whether the terminal is meant to touch the seating plane (false for an exposed pad that
+/// stands off it under a leaded body: its contact is then its lowest downward faces).
+/// </param>
+public sealed record TerminalSpec(string Name, string Body, string? Function = null, bool Seated = true);
+
+/// <summary>Builds components from code, with the same contract as the templates.</summary>
+public static class ComponentBuilder
+{
+    /// <summary>
+    /// Builds a non-standard component: <paramref name="build"/> makes the part and names its
+    /// terminals; the part is checked against <paramref name="envelope"/>, validated, and its
+    /// terminals' seating contacts found, exactly as for a template.
+    /// </summary>
+    /// <exception cref="EnvelopeViolationException">The part reaches outside the envelope.</exception>
+    /// <exception cref="ValidationException">A body fails validation.</exception>
+    public static ComponentModel Custom(string family, Envelope envelope,
+        Func<BuildContext, (Part Part, IReadOnlyList<TerminalSpec> Terminals)> build, ComponentBuildOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        ArgumentNullException.ThrowIfNull(build);
+        return Assemble(family, options, ctx =>
+        {
+            (Part part, IReadOnlyList<TerminalSpec> terminals) = build(ctx);
+            return new PackageBuild(part, envelope, terminals);
+        });
+    }
+
+    internal static ComponentModel Assemble(string family, ComponentBuildOptions? options, Func<BuildContext, PackageBuild> build)
+    {
+        var ctx = new BuildContext(options ?? ComponentBuildOptions.Default);
+        PackageBuild b = build(ctx);
+        foreach (PartBody body in b.Part.Bodies)
+        {
+            ValidationReport report = body.Solid.Validate();
+            if (!report.IsValid)
+            {
+                throw new ValidationException(report);
+            }
+        }
+
+        Box3 actual = b.Part.Bodies.Aggregate(Box3.Empty, (box, body) => box.Union(body.Solid.Bounds));
+        ctx.Report.CheckEnvelope(b.Envelope, actual, b.Part.Name);
+        Terminal[] terminals = [.. b.Terminals.Select(t => BuildContext.TerminalOf(b.Part, t))];
+        foreach (Terminal t in terminals.Where(t => t.SeatingContact.Count == 0 && b.Terminals.First(s => s.Name == t.Name).Seated))
+        {
+            ctx.Warn($"Terminal {t.Name} ({t.Body}) does not touch the seating plane.");
+        }
+
+        return new ComponentModel(b.Part, family, b.Envelope, actual, terminals, ctx.Report);
+    }
+}
+
+/// <summary>What a template's construction produces.</summary>
+internal sealed record PackageBuild(Part Part, Envelope Envelope, IReadOnlyList<TerminalSpec> Terminals);
+
+/// <summary>
+/// A package template: a record of the drawing's dimensions under their JEDEC/IPC names that
+/// builds the component. Dimensions a drawing usually leaves out (draft, rounds, parting-line
+/// height, mark sizes) are optional; when they are not given the template picks a typical or
+/// proportional value and records it in the report as an assumption.
+/// </summary>
+public abstract record PackageTemplate
+{
+    /// <summary>The part name (default: made from the family and size).</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The package family.</summary>
+    public abstract string Family { get; }
+
+    /// <summary>Builds the component.</summary>
+    /// <exception cref="ArgumentException">Inconsistent or out-of-range dimensions.</exception>
+    /// <exception cref="EnvelopeViolationException">The part reaches outside its envelope (a template bug or contradictory dimensions).</exception>
+    /// <exception cref="ModelingException">A shape the kernel cannot build from these dimensions.</exception>
+    public ComponentModel Build(ComponentBuildOptions? options = null) => ComponentBuilder.Assemble(Family, options, Construct);
+
+    private protected abstract PackageBuild Construct(BuildContext ctx);
+}

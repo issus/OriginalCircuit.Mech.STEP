@@ -1,0 +1,61 @@
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components;
+
+/// <summary>
+/// The colours templates paint their bodies with. Replace any entry with <c>with</c>:
+/// <c>Palette.Default with { Epoxy = Appearance.FromHex("#202020") }</c>.
+/// </summary>
+public sealed record Palette
+{
+    /// <summary>The default colours.</summary>
+    public static Palette Default { get; } = new();
+
+    /// <summary>Black moulding compound.</summary>
+    public Appearance Epoxy { get; init; } = Appearance.FromHex("#1C1C1C", "black epoxy");
+
+    /// <summary>Matte tin plating on leads and terminations.</summary>
+    public Appearance Tin { get; init; } = Appearance.FromHex("#C8CACC", "matte tin");
+
+    /// <summary>Gold-flashed lands.</summary>
+    public Appearance Gold { get; init; } = Appearance.FromHex("#D4AF37", "gold flash");
+
+    /// <summary>Silver-plated lead frames.</summary>
+    public Appearance Silver { get; init; } = Appearance.FromHex("#D9DBDE", "silver plating");
+
+    /// <summary>Bare copper (windings).</summary>
+    public Appearance Copper { get; init; } = Appearance.FromHex("#B87333", "copper");
+
+    /// <summary>Laser marking on moulded tops (pin-1 dots).</summary>
+    public Appearance Laser { get; init; } = Appearance.FromHex("#4A4A4A", "laser mark");
+
+    /// <summary>Printed polarity bands on diodes and capacitors.</summary>
+    public Appearance Band { get; init; } = Appearance.FromHex("#B8B8B8", "printed band");
+
+    /// <summary>MLCC ceramic.</summary>
+    public Appearance Ceramic { get; init; } = Appearance.FromHex("#B9A47E", "X7R ceramic");
+
+    /// <summary>Alumina substrate of chip resistors and arrays.</summary>
+    public Appearance Alumina { get; init; } = Appearance.FromHex("#F1EFE8", "alumina");
+
+    /// <summary>The overcoat of chip resistors.</summary>
+    public Appearance Overcoat { get; init; } = Appearance.FromHex("#151515", "black overcoat");
+
+    /// <summary>Ferrite (inductor cores, chip inductors).</summary>
+    public Appearance Ferrite { get; init; } = Appearance.FromHex("#4B4B4F", "ferrite");
+
+    /// <summary>Laminate substrate of LGA and BGA packages.</summary>
+    public Appearance Substrate { get; init; } = Appearance.FromHex("#3E5B3A", "BT substrate");
+
+    /// <summary>Tantalum capacitor moulding.</summary>
+    public Appearance Tantalum { get; init; } = Appearance.FromHex("#D8A31A", "tantalum yellow");
+
+    /// <summary>Aluminium electrolytic can.</summary>
+    public Appearance Aluminium { get; init; } = Appearance.FromHex("#C9CDD2", "aluminium can");
+
+    /// <summary>The polarity marking printed on an electrolytic can's top.</summary>
+    public Appearance CanMarking { get; init; } = Appearance.FromHex("#1A1A1A", "can marking");
+
+    /// <summary>The plastic seat plate under an electrolytic can.</summary>
+    public Appearance SeatPlate { get; init; } = Appearance.FromHex("#2A2A2A", "seat plate");
+}
