@@ -124,6 +124,37 @@ planes, filleted ones with the body less sampled wedges and balls, and fully rou
 double-drafted bodies (drafted evenly or not) with Steiner's formula; the fuzz tests do the same
 on random polyhedra and drafted prisms.
 
+### Component templates
+
+`OriginalCircuit.Mech.STEP.Components` sits on top of Modeling and Build and never touches the
+STEP entity table. A package family is an immutable record deriving from `PackageTemplate`
+(the sources live in `Templates/`; a folder named `Packages/` would be caught by the NuGet
+rules in `.gitignore`). Its properties are the symbols on the family's JEDEC or IPC drawing,
+each a `Dim` carrying the nominal value, tolerance and provenance. Its `Construct` method models
+the bodies and returns them with their envelope and terminal specs. `ComponentBuilder` then
+does the rest:
+
+- validates every body;
+- checks the envelope: exceeding it is an error, falling short of it a warning;
+- finds each terminal's contact patch on the seating plane.
+
+When adding or changing a template:
+
+- Keep the convention: origin at the body centre, Z = 0 on the seating plane, pin 1 at the top
+  left (IPC-7351 zero orientation), pins counted counter-clockwise. Dual-row packages run their
+  rows along Y; two-terminal parts put pin 1 on the left; tab packages put their leads on the
+  left and the tab on the right.
+- Read every value through `BuildContext` (`Use`, `Positive`, `Derive`) so the report lists it.
+  A value the drawing does not give is a nullable property with a default recorded as an
+  assumption, with a note saying why the default was chosen.
+- Reject impossible inputs with an `ArgumentException` that names the dimensions in conflict.
+  Don't clip them silently. Build cosmetic details (rounds, dimples, printed marks) through
+  `BuildContext.Cosmetic`, which degrades to a fallback or skips the detail, and records that.
+- Reuse `Shapes` for leads, terminals, placement and marks before writing new geometry.
+- Test each preset: it builds without warnings, fills its envelope, puts its pins where the
+  drawing says, and has the contact areas you can work out by hand. A sample of sizes must
+  also export, read back byte-identically, and mesh watertight (`Checks.AssertClean`).
+
 ### Generated code (the typed Schema layer)
 
 The entity classes, enums, and registry under

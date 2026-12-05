@@ -41,6 +41,7 @@ example, lossless STEP editing with no geometry or renderer):
 | `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | 
 | `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, sketch profiles with 2D booleans, extrude (draft, filleted or chamfered caps), revolve, sweep, rounded boxes, mirror and patterns; solid booleans (union, subtract, intersect) on planes, cylinders, cones, spheres and tori, and cut, boss, plane-cut, spherical dimple, imprint and paint; fillets and chamfers on the edges of finished bodies (straight, circular and cylinder-ruling edges; mitred, ball, chamfer-point, unequal and four-edge corners, with traced B-spline seams where two blends have no closed-form intersection; whole tangent chains from one edge; soft-fail fallbacks for cosmetic rounds); face and edge selectors; validation, mass properties, bounds, per-face colour and lineage | 
 | `OriginalCircuit.Mech.STEP.Build` | `StepExporter` (modelled part → complete AP214/AP242 file) and the low-level `StepBuilder` creation API | 
+| `OriginalCircuit.Mech.STEP.Components` | Parametric templates for standard electronic packages, built from their drawing dimensions into exact multi-body parts, with an envelope check, seating-plane terminals and a build report | 
 
 ## Quick start (Core)
 
@@ -138,6 +139,48 @@ f.GetEntity(10)!.SetParameters([StepValue.Text(""),
 f.Save("part.edited.step");
 ```
 
+## Component templates
+
+`OriginalCircuit.Mech.STEP.Components` builds standard electronic packages from the dimensions
+on their drawings. A template is a record whose properties carry the drawing's JEDEC or IPC
+symbols; each value is a `Dim`, which can be a plain number, a `Dim.Range(min, max)` from the
+drawing, or a `Dim.Assumed` value. `Build()` returns a `ComponentModel` in the component
+convention:
+
+- one part with a body per piece (moulding, leads, tab, pad);
+- the origin at the body centre and Z = 0 on the seating plane;
+- pin 1 at the top left (IPC-7351 zero orientation).
+
+`Build()` also checks the part against its envelope and finds each terminal's contact patch on
+the seating plane. Its report lists every value it used, and which of those it had to assume.
+
+```csharp
+using OriginalCircuit.Mech.STEP.Components;
+
+ComponentModel soic = Soic.Narrow(8).Build();                 // JEDEC MS-012, nominal
+ComponentModel worst = Soic.Narrow(8).Build(new ComponentBuildOptions(BuildVariant.MaxMaterial));
+ComponentModel qfn = (FlatNoLead.Qfn(24, 4, 0.5) with { PullBack = 0.1 }).Build();
+Console.WriteLine(qfn.Report.ToText());       // dimensions used, assumptions, warnings
+qfn.ToStep().Save("qfn-24.step");
+Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and centre on Z = 0
+```
+
+| Family | Templates and presets |
+| --- | --- |
+| Chip passives | `ChipPassive.Resistor/Capacitor/Inductor("0402")` (01005 to 2512); `ChipArray.Quad/Dual` (convex or concave) |
+| Moulded capacitors | `MouldedCapacitor.Case("B", CapacitorDielectric.Tantalum)` (tantalum, niobium, polymer; J-bend terminations) |
+| Aluminium electrolytics | `AluminiumElectrolytic.Can(6.3, 5.4)` (V-chip can on a seat plate) |
+| Wire-wound inductors | `WireWoundInductor.Shielded(size, height)`, `WireWoundInductor.Unshielded(l, w, h)` |
+| Diodes | `Sod.Sod123/Sod323/Sod523` (gull-wing), `Sod123F/Sod323F` (flat), `Sma/Smb/Smc` (J-bend) |
+| SOT | `Sot23.Standard(3/5/6/8)`, `Sot23.Sc70`, `SotFlatLead.Sot563/Sot723/Sot23F`, `Sot143.Sot143B/Sot343`, `Sot223.Standard`, `Sot89.Standard`; any lead arrangement through `Omit` or `Leads` |
+| Power tab | `PowerTabPackage.Dpak(3/5)`, `PowerTabPackage.D2pak(3/5/7)` (cut lead, tab terminal) |
+| Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII` |
+| Quad flat | `QuadFlatPack.Lqfp/Tqfp(pins, body, pitch)`, optional exposed pad and index chamfer |
+| No-lead | `FlatNoLead.Qfn(pins, body, pitch)`, `FlatNoLead.Dfn(pins, d, e, pitch)`; pull-back and rounded terminals |
+| Land grid | `Lga` with a BGA-named grid (rings, omitted lands), a perimeter row inset from the edge, or explicit lands; moulded block or substrate and cap |
+
+`ComponentBuilder.Custom` wraps a body you model yourself in the same checks.
+
 ## Outline / 2D documentation drawings
 
 ```csharp
@@ -157,7 +200,7 @@ component outlines suitable for PCB documentation as raster or scalable vector.
 
 ## Examples
 
-The [`examples/`](examples) folder has ten runnable, self-contained projects — each with its own
+The [`examples/`](examples) folder has eleven runnable, self-contained projects — each with its own
 README — covering the whole library, plus a drag-and-drop web app:
 
 | # | Example | Shows |
@@ -172,6 +215,7 @@ README — covering the whole library, plus a drag-and-drop web app:
 | 08 | [Geometry & NURBS](examples/08-GeometryAndNurbs) | Curve/surface/NURBS evaluation |
 | 09 | [Multi-view SVG](examples/09-MultiViewSvg) | Front/top/right/isometric SVG sheet (headless) |
 | 10 | [Blazor STEP viewer](examples/10-BlazorStepViewer) | Drop a STEP file → 3-view + isometric (outline or realistic) in the browser |
+| 11 | [Component templates](examples/11-ComponentTemplates) | Standard packages from their drawing dimensions, with build reports and a rendered gallery |
 
 ```bash
 dotnet run --project examples/04-RenderingRealistic        # any console example
