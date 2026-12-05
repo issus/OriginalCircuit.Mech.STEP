@@ -98,21 +98,31 @@ spring curves, and each corner is one of a few exact constructions:
 
 - a run-out onto a third face;
 - a mitre between two blends, symmetric or, when the treatments differ, with one blend running
-  on past the other into its outer face;
-- a sphere patch closing three or four fillets (the ball's centre solved from the offset faces);
-- the point where three chamfer planes meet;
-- the mitre between two treated edges at a four-edge corner where they share no face.
+  on past the other into its outer face. Where the blend surfaces have no closed-form
+  intersection (a torus round an arc meeting a cylinder along a straight side, say),
+  `IntersectionTracer` marches the curve both surfaces share, splitting branches where they
+  touch, and fits it as a cubic `SplineGeom` within a thousandth of the tolerance; the edge is
+  exported as a `B_SPLINE_CURVE_WITH_KNOTS`;
+- at a smooth corner where unequal chamfers swap sides, each chamfer ends in the section plane
+  through the seam and planar steps close the gap;
+- a sphere patch closing three or four fillets (the ball's centre solved from the offset faces),
+  or, where four offset faces miss a common point, two sphere patches joined by a cylinder round
+  the ridge they share;
+- the point where three chamfer planes meet, or the polyhedral corner four of them cut;
+- at a four-edge corner with two treated edges that share no face, a mitre between them, the
+  deeper blend running on over the shallower one's face when they differ.
 
 Selecting one edge of a smooth chain treats every edge tangent to it (`followTangents`), so a
-blend never stops part way round. Anything else throws `UnsupportedGeometryException`: mitres
-between curved blends with no analytic intersection curve, unequal treatments meeting at a
-smooth or four-edge corner, four chamfers at one corner. Each candidate construction is checked
+blend never stops part way round. Anything else throws `UnsupportedGeometryException`, for
+example two treated edges sharing a face, or three, at a four-edge corner, or edges of mixed
+convexity meeting at a corner. Booleans do not yet intersect traced spline edges, so a body with them should be
+treated last. Each candidate construction is checked
 (the blends must meet in one curve), and every rebuilt planar face is checked for a boundary
 that crosses itself (a radius wider than the wall it runs along), before the solid is built and
 validated. The tests compare chamfered bodies with the convex polyhedron cut by the chamfer
 planes, filleted ones with the body less sampled wedges and balls, and fully rounded convex or
-double-drafted bodies with Steiner's formula; the fuzz tests do the same on random polyhedra and
-drafted prisms.
+double-drafted bodies (drafted evenly or not) with Steiner's formula; the fuzz tests do the same
+on random polyhedra and drafted prisms.
 
 ### Generated code (the typed Schema layer)
 
