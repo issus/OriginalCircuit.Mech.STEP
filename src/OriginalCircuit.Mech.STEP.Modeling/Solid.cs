@@ -66,6 +66,37 @@ public sealed class Solid
         return new Solid(faces, Appearance, Tolerance);
     }
 
+    /// <summary>
+    /// The solid moved by a similarity transform: any combination of rotation, reflection,
+    /// translation and uniform scale. Geometry stays exact; topology, lineage and appearance carry
+    /// over.
+    /// </summary>
+    /// <exception cref="ArgumentException">The transform shears, scales unevenly or is projective.</exception>
+    public Solid Transformed(Matrix4 transform) => SolidTransformer.Apply(this, transform);
+
+    /// <summary>The solid moved by <paramref name="offset"/>.</summary>
+    public Solid Translated(Vec3 offset) => Transformed(Matrix4.Translation(offset));
+
+    /// <summary>The solid turned by <paramref name="angle"/> (right-handed) about the axis through <paramref name="axisPoint"/> along <paramref name="axisDirection"/>.</summary>
+    public Solid Rotated(Vec3 axisPoint, Vec3 axisDirection, Angle angle) => Transformed(Matrix4.Rotation(axisDirection, angle, axisPoint));
+
+    /// <summary>The mirror image of the solid in the plane through <paramref name="planePoint"/> with normal <paramref name="planeNormal"/>.</summary>
+    public Solid Mirrored(Vec3 planePoint, Vec3 planeNormal) => Transformed(Matrix4.Reflection(planePoint, planeNormal));
+
+    /// <summary>The solid scaled by <paramref name="factor"/> about <paramref name="centre"/> (default the origin).</summary>
+    /// <exception cref="ArgumentException">A factor that is not positive.</exception>
+    public Solid Scaled(double factor, Vec3? centre = null)
+    {
+        if (!(factor > 0) || !double.IsFinite(factor))
+        {
+            throw new ArgumentException("A scale factor must be positive.", nameof(factor));
+        }
+
+        Vec3 c = centre ?? Vec3.Zero;
+        Matrix4 scale = new(factor, 0, 0, c.X * (1 - factor), 0, factor, 0, c.Y * (1 - factor), 0, 0, factor, c.Z * (1 - factor), 0, 0, 0, 1);
+        return Transformed(scale);
+    }
+
     /// <summary>The appearance a face is shown with: its own, else the body's.</summary>
     public Appearance? EffectiveAppearance(Face face)
     {

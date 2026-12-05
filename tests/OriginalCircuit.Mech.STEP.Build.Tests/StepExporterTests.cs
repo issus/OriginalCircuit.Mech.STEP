@@ -301,4 +301,38 @@ public sealed class StepExporterTests
             Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9), $"{brep.Name}: mesh outside bounds");
         }
     }
+
+    [Fact]
+    public void Mirrored_and_patterned_solids_round_trip_through_the_reader()
+    {
+        // Mirror images flip every loop and put the conic and torus frames through a reflection;
+        // a circular pattern rotates them.
+        Solid drafted = Feature.Extrude(Profile.Begin(new Vec2(0, -1)).ArcTo(new Vec2(0, 1), Vec2.Zero).Close(), Workplane.XY, 0.8,
+            new ExtrudeOptions(Draft: Angle.Deg(6)));
+        Solid filleted = Feature.Extrude(Profile.RoundedRect(2, 1.4, 0.3), Workplane.XY, 0.8,
+            new ExtrudeOptions(Draft: Angle.Deg(4), EndEdges: EdgeTreatment.Fillet(0.1)));
+        Solid lead = Feature.Sweep(Profile.Rect(0.15, 0.4), PlanarPath.Begin(Workplane.XZ, new Vec2(0, 0.35), Vec2.UnitX)
+            .Line(0.15).Arc(0.175, Angle.Deg(-70)).Line(0.12).Arc(0.175, Angle.Deg(70)).Line(0.3));
+        IReadOnlyList<Solid> ring = Pattern.Circular(lead, new Vec3(-1, 0, 0), new Vec3(0.2, 0.1, 1), 3);
+        Part part = new Part("mirrored")
+            .Add("drafted", drafted.Mirrored(new Vec3(3, 0, 0), new Vec3(1, 0.3, -0.2)))
+            .Add("filleted", filleted.Mirrored(new Vec3(0, -3, 0), new Vec3(0.1, 1, 0.4)))
+            .Add("lead0", ring[0].Mirrored(Vec3.Zero, Vec3.UnitY))
+            .Add("lead1", ring[1])
+            .Add("lead2", ring[2].Mirrored(new Vec3(0, 0, 5), Vec3.UnitZ));
+
+        StepModel model = RoundTrip(StepExporter.Export(part), out _);
+        var tess = new Tessellator(model, Fine);
+        foreach (ManifoldSolidBrep brep in model.OfType<ManifoldSolidBrep>())
+        {
+            Solid solid = part.Bodies.Single(b => b.Name == brep.Name).Solid;
+            TriangleMesh mesh = tess.TessellateShell(brep.Outer!);
+            Assert.Equal(0, tess.UnsupportedFaceCount);
+            Assert.True(MeshChecks.IsWatertight(mesh), $"{brep.Name} is not watertight");
+            double expected = solid.MassProperties.Volume;
+            Assert.True(Math.Abs(MeshChecks.Volume(mesh) - expected) <= 2e-3 * expected,
+                $"{brep.Name}: mesh volume {MeshChecks.Volume(mesh)} vs exact {expected}");
+            Assert.True(solid.Bounds.Contains(MeshChecks.Bounds(mesh), 1e-9), $"{brep.Name}: mesh outside bounds");
+        }
+    }
 }
