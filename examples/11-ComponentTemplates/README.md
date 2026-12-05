@@ -10,11 +10,12 @@ STEP file with its build report, and render a contact sheet of the lot.
 - **Presets** for the common sizes, carrying the drawing's tolerances: chip resistors,
   capacitors and inductors, chip arrays (convex and concave), moulded tantalum and polymer
   capacitors, aluminium electrolytics, wire-wound inductors, SOD/SMA/SMC diodes, SOT-23, SOT-563,
-  SOT-143, SOT-223, SOT-89, DPAK, D²PAK-7, SOIC, TSSOP, MSOP, LQFP, QFN and DFN.
+  SOT-143, SOT-223, SOT-89, DPAK, D²PAK-7, SOIC, TSSOP, MSOP, LQFP, QFN, DFN, and ceramic
+  crystals and oscillators.
 - **Your own dimensions** with `with { … }`: every property is a `Dim`, so a plain number, a
   `Dim.Range(min, max)` or a `Dim.Assumed(value, note)`. The example builds a four-lead SOT-23,
-  a QFN with pulled-back rounded terminals, a 6 × 6 land grid array on a substrate, and a
-  perimeter LGA.
+  a QFN with pulled-back rounded terminals, a 6 × 6 land grid array on a substrate, a
+  perimeter LGA, and a 5.0 × 3.2 TCXO entered from its drawing.
 - The **`ComponentModel`** each build returns: the part, its envelope, its terminals (contact
   polygons on the seating plane), and a **`BuildReport`** listing every dimension used and every
   value assumed.
@@ -47,7 +48,8 @@ Terminal pin1 = sot.Pin("1");   // contact area and centre on the seating plane
 ```
 
 Every part uses one convention: the origin at the body centre, Z = 0 on the seating plane and
-pin 1 at the top left (IPC-7351 zero orientation). A build checks the part against its
+pin 1 at the top left (IPC-7351 zero orientation). Crystals and oscillators are the exception:
+they follow their drawings, with pin 1 at the bottom left. A build checks the part against its
 envelope. It fails if the part exceeds the envelope, and records a warning if it falls short.
 Cosmetic details such as rounds, dimples and printed bands are applied softly: if one cannot
 be built, the report records it and the part is still made.
