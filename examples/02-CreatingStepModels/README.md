@@ -22,6 +22,10 @@ Build valid STEP files programmatically — from a coloured component body to ha
   (TI PW0020A) takes a spherical pin-1 `Dimple` in its drafted, filleted top; a VSON-10
   (TI DRC0010K) has round-ended terminals and an exposed pad subtracted from the sawn body, so
   the metal sits exactly flush in cylindrical-walled pockets.
+- **Edge treatments on a finished body**: an 0805 MLCC is a block with `Fillet(Edges.All, r)`
+  (sphere patches close the corners) split by `CutPlane` into the ceramic and two terminations.
+  Selecting one edge of a smooth chain treats the whole chain unless `followTangents: false`
+  is passed; a radius the body cannot take throws instead of building a bad solid.
 - **`Part` + `StepExporter.Export`**: named bodies with colours become a complete AP214 file
   (product structure, units, one `MANIFOLD_SOLID_BREP` per body, colour styling) that CAD
   tools import directly.
@@ -40,7 +44,7 @@ Build valid STEP files programmatically — from a coloured component body to ha
 dotnet run --project examples/02-CreatingStepModels
 ```
 
-It writes nine files into `output/`:
+It writes ten files into `output/`:
 
 | File | Contents |
 | --- | --- |
@@ -50,6 +54,7 @@ It writes nine files into `output/`:
 | `bga-64.step` | 7 × 7 BGA: substrate, drafted mould cap and 64 solder balls |
 | `tssop-20.step` | TSSOP-20 (TI PW0020A): drafted body with a pin-1 dimple and twenty gull-wing leads |
 | `vson-10.step` | VSON-10 (TI DRC0010K): round-ended terminals and a chamfered exposed pad flush in the body |
+| `mlcc-0805.step` | 0805 MLCC: a block rounded on every edge, split into ceramic and two tin terminations |
 | `single-box.step` | One 10×6×2 box solid |
 | `board-with-parts.step` | A board plus two chips and a cylindrical capacitor |
 | `hand-built.step` | A placed circle + a custom note entity, built with the raw API |
