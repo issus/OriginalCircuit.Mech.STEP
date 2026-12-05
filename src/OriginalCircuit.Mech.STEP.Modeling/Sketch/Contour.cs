@@ -179,14 +179,21 @@ public sealed class Contour
     {
         double dy = p.Y - a.Center.Y;
         double r = a.Radius;
-        if (SMath.Abs(dy) >= r)
+
+        // A ray at the circle's top or bottom only touches it, at x = centre. That touch is no
+        // crossing, unless an arc end lies there: then the boundary may run on from a line that
+        // ends at the same point, and the end rule below must see it. The comparison has a
+        // tolerance because centre ± r and the end's stored Y need not round alike (0.75 − 0.15).
+        double grazing = 1e-12 * SMath.Max(1, r);
+        if (SMath.Abs(dy) > r + grazing)
         {
             return 0;
         }
 
-        double dx = SMath.Sqrt((r * r) - (dy * dy));
+        bool touches = SMath.Abs(dy) >= r - grazing;
+        double dx = touches ? 0 : SMath.Sqrt((r * r) - (dy * dy));
         int count = 0;
-        foreach (double x in (ReadOnlySpan<double>)[a.Center.X - dx, a.Center.X + dx])
+        foreach (double x in touches ? (ReadOnlySpan<double>)[a.Center.X] : [a.Center.X - dx, a.Center.X + dx])
         {
             if (x <= p.X)
             {
@@ -197,7 +204,10 @@ public sealed class Contour
             double f = a.FractionOf(q);
             if (f is > 1e-12 and < 1 - 1e-12)
             {
-                count++;
+                if (!touches)
+                {
+                    count++;
+                }
             }
             else if (SMath.Abs(f) <= 1e-12 || SMath.Abs(f - 1) <= 1e-12)
             {
