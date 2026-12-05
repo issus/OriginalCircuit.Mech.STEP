@@ -86,6 +86,19 @@ reaching its apex. Any other surface pair that actually meets throws
 `UnsupportedGeometryException`; pairs whose faces provably stay apart (by box, plane side,
 the ball of a sphere, or ranges of radius and height about an axis) are skipped first.
 
+Fillets and chamfers on existing edges (`Features/EdgeBlender.cs`) do not use booleans: a fillet
+tool would touch both faces tangentially along its whole length, the most fragile case a
+boolean has. Instead the B-rep is rebuilt locally. Every section across a treated edge (a
+straight edge between two planes, or a circle between coaxial planes, cylinders and cones) is two
+lines meeting at a point, so the blend circle and its spring points come from one formula, and
+the blend surface is that section swept along the edge (cylinder or torus; plane, cylinder or
+cone for a chamfer). The two faces are trimmed back to the spring curves, and each corner is one
+of three exact constructions: a run-out onto a third face, a mitre between two blends, or a
+sphere patch closing three fillets. Anything else throws `UnsupportedGeometryException`, and
+each candidate construction is checked (the blends must meet in one curve) before the solid is
+built and validated. The fuzz tests compare treated caps of random drafted prisms with the
+extruder's own cap treatments, and fully rounded convex prisms with Steiner's formula.
+
 ### Generated code (the typed Schema layer)
 
 The entity classes, enums, and registry under

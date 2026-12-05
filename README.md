@@ -39,7 +39,7 @@ example, lossless STEP editing with no geometry or renderer):
 | `OriginalCircuit.Mech.STEP.Tessellation` | B-rep → triangle mesh + per-face colour + scene graph (the public mesh contract) | 
 | `OriginalCircuit.Mech.STEP.Assembly` | Product graph, placement resolution to world transforms | 
 | `OriginalCircuit.Mech.STEP.Render` | Pure-managed software raster → PNG, SVG, and hidden-line outline drawings (PNG + SVG) | 
-| `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, sketch profiles with 2D booleans, extrude (draft, filleted or chamfered caps), revolve, sweep, rounded boxes, mirror and patterns; solid booleans (union, subtract, intersect) on planes, cylinders, cones, spheres and tori, and cut, boss, plane-cut, spherical dimple, imprint and paint; face and edge selectors; validation, mass properties, bounds, per-face colour and lineage | 
+| `OriginalCircuit.Mech.STEP.Modeling` | Exact B-rep modelling kernel: primitive solids, sketch profiles with 2D booleans, extrude (draft, filleted or chamfered caps), revolve, sweep, rounded boxes, mirror and patterns; solid booleans (union, subtract, intersect) on planes, cylinders, cones, spheres and tori, and cut, boss, plane-cut, spherical dimple, imprint and paint; fillets and chamfers on the edges of finished bodies (mitred and ball corners, soft-fail fallbacks for cosmetic rounds); face and edge selectors; validation, mass properties, bounds, per-face colour and lineage | 
 | `OriginalCircuit.Mech.STEP.Build` | `StepExporter` (modelled part → complete AP214/AP242 file) and the low-level `StepBuilder` creation API | 
 
 ## Quick start (Core)
@@ -112,6 +112,14 @@ IReadOnlyList<Face> floor = Faces.Of("pin1-dimple").Role(FaceRole.Floor).Single(
 Solid dimpled = ic.Dimple(Workplane.XY.Offset(1.55).MovedTo(new Vec2(-1.1, 1.6)), 0.8, 0.05, "pin1");
 Solid flat = Feature.Extrude(Profile.Circle(2.4), Workplane.XY, 5, new ExtrudeOptions(Draft: Angle.Deg(3), NeutralOffset: 2.5))
     .CutPlane(new Vec3(0, -1.6, 0), -Vec3.UnitY, "flat");
+
+// Edge treatments on a finished body: round a housing's top edges (mitred at its corners) and
+// bevel the rim of a hole into a cone.
+Solid housing = Primitives.Box(new Vec3(-1.65, -1.4, 0), new Vec3(1.65, 1.4, 0.7))
+    .Fillet(Edges.Of(Faces.Nearest(new Vec3(0, 0, 0.7))), 0.1);
+Solid plate = Primitives.Box(new Vec3(-2, -2, 0), new Vec3(2, 2, 1))
+    .Subtract(Primitives.Cylinder(0.8, 3, Placements.BuildFrame(new Vec3(0, 0, -1), Vec3.UnitZ, Vec3.UnitX)));
+Solid countersunk = plate.Chamfer(Edges.All.Circular().Where(e => e.Start.Point.Z > 0.5), 0.2);
 
 // Or append raw solids to a file you control.
 StepBuilder b = StepBuilder.NewModel("my part");

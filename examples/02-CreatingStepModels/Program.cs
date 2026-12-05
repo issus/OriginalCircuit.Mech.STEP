@@ -29,18 +29,23 @@ Directory.CreateDirectory(outDir);
 // lineage (feature name + role) so they can be selected later.
 //
 // The body is built from features and booleans: a base band with a drafted housing on top
-// (Boss), a drafted reflector cup (Cut) filled flush with phosphor, a stepped cathode marker,
-// pockets for the lead frame (Subtract) and side notches that open down onto the leads.
+// (Boss) with rounded top edges (Fillet), a drafted reflector cup (Cut) filled flush with
+// phosphor, a stepped cathode marker, pockets for the lead frame (Subtract) and side notches
+// that open down onto the leads.
 {
     Appearance white = Appearance.FromHex("#F4F4F0", "housing white");
     Appearance phosphorYellow = Appearance.FromHex("#F2C14E", "phosphor");
     Appearance silver = Appearance.FromHex("#D9DBDE", "silver plating");
     const double height = 0.70, baseTop = 0.20, cupDepth = 0.40;
 
-    // Housing: a 3.50 × 2.80 base band carrying a 3.30-long housing with 3° draft.
+    // Housing: a 3.50 × 2.80 base band carrying a 3.30-long housing with 3° draft, whose top
+    // edges are then rounded (the fillets meet in mitres at the corners). Edges are selected by
+    // the lineage of the faces they separate.
     Solid housing = Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, baseTop, new ExtrudeOptions(Name: "base"))
         .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(baseTop), height - baseTop,
-            new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"));
+            new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"))
+        .Fillet(Edges.Between(Faces.Of("housing").Role(FaceRole.EndCap), Faces.Of("housing").Role(FaceRole.Side)).Exactly(4),
+            0.10, "top round");
 
     // The reflector cup: a chamfered octagon, 2.85 × 2.33 at the top, walls drafted 20°. The
     // phosphor is the same drafted extrusion, so it fills the cup exactly.
