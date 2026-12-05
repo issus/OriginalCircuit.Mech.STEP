@@ -17,6 +17,10 @@ Build valid STEP files programmatically — from a coloured component body to ha
   runs and bends; `Mirrored` and `Pattern.Linear`/`Grid` place copies. The example builds an
   SOIC-8 with gull-wing leads, an axial resistor whose colour bands are named profile segments
   painted by lineage, and a BGA with an 8 × 8 ball grid.
+- **Booleans with curved faces**: two packages from manufacturers' outline drawings. A TSSOP-20
+  (TI PW0020A) takes a spherical pin-1 `Dimple` in its drafted, filleted top; a VSON-10
+  (TI DRC0010K) has round-ended terminals and an exposed pad subtracted from the sawn body, so
+  the metal sits exactly flush in cylindrical-walled pockets.
 - **`Part` + `StepExporter.Export`**: named bodies with colours become a complete AP214 file
   (product structure, units, one `MANIFOLD_SOLID_BREP` per body, colour styling) that CAD
   tools import directly.
@@ -35,7 +39,7 @@ Build valid STEP files programmatically — from a coloured component body to ha
 dotnet run --project examples/02-CreatingStepModels
 ```
 
-It writes seven files into `output/`:
+It writes nine files into `output/`:
 
 | File | Contents |
 | --- | --- |
@@ -43,6 +47,8 @@ It writes seven files into `output/`:
 | `soic-8.step` | SOIC-8: drafted, rounded body with a filleted top and eight gull-wing leads |
 | `resistor-axial.step` | Axial resistor with brown-black-red-gold bands and bent leads |
 | `bga-64.step` | 7 × 7 BGA: substrate, drafted mould cap and 64 solder balls |
+| `tssop-20.step` | TSSOP-20 (TI PW0020A): drafted body with a pin-1 dimple and twenty gull-wing leads |
+| `vson-10.step` | VSON-10 (TI DRC0010K): round-ended terminals and a chamfered exposed pad flush in the body |
 | `single-box.step` | One 10×6×2 box solid |
 | `board-with-parts.step` | A board plus two chips and a cylindrical capacitor |
 | `hand-built.step` | A placed circle + a custom note entity, built with the raw API |
