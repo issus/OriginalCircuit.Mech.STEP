@@ -1,0 +1,82 @@
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components.Tests;
+
+/// <summary>
+/// Shorter examples quoted in documentation/templates: a preset adjusted to one manufacturer's
+/// drawing, and the ways of placing dual-row leads. Like <see cref="DocumentationExamples"/>,
+/// each region appears word for word in a document and must build clean, but these may leave
+/// values to the template's defaults.
+/// </summary>
+internal static class DocumentationSnippets
+{
+    public static ComponentModel PresetOverride()
+    {
+        // example: PresetOverride
+        // A JEDEC MS-012 SOIC-8, adjusted to one manufacturer's drawing.
+        Soic soic = Soic.Narrow(8) with
+        {
+            Name = "SOIC-8-ACME",
+            D = Dim.Range(4.80, 5.00, 4.90),
+            A = Dim.Range(1.45, 1.75, 1.55),
+            L = Dim.Range(0.50, 0.90, 0.70),
+        };
+        ComponentModel model = soic.Build();
+        Console.WriteLine(model.Report.ToText());
+        // end example
+        return model;
+    }
+
+    public static ComponentModel OmittedPlaces()
+    {
+        // example: OmittedPlaces
+        // A four-lead SOT-23: six places, the middle one on each side left empty.
+        // Places count 1-3 down the left and 4-6 up the right; the leads left are pins 1-4.
+        Sot23 sot = Sot23.Standard(6) with { Name = "SOT-23-4", Omit = [2, 5] };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel WiderPins()
+    {
+        // example: WiderPins
+        // An SOIC-8 whose pins 4 and 5 are wider (a fused ground lead), by pin number.
+        Soic soic = Soic.Narrow(8) with { PinWidths = new Dictionary<int, Dim> { [4] = 0.60, [5] = 0.60 } };
+        ComponentModel model = soic.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ExplicitLeads()
+    {
+        // example: ExplicitLeads
+        // SOT-723: pins 1 and 2 on the left, 0.80 apart; pin 3 opposite them, 0.32 wide.
+        // Offsets are along Y from the body's centre line; a width overrides LeadWidth.
+        SotFlatLead sot = SotFlatLead.Sot723() with
+        {
+            Leads =
+            [
+                new LeadPlacement(PackageSide.Left, 0.40),
+                new LeadPlacement(PackageSide.Left, -0.40),
+                new LeadPlacement(PackageSide.Right, 0, 0.32),
+            ],
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel BuildOptions()
+    {
+        // example: BuildOptions
+        // The largest body the drawing allows, without cosmetic detail, in custom colours.
+        var options = new ComponentBuildOptions(
+            Variant: BuildVariant.MaxMaterial,
+            Detail: DetailLevel.Simplified,
+            Palette: Palette.Default with { Epoxy = Appearance.FromHex("#202020", "epoxy") });
+        ComponentModel model = FlatNoLead.Qfn(32, 5, 0.5).Build(options);
+        // end example
+        return model;
+    }
+}

@@ -154,6 +154,10 @@ When adding or changing a template:
 - Test each preset: it builds without warnings, fills its envelope, puts its pins where the
   drawing says, and has the contact areas you can work out by hand. A sample of sizes must
   also export, read back byte-identically, and mesh watertight (`Checks.AssertClean`).
+- Document it in `documentation/templates/`. Its full-parameter example lives in
+  `DocumentationExamples.cs` between `// example: Name` and `// end example`, and the document
+  quotes it under `<!-- example: Name -->`. `DocumentationTests` builds every example, fails
+  if any value is assumed, and checks each document quotes its example exactly.
 
 ### Generated code (the typed Schema layer)
 

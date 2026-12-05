@@ -1,0 +1,122 @@
+# Dual-row packages: `DualRowPackage`
+
+`DualRowPackage` is the base of six templates with leads along the left and right sides of a
+moulded body:
+
+| Template | Document | Lead form |
+| --- | --- | --- |
+| `Soic` | [SOIC](soic.md) | Gull-wing, 1.27 pitch |
+| `Sop` | [SOP family](sop.md) | Gull-wing (TSSOP, MSOP, SSOP, TSOP) |
+| `Sot23` | [SOT-23](sot23.md) | Gull-wing |
+| `SotFlatLead` | [Flat-lead SOT](sot-flat-lead.md) | Flat |
+| `Sot143` | [SOT-143](sot143.md) | Gull-wing, wide pin 1 |
+| `Sot223` | [SOT-223](sot223.md) | Gull-wing, with a tab lead |
+
+This document covers the parameters they share and the three ways of placing leads. Each
+template's own document lists its defaults and gives a complete example.
+
+## Orientation and numbering
+
+The rows run along Y (IPC-7351 zero orientation). E1 and E run across the rows (X), and D runs
+along them (Y). Pin 1 is at the top of the left side. Pins are numbered down the left, then up
+the right. The envelope spans E along X, D (or the outermost lead, if wider) along Y, and A in
+height.
+
+| Body | Contents |
+| --- | --- |
+| `body` | The moulding |
+| `pin1` … `pinN` | The leads |
+
+## Shared parameters
+
+| Property | Symbol | Meaning | If omitted |
+| --- | --- | --- | --- |
+| `D` | D | Body length along the rows (Y) | Required |
+| `E1` | E1 | Body width across the rows (X), at the parting line | Required |
+| `E` | E | Overall span from lead tip to lead tip (X) | Required |
+| `A` | A | Seated height: the top of the body above the seating plane | Required |
+| `A1` | A1 | Standoff: the seating plane to the body's underside | Gull-wing 0.1; flat 0 |
+| `Pitch` | e | Lead pitch | Required with `PinsPerSide` |
+| `LeadWidth` | b | Lead width | Required |
+| `LeadThickness` | c | Lead thickness | Required |
+| `L` | L | Gull-wing: JEDEC's L, from the tip to where the lead's underside crosses the 0.25 gauge plane. Flat: how far the lead runs in under the body (at most E1/4); the lead runs from there out to E/2. | Required |
+| `PinsPerSide` | | Lead places on each side | Required unless `Leads` is given |
+| `Omit` | | Places left empty (see below) | None |
+| `PinWidths` | | Lead widths that differ from `LeadWidth`, by pin number | None |
+| `Leads` | | Every lead placed explicitly (see below) | None |
+| `Form` | | `LeadForm.GullWing` or `Flat`. J-bend leads are not supported here. | Per template |
+| `Draft` | | Draft of the body's sides, degrees, both ways from the parting line | Per template |
+| `ExitHeight` | | Height of the parting line, where gull-wing leads leave the body (their centre line). Ignored for flat leads. | A1 + 0.4 (A − A1) |
+| `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(E1, D, 2 (A − A1))) |
+| `BottomRound` | | Radius rounding the body's bottom perimeter | Gull-wing half the top round; flat 0 |
+| `CornerRadius` | | Radius of the body's corners seen from above | 0 (square) |
+| `BendRadius` | | Gull-wing bend radius, to the lead's centre line | max(c, 0.1) |
+| `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | Per template |
+| `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
+| `Name` | | The part name | Per template |
+
+### How a gull-wing lead is shaped
+
+The lead leaves the body level at `ExitHeight`. It runs out clear of the body's side (by half
+its thickness, at least 0.05), then bends down, runs straight, and bends back level into the
+foot. Its tip is at E/2 and its underside on the seating plane. L is measured to the gauge
+plane, so the flat foot is shorter than L by the part of the lower bend below 0.25. Any room
+left in E − E1 becomes a level shoulder before the first bend.
+
+The bends are 80° where there is room. On small packages they steepen to 90° and tighten.
+Then the clearance narrows, to no less than a quarter of the lead thickness. Only after that is
+the foot shortened, and the report warns when that happens.
+
+## Placing the leads
+
+**Places at a pitch.** `PinsPerSide` places at `Pitch` on each side, centred on the body.
+
+**Omitted places.** `Omit` lists places to leave empty. Places are numbered as though every one
+were filled: 1 at the top of the left side, down the left, then up the right. The leads that
+remain are numbered in order.
+
+<!-- example: OmittedPlaces -->
+```csharp
+// A four-lead SOT-23: six places, the middle one on each side left empty.
+// Places count 1-3 down the left and 4-6 up the right; the leads left are pins 1-4.
+Sot23 sot = Sot23.Standard(6) with { Name = "SOT-23-4", Omit = [2, 5] };
+ComponentModel model = sot.Build();
+```
+
+**Wider leads.** `PinWidths` gives a different width to particular pins, by pin number (after
+omission).
+
+<!-- example: WiderPins -->
+```csharp
+// An SOIC-8 whose pins 4 and 5 are wider (a fused ground lead), by pin number.
+Soic soic = Soic.Narrow(8) with { PinWidths = new Dictionary<int, Dim> { [4] = 0.60, [5] = 0.60 } };
+ComponentModel model = soic.Build();
+```
+
+**Explicit leads.** `Leads` places every lead, in pin order, and overrides `PinsPerSide` and
+`Omit`. Each `LeadPlacement` gives a side (`PackageSide.Left` or `Right`), an offset along Y
+from the body's centre line, and optionally its own width.
+
+<!-- example: ExplicitLeads -->
+```csharp
+// SOT-723: pins 1 and 2 on the left, 0.80 apart; pin 3 opposite them, 0.32 wide.
+// Offsets are along Y from the body's centre line; a width overrides LeadWidth.
+SotFlatLead sot = SotFlatLead.Sot723() with
+{
+    Leads =
+    [
+        new LeadPlacement(PackageSide.Left, 0.40),
+        new LeadPlacement(PackageSide.Left, -0.40),
+        new LeadPlacement(PackageSide.Right, 0, 0.32),
+    ],
+};
+ComponentModel model = sot.Build();
+```
+
+## What the build rejects
+
+- E not larger than E1.
+- J-bend leads.
+- Leads on the top or bottom side.
+- Neither `PinsPerSide` nor `Leads`.
+- A gull-wing lead too long to fit: its foot shortened below half of what it needs.

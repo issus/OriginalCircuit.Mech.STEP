@@ -181,6 +181,10 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 
 `ComponentBuilder.Custom` wraps a body you model yourself in the same checks.
 
+Each template has its own document in [documentation/templates](documentation/templates/README.md):
+its parameters and defaults, its presets, what the build rejects, and an example that sets
+every parameter, for entering a manufacturer's drawing in full.
+
 ## Outline / 2D documentation drawings
 
 ```csharp
