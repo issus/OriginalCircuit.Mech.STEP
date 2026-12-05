@@ -3,7 +3,7 @@ using OriginalCircuit.Mech.STEP.Modeling.Boolean;
 
 namespace OriginalCircuit.Mech.STEP.Modeling;
 
-/// <summary>Feature operations on an existing solid: cuts, bosses, plane cuts, imprints and painting.</summary>
+/// <summary>Feature operations on an existing solid: cuts, bosses, plane cuts, dimples, imprints and painting.</summary>
 public sealed partial class Solid
 {
     /// <summary>
@@ -82,6 +82,48 @@ public sealed partial class Solid
         Solid tool = Feature.Extrude(Profile.Rect(size, size), plane, size, new ExtrudeOptions(Name: name ?? "cutPlane"), Tolerance);
         Lineage? Role(Lineage? l) => l is null ? null : new Lineage(l.Feature, FaceRole.CutFace);
         return Booleans.Single(BooleanOperation.Run(this, tool, BooleanKind.Subtract, ToolFaces.InheritTarget, Role), nameof(CutPlane));
+    }
+
+    /// <summary>
+    /// Sinks a spherical dimple into a face, as moulded pin-1 and ejector-pin marks are: the cap
+    /// of the sphere that meets the workplane in a circle of <paramref name="diameter"/> about its
+    /// origin and reaches <paramref name="depth"/> below it at the centre is removed. The dimple's
+    /// face takes role <see cref="FaceRole.Floor"/> and feature <paramref name="name"/>.
+    /// </summary>
+    /// <remarks>
+    /// The sphere through the rim (a, 0) and the bottom (0, −d) has its centre at height
+    /// c = (a² − d²) / 2d and radius r = c + d = (a² + d²) / 2d. The tool is that sphere's cap below
+    /// the workplane, extended a tenth of the depth above it (still below the sphere's equator) so
+    /// that its own top is clear of the face while its rim stays close to the dimple's.
+    /// </remarks>
+    /// <param name="workplane">The plane of the face, its origin at the dimple's centre and its normal pointing out of the material.</param>
+    /// <param name="diameter">The diameter of the dimple's rim on the face.</param>
+    /// <param name="depth">The depth at the centre: positive and less than the radius (a dimple is shallower than a hemisphere).</param>
+    /// <param name="name">The feature name recorded in the dimple face's lineage (default "dimple").</param>
+    /// <exception cref="ArgumentOutOfRangeException">The diameter or depth is out of range.</exception>
+    /// <exception cref="ModelingException">The dimple leaves several pieces.</exception>
+    public Solid Dimple(Workplane workplane, double diameter, double depth, string? name = null)
+    {
+        double a = diameter / 2;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(diameter);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(depth);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(depth, a);
+        double c = ((a * a) - (depth * depth)) / (2 * depth), r = c + depth;
+        double over = System.Math.Min(c / 2, depth / 10);
+        double top = System.Math.Sqrt((r * r) - ((over - c) * (over - c)));
+
+        // The section in the plane through the axis (x along the workplane's X, y along its
+        // normal), revolved about the normal.
+        Profile section = Profile.Begin(new Vec2(0, -depth))
+            .ArcTo(new Vec2(top, over), new Vec2(0, c), name: "dimple")
+            .LineTo(new Vec2(0, over), "lid")
+            .Close("axis");
+        Vec3 x = workplane.Frame.X, n = workplane.Normal;
+        var plane = new Workplane(new Frame(workplane.Origin, x, n, x.Cross(n)));
+        string feature = name ?? "dimple";
+        Solid tool = Feature.Revolve(section, plane, Vec2.Zero, Vec2.UnitY, name: feature, tolerance: Tolerance);
+        Lineage? Role(Lineage? l) => l is null ? null : l with { Role = FaceRole.Floor };
+        return Booleans.Single(BooleanOperation.Run(this, tool, BooleanKind.Subtract, ToolFaces.InheritTarget, Role), nameof(Dimple));
     }
 
     /// <summary>
