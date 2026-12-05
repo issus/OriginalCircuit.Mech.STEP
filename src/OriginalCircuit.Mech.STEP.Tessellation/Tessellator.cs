@@ -180,14 +180,18 @@ public sealed class Tessellator
         var loops = new List<(List<(double U, double V)> Uv, List<Vec3> Pos, List<Vec3> Nrm, bool IsOuter, double Area)>();
         foreach (BoundaryLoop loop in face.Loops)
         {
-            var lu = new List<(double U, double V)>(loop.Points.Count);
-            var lp = new List<Vec3>(loop.Points.Count);
-            var ln = new List<Vec3>(loop.Points.Count);
+            // A boundary point where u is singular (a sphere pole or cone apex on the boundary, as
+            // on a revolved face) has no meaningful u: the boundary jumps there from one meridian
+            // to another. Unwrap only the regular points, then put the singular point in twice, at
+            // the u of the regular points either side, so the pole becomes a segment of the UV
+            // boundary; the two copies weld back together in 3D.
+            var raw = new List<(double U, double V, Vec3 P, bool Singular)>(loop.Points.Count);
             double prevU = double.NaN, prevV = double.NaN;
             foreach (Vec3 p in loop.Points)
             {
                 (double u, double v) = eval.ProjectToUv(p);
-                if (periodicU)
+                bool singular = periodicU && IsSingularU(eval, u, v, p);
+                if (periodicU && !singular)
                 {
                     u = double.IsNaN(prevU) ? u : Unwrap(u, prevU, periodU);
                     prevU = u;
@@ -199,15 +203,54 @@ public sealed class Tessellator
                     prevV = v;
                 }
 
-                Vec3 n = eval.Normal(u, v);
-                if (!face.SameSense)
-                {
-                    n = -n;
-                }
+                raw.Add((u, v, p, singular));
+            }
 
+            var lu = new List<(double U, double V)>(raw.Count + 4);
+            var lp = new List<Vec3>(raw.Count + 4);
+            var ln = new List<Vec3>(raw.Count + 4);
+            void Add(double u, double v, Vec3 p)
+            {
+                Vec3 n = eval.Normal(u, v);
                 lu.Add((u, v));
                 lp.Add(p);
-                ln.Add(n);
+                ln.Add(face.SameSense ? n : -n);
+            }
+
+            int count = raw.Count;
+            for (int i = 0; i < count; i++)
+            {
+                if (!raw[i].Singular)
+                {
+                    Add(raw[i].U, raw[i].V, raw[i].P);
+                    continue;
+                }
+
+                double before = double.NaN, after = double.NaN;
+                for (int j = 1; j < count && (double.IsNaN(before) || double.IsNaN(after)); j++)
+                {
+                    if (double.IsNaN(before) && !raw[(i - j + count) % count].Singular)
+                    {
+                        before = raw[(i - j + count) % count].U;
+                    }
+
+                    if (double.IsNaN(after) && !raw[(i + j) % count].Singular)
+                    {
+                        after = raw[(i + j) % count].U;
+                    }
+                }
+
+                if (double.IsNaN(before))
+                {
+                    Add(raw[i].U, raw[i].V, raw[i].P);
+                    continue;
+                }
+
+                Add(before, raw[i].V, raw[i].P);
+                if (System.Math.Abs(after - before) > 1e-12)
+                {
+                    Add(after, raw[i].V, raw[i].P);
+                }
             }
 
             loops.Add((lu, lp, ln, loop.IsOuter, System.Math.Abs(SignedArea(lu))));
@@ -497,6 +540,18 @@ public sealed class Tessellator
         }
 
         return tris;
+    }
+
+    /// <summary>
+    /// True if moving u does not move the surface point at (u, v): a pole or apex, where the
+    /// periodic parameter is undefined.
+    /// </summary>
+    private static bool IsSingularU(ISurfaceEvaluator surf, double u, double v, Vec3 p)
+    {
+        const double step = 1e-3;
+        double moved = (surf.Evaluate(u + step, v) - surf.Evaluate(u, v)).Length;
+        double scale = System.Math.Max(1, p.Length);
+        return moved <= 1e-12 * scale;
     }
 
     /// <summary>
