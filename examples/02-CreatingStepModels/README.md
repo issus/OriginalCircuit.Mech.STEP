@@ -5,9 +5,13 @@ Build valid STEP files programmatically — from a coloured component body to ha
 ## What it shows
 
 - **The modelling kernel** (`OriginalCircuit.Mech.STEP.Modeling`): `Primitives.Box`, `Prism` and
-  `Cylinder` build exact, validated solids. Faces carry lineage, so `Solid.Paint` can colour a
-  chosen face (the LED's phosphor window). `MassProperties` and `Bounds` are exact, computed
-  from the B-rep without meshing.
+  `Cylinder` build exact, validated solids. Faces carry lineage (feature name and role), so
+  selectors such as `Faces.Of("cup").Role(FaceRole.Wall)` find them after later operations.
+  `MassProperties` and `Bounds` are exact, computed from the B-rep without meshing.
+- **Booleans and feature operations**: `Boss`, `Cut` (pockets with drafted walls), `Subtract`,
+  `Union`, `Intersect`, `CutPlane`, `Imprint` and `Paint`. The LED is built this way: a drafted
+  housing on a base band, a chamfered-octagon reflector cup filled flush with phosphor, a stepped
+  cathode marker, pockets for the lead frame and side notches.
 - **Sketch-based features**: a `Profile` of lines and arcs is extruded (with draft both ways from
   a parting line and a filleted top edge), revolved, or swept along a `PlanarPath` of straight
   runs and bends; `Mirrored` and `Pattern.Linear`/`Grid` place copies. The example builds an
@@ -35,7 +39,7 @@ It writes seven files into `output/`:
 
 | File | Contents |
 | --- | --- |
-| `led-2835.step` | A 2835 LED body: white housing with a phosphor top and two tin pads, as one product |
+| `led-2835.step` | A 2835 LED: drafted housing, phosphor-filled cup, cathode step, lead frame in pockets, side notches |
 | `soic-8.step` | SOIC-8: drafted, rounded body with a filleted top and eight gull-wing leads |
 | `resistor-axial.step` | Axial resistor with brown-black-red-gold bands and bent leads |
 | `bga-64.step` | 7 × 7 BGA: substrate, drafted mould cap and 64 solder balls |
@@ -53,13 +57,23 @@ Model in the component convention (origin at the body centre, Z = 0 on the seati
 millimetres), assemble bodies into a `Part`, and export:
 
 ```csharp
-Solid housing = Primitives.Box(new Vec3(-1.75, -1.40, 0.05), new Vec3(1.75, 1.40, 0.70), name: "housing")
-    .Paint(face => face.Lineage?.Role == FaceRole.EndCap, phosphor);
+Solid housing = Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, 0.20)
+    .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(0.20), 0.50, new ExtrudeOptions(Draft: Angle.Deg(3)));
+
+// A drafted cup; the phosphor is the same drafted extrusion, so it fills the cup exactly.
+Profile cup = Profile.ChamferedRect(2.85, 2.33, 0.46);
+var cupOptions = new ExtrudeOptions(Draft: Angle.Deg(20), Name: "cup");
+housing = housing.Cut(cup, Workplane.XY.Offset(0.70), 0.40, cupOptions);
+Solid phosphor = Feature.Extrude(cup, Workplane.XY.Offset(0.30), 0.40, cupOptions with { NeutralOffset = 0.40 });
+
+// The lead frame sits flush in pockets in the underside.
+housing = housing.Subtract(cathode).Subtract(anode);
 
 Part led = new Part("LED-2835")
     .Add("housing", housing, white)
-    .Add("anode", anode, tin)
-    .Add("cathode", cathode, tin);
+    .Add("phosphor", phosphor, phosphorYellow)
+    .Add("anode", anode, silver)
+    .Add("cathode", cathode, silver);
 
 StepExporter.Export(led).Save("led-2835.step");
 ```

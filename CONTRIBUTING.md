@@ -62,6 +62,17 @@ faces that each span less than a full turn (at most 2π/3 where a face reaches a
 rule for new features; the tessellator and the UV analysis rely on it. A construction the kernel
 cannot represent exactly throws `UnsupportedGeometryException` rather than approximating.
 
+Solid booleans live in `Modeling/Boolean`. `BooleanEngine` splits both bodies' faces along their
+mutual intersections (sharing vertices through a tolerance-merged pool), `BooleanOperation`
+classifies each fragment as inside, outside or on a coincident face of the other body and keeps
+the ones the operation needs, and `ShellBuilder` sews them into validated lumps, merging
+neighbouring faces that share a plane, colour and lineage. Coincident faces are a first-class
+case, not a perturbation. Faces keep their lineage through booleans (tool faces of a cut take a
+role such as `Wall` or `Floor`), which is what the `Faces`/`Edges` selectors query. The fuzz
+tests check the volume identities V(A∪B) + V(A∩B) = V(A) + V(B) and V(A−B) = V(A) − V(A∩B) on
+thousands of random solids; set `STEP_FUZZ_CASES` for a longer sweep, and add any failing case
+as a fixed test when you fix it.
+
 ### Generated code (the typed Schema layer)
 
 The entity classes, enums, and registry under
