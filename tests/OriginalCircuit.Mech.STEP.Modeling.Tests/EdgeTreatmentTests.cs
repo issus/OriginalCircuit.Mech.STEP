@@ -106,6 +106,57 @@ public class EdgeTreatmentTests
     }
 
     [Fact]
+    public void Every_edge_of_a_box_chamfers_to_a_point_at_each_corner()
+    {
+        // Inclusion–exclusion over the removed wedges: each edge takes (d²/2)·length, each of the
+        // 24 pairs of wedges meeting at a corner overlaps in d³/3 (u + v < d, u + w < d), and each
+        // corner's triple overlap is d³/4, so V = abc − 2d²(a + b + c) + 6d³.
+        const double a = 3, b = 2, c = 1.5, d = 0.3;
+        Solid box = Box(0, 0, 0, a, b, c);
+        Solid bevel = Valid(box.Chamfer(Edges.All, d));
+        Assert.Equal((a * b * c) - (2 * d * d * (a + b + c)) + (6 * d * d * d), bevel.MassProperties.Volume, 1e-10);
+        Assert.Equal(12, Faces.Of("chamfer").Role(FaceRole.Chamfer).Select(bevel).Count);
+        Assert.Equal(6 + 12, bevel.Faces.Count);
+
+        // Each corner is the point where its three chamfer planes meet, d/2 in from every face.
+        Assert.Contains(bevel.Vertices, v => v.Point.ApproximatelyEquals(new Vec3(a - (d / 2), b - (d / 2), c - (d / 2)), 1e-12));
+        Assert.Equal(8 * 4, bevel.Vertices.Count);
+    }
+
+    [Fact]
+    public void Unequal_chamfers_on_every_edge_match_the_box_cut_by_their_planes()
+    {
+        // d1 along the top, bottom and ±X faces (every edge has exactly one of those), d2 along
+        // the other face; the result is the box less the half-space beyond each chamfer plane.
+        const double d1 = 0.3, d2 = 0.15;
+        Solid box = Box(0, 0, 0, 3, 2, 1.5);
+        FaceQuery first = Faces.All.Where(f => f.Surface is PlaneGeom p && (Math.Abs(p.Frame.Z.Z) > 0.5 || Math.Abs(p.Frame.Z.X) > 0.5));
+        Solid bevel = Valid(box.Chamfer(Edges.All, d1, d2, first));
+
+        Solid cut = box;
+        HashSet<Face> firstFaces = [.. first.Select(box)];
+        foreach (Edge e in box.Edges)
+        {
+            IReadOnlyList<Face> f = box.FacesOf(e);
+            (Face f1, Face f2) = firstFaces.Contains(f[0]) ? (f[0], f[1]) : (f[1], f[0]);
+            Vec3 p = e.PointAtFraction(0.5), n1 = Outward(f1, p), n2 = Outward(f2, p);
+            Vec3 s1 = p - (n2 * d1), s2 = p - (n1 * d2);
+            Vec3 normal = (s2 - s1).Cross(e.End.Point - e.Start.Point).Normalized();
+            cut = cut.CutPlane(s1, normal.Dot(n1 + n2) > 0 ? normal : -normal);
+        }
+
+        Assert.Equal(cut.MassProperties.Volume, bevel.MassProperties.Volume, 1e-10);
+        Assert.Equal(cut.MassProperties.SurfaceArea, bevel.MassProperties.SurfaceArea, 1e-9);
+        Assert.Equal(cut.Faces.Count, bevel.Faces.Count);
+    }
+
+    private static Vec3 Outward(Face f, Vec3 p)
+    {
+        (double u, double v) = f.Surface.Project(p);
+        return f.OutwardNormal(u, v);
+    }
+
+    [Fact]
     public void Vertical_then_top_edges_round_like_a_capped_rounded_rectangle()
     {
         const double r = 0.15;
@@ -134,6 +185,69 @@ public class EdgeTreatmentTests
             Assert.Equal(capped.MassProperties.SurfaceArea, round.MassProperties.SurfaceArea, 1e-9);
             AssertTangentAcrossBlends(round);
         }
+    }
+
+    /// <summary>A 2 × 2 square whose top side bulges into an arc about the origin, meeting the sides at 45°.</summary>
+    private static Profile DShape() =>
+        Profile.Begin(new Vec2(-1, -1)).LineTo(new Vec2(1, -1)).LineTo(new Vec2(1, 1)).ArcTo(new Vec2(-1, 1), Vec2.Zero).Close();
+
+    private static EdgeQuery Vertical => Edges.All.Where(e => e.Curve is LineGeom l && Math.Abs(l.Direction.Z) > 0.99);
+
+    private static void AssertSameBody(Solid expected, Solid actual)
+    {
+        Assert.Equal(expected.MassProperties.Volume, actual.MassProperties.Volume, 1e-10);
+        Assert.Equal(expected.MassProperties.SurfaceArea, actual.MassProperties.SurfaceArea, 1e-9);
+        Assert.Equal(expected.Faces.Count, actual.Faces.Count);
+    }
+
+    [Fact]
+    public void Edges_along_a_cylinder_round_and_bevel_like_the_profiles_corners()
+    {
+        // Where a side meets an arc of the outline, the edge between them runs along a ruling of
+        // the cylinder; treating it matches treating the outline's corner and extruding.
+        Profile d = DShape();
+        Solid body = Feature.Extrude(d, Workplane.XY, 1);
+        EdgeQuery arcCorners = Vertical.Where(e => e.Start.Point.Y > 0.9);
+        CornerQuery top = CornerQuery.Where(c => c.Point.Y > 0.9);
+
+        AssertSameBody(Feature.Extrude(d.FilletCorners(top, 0.3), Workplane.XY, 1), Valid(body.Fillet(arcCorners, 0.3)));
+        AssertSameBody(Feature.Extrude(d.ChamferCorners(top, 0.25), Workplane.XY, 1), Valid(body.Chamfer(arcCorners, 0.25)));
+        AssertSameBody(Feature.Extrude(d.ChamferCorners(top, 0.1, 0.4), Workplane.XY, 1),
+            Valid(body.Chamfer(arcCorners.Where(e => e.Start.Point.X > 0), 0.1, 0.4, Faces.All.Where(f => f.Surface is PlaneGeom))
+                .Chamfer(Vertical.Where(e => e.Start.Point.X < -0.9 && e.Start.Point.Y > 0.9), 0.4, 0.1, Faces.All.Where(f => f.Surface is PlaneGeom))));
+    }
+
+    [Fact]
+    public void Edges_along_holes_and_into_bosses_round_like_the_profiles_corners()
+    {
+        // A notch (a hole's wall, the cylinder's normal pointing at its axis) and a keyhole whose
+        // neck meets the round head in concave corners (material added against a convex cylinder).
+        Profile notch = Profile.Rect(4, 3).Subtract(Profile.Circle(0.8, new Vec2(0, 1.5)));
+        Solid notched = Feature.Extrude(notch, Workplane.XY, 1);
+        AssertSameBody(Feature.Extrude(notch.FilletCorners(CornerQuery.Where(c => c.Point.Y > 1.4 && Math.Abs(c.Point.X) < 1), 0.2), Workplane.XY, 1),
+            Valid(notched.Fillet(Vertical.Where(e => e.Start.Point.Y > 1.4 && Math.Abs(e.Start.Point.X) < 1), 0.2)));
+
+        Profile key = Profile.Circle(1).Union(Profile.Rect(2, 0.6, new Vec2(1.5, 0)));
+        Solid keyhole = Feature.Extrude(key, Workplane.XY, 1);
+        AssertSameBody(Feature.Extrude(key.FilletCorners(CornerQuery.Concave, 0.15), Workplane.XY, 1),
+            Valid(keyhole.Fillet(Vertical.Concave(), 0.15)));
+        AssertSameBody(Feature.Extrude(key.ChamferCorners(CornerQuery.Concave, 0.15), Workplane.XY, 1),
+            Valid(keyhole.Chamfer(Vertical.Concave(), 0.15)));
+    }
+
+    [Fact]
+    public void A_fully_rounded_prism_with_an_arc_side_satisfies_steiners_formula()
+    {
+        // Spheres close the corners where the arc meets the sides, between the cap, the side plane
+        // and the cylinder; the body is the inner prism grown by a ball of radius r.
+        const double h = 1.2, r = 0.2;
+        Profile d = DShape(), inner = d.Offset(-r);
+        Solid round = Valid(Feature.Extrude(d, Workplane.XY, h).Fillet(Edges.All, r));
+        double hi = h - (2 * r), a = inner.Area, p = inner.Outer.Length;
+        double volume = (a * hi) + (((2 * a) + (p * hi)) * r) + (((Math.PI * hi) + (Math.PI * p / 2)) * r * r) + (4.0 / 3 * Math.PI * r * r * r);
+        Assert.Equal(volume, round.MassProperties.Volume, 1e-10);
+        Assert.Equal(8, Faces.Of("fillet").Role(FaceRole.Blend).Select(round).Count);
+        AssertTangentAcrossBlends(round);
     }
 
     [Fact]
@@ -233,7 +347,8 @@ public class EdgeTreatmentTests
     public void Unsupported_configurations_are_reported()
     {
         Solid box = Box(0, 0, 0, 2, 2, 2);
-        Assert.Throws<UnsupportedGeometryException>(() => box.Chamfer(Edges.All, 0.2));
+        Solid l = Feature.Extrude(Profile.Polygon([new(0, 0), new(3, 0), new(3, 1), new(1, 1), new(1, 3), new(0, 3)]), Workplane.XY, 2);
+        Assert.Throws<UnsupportedGeometryException>(() => l.Chamfer(Edges.All, 0.2));
         Assert.Throws<UnsupportedGeometryException>(() => box.Fillet(Edges.Nearest(new Vec3(1, 0, 2)), 2.5));
         Assert.ThrowsAny<ModelingException>(() => CurvedBooleanTests.Sphere(1, Vec3.Zero).Fillet(Edges.All, 0.1));
         Assert.Throws<ArgumentOutOfRangeException>(() => box.Fillet(Edges.All, 0));
