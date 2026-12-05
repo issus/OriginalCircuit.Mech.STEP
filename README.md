@@ -178,6 +178,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | Quad flat | `QuadFlatPack.Lqfp/Tqfp(pins, body, pitch)`, optional exposed pad and index chamfer |
 | No-lead | `FlatNoLead.Qfn(pins, body, pitch)`, `FlatNoLead.Dfn(pins, d, e, pitch)`; pull-back and rounded terminals |
 | Land grid | `Lga` with a BGA-named grid (rings, omitted lands), a perimeter row inset from the edge, or explicit lands; moulded block or substrate and cap |
+| Crystals and oscillators | `CrystalPackage.Oscillator("3225")`, `CrystalPackage.Crystal("5032", pads: 2)` (ceramic base, plated castellations, gold seal ring, metal lid) |
 
 `ComponentBuilder.Custom` wraps a body you model yourself in the same checks.
 

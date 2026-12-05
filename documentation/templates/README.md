@@ -30,6 +30,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Quad flat packs](quad-flat-pack.md) | `QuadFlatPack` | QFP, LQFP, TQFP, with or without an exposed pad |
 | [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON |
 | [Land grid arrays](lga.md) | `Lga` | LGA grids, perimeter LGAs, explicit land lists |
+| [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |
 
 ## Working with a template
 
@@ -120,7 +121,8 @@ ComponentModel model = FlatNoLead.Qfn(32, 5, 0.5).Build(options);
   Z up.
 - **Orientation.** Pin 1 is at the top left (IPC-7351 zero orientation). Dual-row packages have
   their rows along Y. Tab packages (SOT-89, DPAK) have their leads on the left and the tab on
-  the right.
+  the right. Crystals and oscillators are the exception: they follow their drawings, with
+  pin 1 at the bottom left (see [their document](crystal.md)).
 - **Pin numbering.** Pins are numbered from the top of the left side, down the left, along the
   bottom (quad packages), up the right, and back along the top. An exposed pad is numbered one
   past the last pin, with function `"pad"`.
