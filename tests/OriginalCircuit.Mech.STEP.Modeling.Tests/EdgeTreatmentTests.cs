@@ -156,6 +156,91 @@ public class EdgeTreatmentTests
         return f.OutwardNormal(u, v);
     }
 
+    /// <summary>
+    /// A prism along Y whose section is a trapezoid with a slanted right side, and the two top
+    /// edges meeting at its far top right corner: along the slanted side and across the end face.
+    /// The slant meets the top at a different angle from the end face, so the corner is asymmetric.
+    /// </summary>
+    private static (Solid Body, EdgeQuery Corner, Vertex At) Trapezoid()
+    {
+        Solid body = Feature.Extrude(Profile.Polygon([new(0, 0), new(4, 0), new(3.4, 2), new(0, 2)]), Workplane.XZ, 3, new ExtrudeOptions(Name: "box"));
+        FaceQuery slant = Faces.All.Where(f => f.Surface is PlaneGeom p && Math.Abs(p.Frame.Z.X) > 0.5);
+        double yEnd = body.Bounds.Max.Y;
+        FaceQuery end = Faces.All.Where(f => f.Surface is PlaneGeom p && Math.Abs(p.Frame.Z.Y) > 0.99 && Math.Abs(f.Loops[0].Coedges[0].Edge.Start.Point.Y - yEnd) < 1e-9);
+        HashSet<Edge> picked = [.. Edges.Between(Top(), slant).Select(body), .. Edges.Between(Top(), end).Select(body)];
+        EdgeQuery corner = Edges.All.Where(picked.Contains);
+        Vertex at = body.Vertices.Single(v => v.Point.ApproximatelyEquals(new Vec3(3.4, yEnd, 2), 1e-9));
+        return (body, corner, at);
+    }
+
+    [Fact]
+    public void Chamfers_meeting_at_an_asymmetric_corner_match_the_cut_body()
+    {
+        // The slanted face's chamfer reaches less far down the vertical edge than the end face's,
+        // so it ends first and the end face's chamfer runs on over the slanted face.
+        (Solid body, EdgeQuery corner, _) = Trapezoid();
+        foreach ((double d1, double d2) in (ReadOnlySpan<(double, double)>)[(0.3, 0.3), (0.2, 0.5), (0.5, 0.2)])
+        {
+            Solid bevel = Valid(body.Chamfer(corner, d1, d2, Top()));
+            List<List<Vec3>> cut = ConvexPolyhedron.Of(body);
+            foreach (Edge e in corner.Select(body))
+            {
+                IReadOnlyList<Face> f = body.FacesOf(e);
+                Vec3 p = e.PointAtFraction(0.5), t = (e.End.Point - e.Start.Point).Normalized();
+                Face top = f.Single(x => Outward(x, p).Z > 0.99), side = f.Single(x => !ReferenceEquals(x, top));
+                Vec3 nt = Outward(top, p), ns = Outward(side, p);
+                Vec3 mt = nt.Cross(t), ms = ns.Cross(t);
+                mt = mt.Dot(ns) > 0 ? -mt : mt;
+                ms = ms.Dot(nt) > 0 ? -ms : ms;
+                Vec3 s0 = p + (mt * d1), s1 = p + (ms * d2);
+                Vec3 normal = (s1 - s0).Cross(t).Normalized();
+                cut = ConvexPolyhedron.Clip(cut, s0, normal.Dot(nt + ns) > 0 ? normal : -normal);
+            }
+
+            Assert.Equal(ConvexPolyhedron.Volume(cut), bevel.MassProperties.Volume, 1e-10);
+            Assert.Equal(cut.Count, bevel.Faces.Count);
+            Assert.Contains(Faces.Of("chamfer").Role(FaceRole.Chamfer).Select(bevel), f => f.Loops[0].Coedges.Count == 5);
+        }
+    }
+
+    [Fact]
+    public void Fillets_meeting_at_an_asymmetric_corner_remove_both_wedges()
+    {
+        // Near the corner the rounded body is the body less each fillet's wedge (the region
+        // between the two faces and the fillet cylinder, extended along the edge): sample points
+        // and compare with the result's own point classification.
+        const double r = 0.3;
+        (Solid body, EdgeQuery corner, Vertex at) = Trapezoid();
+        Solid round = Valid(body.Fillet(corner, r));
+        Assert.Contains(round.Edges, e => e.Curve is EllipseGeom);
+        AssertTangentAcrossBlends(round);
+
+        // The blend that runs on past the other's end has a five-sided face.
+        Assert.Contains(Faces.Of("fillet").Role(FaceRole.Fillet).Select(round), f => f.Loops[0].Coedges.Count == 5);
+
+        var inside = new Boolean.SolidClassifier(round.Faces, round.Tolerance.Linear);
+        var original = new Boolean.SolidClassifier(body.Faces, body.Tolerance.Linear);
+        var wedges = corner.Select(body).Select(e => EdgeTreatmentFuzzTests.Wedge.Of(body, e, r)).ToList();
+        var rng = new Random(7);
+        int compared = 0, removed = 0;
+        for (int i = 0; i < 4000; i++)
+        {
+            // A box reaching 1.5r into the material from the corner (−x, −y, −z) and 0.3r out of it.
+            Vec3 x = at.Point + (new Vec3(rng.NextDouble() - 0.85, rng.NextDouble() - 0.85, rng.NextDouble() - 0.85) * (1.8 * r));
+            if (body.Faces.Any(f => f.Surface.DistanceTo(x) < 1e-4) || wedges.Any(w => w.NearBoundary(x)))
+            {
+                continue;
+            }
+
+            bool expected = original.Contains(x) && !wedges.Any(w => w.Contains(x));
+            Assert.True(expected == inside.Contains(x), $"{x}: expected {(expected ? "inside" : "outside")}");
+            compared++;
+            removed += original.Contains(x) && !expected ? 1 : 0;
+        }
+
+        Assert.True(compared > 3000 && removed > 50, $"{compared} points compared, {removed} removed");
+    }
+
     [Fact]
     public void Vertical_then_top_edges_round_like_a_capped_rounded_rectangle()
     {

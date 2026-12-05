@@ -114,7 +114,7 @@ public class EdgeTreatmentFuzzTests(ITestOutputHelper output)
                 continue;
             }
 
-            List<List<Vec3>> cut = [.. prism.Faces.Select(f => f.Loops[0].Coedges.Select(c => c.StartVertex.Point).ToList())];
+            List<List<Vec3>> cut = ConvexPolyhedron.Of(prism);
             foreach (Edge e in prism.Edges)
             {
                 IReadOnlyList<Face> f = prism.FacesOf(e);
@@ -125,11 +125,11 @@ public class EdgeTreatmentFuzzTests(ITestOutputHelper output)
                 m1 = m1.Dot(n0) > 0 ? -m1 : m1;
                 Vec3 s0 = p + (m0 * d), s1 = p + (m1 * d);
                 Vec3 normal = (s1 - s0).Cross(t).Normalized();
-                cut = Clip(cut, s0, normal.Dot(n0 + n1) > 0 ? normal : -normal);
+                cut = ConvexPolyhedron.Clip(cut, s0, normal.Dot(n0 + n1) > 0 ? normal : -normal);
             }
 
             ValidationReport report = bevel.Validate();
-            double expected = PolyhedronVolume(cut);
+            double expected = ConvexPolyhedron.Volume(cut);
             double dv = Math.Abs(expected - bevel.MassProperties.Volume);
             if (!report.IsValid || dv > 1e-9 * expected || cut.Count != bevel.Faces.Count)
             {
@@ -144,56 +144,183 @@ public class EdgeTreatmentFuzzTests(ITestOutputHelper output)
         Assert.True(compared > count / 2, $"only {compared} of {count} cases compared");
     }
 
-    /// <summary>
-    /// Clips a convex polyhedron (faces counter-clockwise seen from outside) to the half-space
-    /// (x − p)·n ≤ 0, closing it with the polygon of the cut points.
-    /// </summary>
-    private static List<List<Vec3>> Clip(List<List<Vec3>> faces, Vec3 p, Vec3 n)
+    [Fact]
+    public void Treatments_of_random_edges_of_random_convex_polyhedra_match_the_cut_body()
     {
-        var result = new List<List<Vec3>>();
-        var cap = new List<Vec3>();
-        foreach (List<Vec3> f in faces)
+        // A box with corners sliced off has faces meeting at many angles, so the corners of a
+        // random selection of edges are run-outs, symmetric and asymmetric mitres and three-edge
+        // corners. A chamfered convex body is the body clipped by the chamfer planes; a filleted
+        // one is the body less each fillet's wedge and, where three fillets meet, less what lies
+        // beyond the sphere past all three fillets' end planes: checked at points near the corners
+        // (those within 1e-4 of a surface are skipped, inside the point classifier's own margin).
+        int count = Cases(60), compared = 0, asymmetric = 0;
+        var failures = new List<string>();
+        for (int i = 0; i < count; i++)
         {
-            var kept = new List<Vec3>();
-            for (int i = 0; i < f.Count; i++)
+            int seed = 73000 + i;
+            var r = new Random(seed);
+            // Slice until every edge is long enough for the treatments at both its ends.
+            List<List<Vec3>> poly = [];
+            Solid? body = null;
+            for (int attempt = 0; attempt < 50 && body is null; attempt++)
             {
-                Vec3 a = f[i], b = f[(i + 1) % f.Count];
-                double da = (a - p).Dot(n), db = (b - p).Dot(n);
-                if (da <= 0)
+                poly = ConvexPolyhedron.Of(Primitives.Box(new Vec3(-1, -1, -1), new Vec3(1, 1, 1)));
+                for (int k = r.Next(2, 6); k > 0; k--)
                 {
-                    kept.Add(a);
+                    Vec3 n = new Vec3(Uniform(r, -1, 1), Uniform(r, -1, 1), Uniform(r, -1, 1)).Normalized();
+                    poly = ConvexPolyhedron.Clip(poly, n * Uniform(r, 0.75, 1.1), n);
                 }
 
-                if ((da < 0 && db > 0) || (da > 0 && db < 0))
+                try
                 {
-                    Vec3 x = a + ((b - a) * (da / (da - db)));
-                    kept.Add(x);
-                    cap.Add(x);
+                    Solid s = ConvexPolyhedron.ToSolid(poly, "body");
+                    if (s.Edges.Min(e => (e.End.Point - e.Start.Point).Length) >= 0.25 && s.Vertices.All(v => s.Edges.Count(e => e.Start == v || e.End == v) == 3))
+                    {
+                        body = s;
+                    }
+                }
+                catch (ModelingException)
+                {
                 }
             }
 
-            if (kept.Count >= 3)
+            if (body is null)
             {
-                result.Add(kept);
+                continue;
             }
+
+            HashSet<Edge> picked = [.. body.Edges.Where(_ => r.Next(3) != 0)];
+            EdgeQuery edges = Edges.All.Where(picked.Contains);
+            bool fillet = r.Next(2) == 0;
+            double d1 = Uniform(r, 0.04, 0.1), d2 = fillet ? d1 : Uniform(r, 0.04, 0.1);
+            Solid result;
+            try
+            {
+                result = fillet ? body.Fillet(edges, d1) : body.Chamfer(edges, d1, d2);
+            }
+            catch (UnsupportedGeometryException e)
+            {
+                output.WriteLine($"seed {seed}: unsupported: {e.Message}");
+                continue;
+            }
+            catch (ModelingException e)
+            {
+                failures.Add($"seed {seed}: {e.GetType().Name}: {e.Message}");
+                continue;
+            }
+
+            ValidationReport report = result.Validate();
+            if (!report.IsValid)
+            {
+                failures.Add($"seed {seed}: invalid: {report}");
+                continue;
+            }
+
+            asymmetric += result.Faces.Count(f => f.Lineage?.Role is FaceRole.Fillet or FaceRole.Chamfer && f.Loops[0].Coedges.Count == 5) > 0 ? 1 : 0;
+            if (!fillet)
+            {
+                List<List<Vec3>> cut = poly;
+                foreach (Edge e in picked)
+                {
+                    IReadOnlyList<Face> f = body.FacesOf(e);
+                    Vec3 p = e.PointAtFraction(0.5), t = (e.End.Point - e.Start.Point).Normalized();
+                    Vec3 n0 = Outward(f[0], p), n1 = Outward(f[1], p);
+                    Vec3 m0 = n0.Cross(t), m1 = n1.Cross(t);
+                    m0 = m0.Dot(n1) > 0 ? -m0 : m0;
+                    m1 = m1.Dot(n0) > 0 ? -m1 : m1;
+                    Vec3 s0 = p + (m0 * d1), s1 = p + (m1 * d2);
+                    Vec3 normal = (s1 - s0).Cross(t).Normalized();
+                    cut = ConvexPolyhedron.Clip(cut, s0, normal.Dot(n0 + n1) > 0 ? normal : -normal);
+                }
+
+                double expected = ConvexPolyhedron.Volume(cut), dv = Math.Abs(expected - result.MassProperties.Volume);
+                if (dv > 1e-9 * expected || cut.Count != result.Faces.Count)
+                {
+                    failures.Add($"seed {seed}: chamfer volume off by {dv:G3}, faces {result.Faces.Count} vs {cut.Count}");
+                }
+            }
+            else
+            {
+                var inside = new Boolean.SolidClassifier(result.Faces, result.Tolerance.Linear);
+                var original = new Boolean.SolidClassifier(body.Faces, body.Tolerance.Linear);
+                var wedges = picked.Select(e => Wedge.Of(body, e, d1)).ToList();
+                var balls = new List<(Vec3 O, Vec3[] T)>();
+                foreach (Vertex v in body.Vertices)
+                {
+                    List<Edge> at = [.. body.Edges.Where(e => e.Start == v || e.End == v)];
+                    if (at.All(picked.Contains))
+                    {
+                        // O is r inside all three planes: nᵢ·(O − V) = −r.
+                        Vec3[] n = [.. body.Faces.Where(f => f.Surface.DistanceTo(v.Point) < 1e-9).Select(f => Outward(f, v.Point))];
+                        double det = n[0].Dot(n[1].Cross(n[2]));
+                        Vec3 o = v.Point - (((n[1].Cross(n[2])) + (n[2].Cross(n[0])) + (n[0].Cross(n[1]))) * (d1 / det));
+                        balls.Add((o, [.. at.Select(e => (v.Point - (e.Start == v ? e.End : e.Start).Point).Normalized())]));
+                    }
+                }
+
+                bool InBall((Vec3 O, Vec3[] T) b, Vec3 x) => b.T.All(t => (x - b.O).Dot(t) > 0) && (x - b.O).Length > d1;
+                bool NearBall((Vec3 O, Vec3[] T) b, Vec3 x) => b.T.Any(t => Math.Abs((x - b.O).Dot(t)) < 1e-4) || Math.Abs((x - b.O).Length - d1) < 1e-4;
+                foreach (Vertex v in body.Vertices)
+                {
+                    for (int k = 0; k < 40; k++)
+                    {
+                        Vec3 x = v.Point + (new Vec3(Uniform(r, -1, 1), Uniform(r, -1, 1), Uniform(r, -1, 1)) * (2 * d1));
+                        if (body.Faces.Any(f => f.Surface.DistanceTo(x) < 1e-4) || wedges.Any(w => w.NearBoundary(x)) || balls.Any(b => NearBall(b, x)))
+                        {
+                            continue;
+                        }
+
+                        bool expected = original.Contains(x) && !wedges.Any(w => w.Contains(x)) && !balls.Any(b => InBall(b, x));
+                        if (expected != inside.Contains(x))
+                        {
+                            failures.Add($"seed {seed}: {x} should be {(expected ? "inside" : "outside")}");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            compared++;
         }
 
-        if (cap.Count >= 3)
-        {
-            // Order the cut points counter-clockwise about n (the cap's outward normal).
-            Vec3 c = cap.Aggregate(Vec3.Zero, (s, x) => s + x) * (1.0 / cap.Count);
-            Vec3 u = (cap[0] - c).Normalized(), w = n.Cross(u);
-            result.Add([.. cap.Distinct().OrderBy(x => Math.Atan2((x - c).Dot(w), (x - c).Dot(u)))]);
-        }
-
-        return result;
+        output.WriteLine($"{compared} of {count} cases compared, {asymmetric} with asymmetric corners.");
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        Assert.True(compared > count / 3 && asymmetric > count / 10, $"only {compared} of {count} cases compared, {asymmetric} asymmetric");
     }
 
-    /// <summary>The volume of a closed polyhedron by the divergence theorem over fanned triangles.</summary>
-    private static double PolyhedronVolume(List<List<Vec3>> faces) =>
-        faces.Sum(f => Enumerable.Range(1, f.Count - 2).Sum(i => f[0].Dot(f[i].Cross(f[i + 1])))) / 6;
+    /// <summary>The material a convex fillet of radius r removes along an edge between two planes, extended along the edge's line.</summary>
+    internal sealed record Wedge(Vec3 P, Vec3 T, Vec3 Na, Vec3 Nb, Vec3 C, double R)
+    {
+        public static Wedge Of(Solid s, Edge e, double r)
+        {
+            IReadOnlyList<Face> f = s.FacesOf(e);
+            Vec3 p = e.Start.Point, na = Outward(f[0], p), nb = Outward(f[1], p);
+            return new Wedge(p, (e.End.Point - e.Start.Point).Normalized(), na, nb, p - ((na + nb) * (r / (1 + na.Dot(nb)))), r);
+        }
 
-    private static Vec3 Outward(Face f, Vec3 p)
+        /// <summary>The coordinates of x − C on (Na, Nb) across the edge, and the distance from the axis.</summary>
+        private (double A, double B, double D) Section(Vec3 x)
+        {
+            Vec3 d = x - C;
+            d -= T * d.Dot(T);
+            double g = Na.Dot(Nb), det = 1 - (g * g), da = d.Dot(Na), db = d.Dot(Nb);
+            return ((da - (g * db)) / det, (db - (g * da)) / det, d.Length);
+        }
+
+        public bool Contains(Vec3 x)
+        {
+            (double a, double b, double d) = Section(x);
+            return a > 0 && b > 0 && d > R;
+        }
+
+        public bool NearBoundary(Vec3 x)
+        {
+            (double a, double b, double d) = Section(x);
+            return Math.Abs(a) < 1e-4 || Math.Abs(b) < 1e-4 || Math.Abs(d - R) < 1e-4;
+        }
+    }
+
+    internal static Vec3 Outward(Face f, Vec3 p)
     {
         (double u, double v) = f.Surface.Project(p);
         return f.OutwardNormal(u, v);
