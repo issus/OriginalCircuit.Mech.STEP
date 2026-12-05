@@ -441,6 +441,82 @@ public sealed class SmdPackageTests
         ComponentBodyTests.AssertExportsCleanly(so4);
     }
 
+    // ---- Nexperia SOT1023A: LFPAK56 -------------------------------------------------------------
+
+    private static Solid Lfpak56Moulding() => MouldedBody(Profile.Rect(4.60, 5.10), 0, 1.00, 0.50, 5, 0.10);
+
+    /// <summary>
+    /// The LFPAK56 mounting base (the drain, pin 5): a c1 = 0.27 slab on the seating plane,
+    /// exposed under the body for D1 = 3.7 back from the tab end and E1 = 3.6 wide, and running
+    /// out of the body as the tab 0.40 long (H − D − L) and b1 = 4.015 wide, with three rounded
+    /// slots b2 = 0.85 wide at 1.27 pitch across the body edge. The slots' 0.56 length and their
+    /// place are measured off the bottom view; the plastic fills them under the body.
+    /// </summary>
+    private static Solid Lfpak56Base()
+    {
+        Profile outline = Profile.Polygon([new(-1.0, -1.8), new(2.3, -1.8), new(2.3, -2.0075), new(2.7, -2.0075),
+            new(2.7, 2.0075), new(2.3, 2.0075), new(2.3, 1.8), new(-1.0, 1.8)]);
+        foreach (double y in (double[])[-1.27, 0, 1.27])
+        {
+            outline = outline.WithHole(Profile.RoundedRect(0.56, 0.85, 0.15, new Vec2(2.12, y)));
+        }
+
+        return Feature.Extrude(outline, Workplane.XY, 0.27, new ExtrudeOptions(Name: "mounting base"));
+    }
+
+    /// <summary>
+    /// Nexperia SOT1023A (LFPAK56): a 4.60 × 5.10 body 1.00 tall, drafted 5° both ways from a
+    /// parting line 0.50 up (read off detail X, as is the 0.61 height where the leads leave),
+    /// four 0.425 × 0.22 gull-wing leads at 1.27 pitch on one side reaching L = 1.05 beyond it,
+    /// and the mounting base under the body and out the other side as the drain tab. The drawing
+    /// has the leads along the bottom with pin 1 on the left; turned a quarter clockwise into IPC
+    /// orientation they leave the left side with pin 1 at the top and the tab is on the right.
+    /// The pin-1 dimple (Ø0.8) is measured off the top view.
+    /// </summary>
+    internal static Part Lfpak56()
+    {
+        Solid mounting = Lfpak56Base();
+        Solid body = Lfpak56Moulding().Subtract(mounting).Dimple(Workplane.XY.Offset(1.00).MovedTo(new Vec2(0, 1.92)), 0.80, 0.05, "pin1");
+        Solid lead = TurnedZ(GullWingLead(2.0, 0.61, 3.35, 0.22, 0.425, 0.15, 0.2), 180);
+        Part part = new Part("LFPAK56-SOT1023A").Add("body", body, Epoxy);
+        for (int i = 0; i < 4; i++)
+        {
+            part = part.Add($"pin{i + 1}", lead.Translated(new Vec3(0, 1.905 - (1.27 * i), 0)), Tin);
+        }
+
+        return part.Add("pin5", mounting, Tin);
+    }
+
+    [Fact]
+    public void Lfpak56_has_four_leads_on_one_side_and_a_slotted_drain_tab_on_the_other()
+    {
+        Part lfpak = Lfpak56();
+        Assert.Equal(6, lfpak.Bodies.Count);
+
+        // H = 6.05 from the lead tips to the tab end; the body is 5.10 wide and 1.00 tall.
+        ComponentBodyTests.AssertBounds(lfpak, new Vec3(-3.35, -2.55, 0), new Vec3(2.70, 2.55, 1.00));
+        AssertPinAt(lfpak, 1, null, 1.905);
+        AssertPinAt(lfpak, 4, null, -1.905);
+        Assert.True(Enumerable.Range(1, 4).All(p => PinBounds(lfpak, p).Max.X < -1.99));
+        Assert.Equal(0.425, PinBounds(lfpak, 2).Size.Y, 1e-9);
+
+        // The base: its outline less the three slots, 0.27 thick; the plastic is the moulding
+        // less what the base takes out of it, less the dimple.
+        double slot = (0.56 * 0.85) - ((4 - Math.PI) * 0.15 * 0.15);
+        double area = (3.3 * 3.6) + (0.4 * 4.015) - (3 * slot);
+        Solid mounting = Body(lfpak, "pin5");
+        Assert.Equal(area * 0.27, mounting.MassProperties.Volume, 1e-10);
+        Assert.Equal(4.015, mounting.Bounds.Size.Y, 1e-9);
+        Solid moulding = Lfpak56Moulding();
+        double taken = moulding.Intersect(mounting).MassProperties.Volume;
+        // Under the body: 3.3 × 3.6 less the slots (all but 0.10 of their length is inside),
+        // less the sliver the 5° draft of the end face leaves outside (at most 0.044 deep).
+        double under = ((3.3 * 3.6) - (3 * (slot - (0.10 * 0.85)))) * 0.27;
+        Assert.True(taken < under && taken > under - (0.044 * 3.6 * 0.27), $"the base takes {taken} of {under} out of the moulding");
+        Assert.Equal(moulding.MassProperties.Volume - taken - DimpleVolume(0.80, 0.05), Body(lfpak).MassProperties.Volume, 1e-9);
+        ComponentBodyTests.AssertExportsCleanly(lfpak);
+    }
+
     // ---- Infineon (IR) PQFN 2x2: 6-lead dual flat no-lead ----------------------------------------
 
     /// <summary>
