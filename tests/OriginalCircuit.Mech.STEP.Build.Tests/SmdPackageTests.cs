@@ -314,6 +314,63 @@ public sealed class SmdPackageTests
         ComponentBodyTests.AssertExportsCleanly(tssop);
     }
 
+    // ---- Nexperia SOT108-1: SO-14 -----------------------------------------------------------------
+
+    private const double SoTop = 1.65, SoStandoff = 0.175, SoParting = 0.55;
+
+    /// <summary>The SO-14 outline: 3.90 × 8.65 with 0.30 corner radii (inferred).</summary>
+    private static Profile So14Outline => Profile.RoundedRect(3.90, 8.65, 0.30);
+
+    private static ExtrudeOptions So14Mould => new(Draft: Angle.Deg(6), NeutralOffset: SoParting - SoStandoff, Name: "body");
+
+    /// <summary>
+    /// The SO-14 body as a mould leaves it: the rounded outline drafted 6° both ways from the
+    /// parting line, then its top and bottom perimeters rounded (0.08 and 0.05) by filleting the
+    /// edges of the finished body. Draft, corner radii and rounds are inferred.
+    /// </summary>
+    private static Solid So14Body() =>
+        Feature.Extrude(So14Outline, Workplane.XY.Offset(SoStandoff), SoTop - SoStandoff, So14Mould)
+            .Fillet(Edges.Of(Faces.Of("body").Role(FaceRole.EndCap)), 0.08, "top round")
+            .Fillet(Edges.Of(Faces.Of("body").Role(FaceRole.StartCap)), 0.05, "bottom round");
+
+    /// <summary>
+    /// Nexperia SOT108-1 (JEDEC MS-012), SO-14: an 8.65 × 3.90 body 1.475 thick on a 0.175
+    /// standoff (1.65 seated, under the 1.75 maximum), fourteen 0.41 gull-wing leads 0.20 thick
+    /// at 1.27 pitch spanning 6.00, and a pin-1 dimple. Body, pitch, span and lead width are the
+    /// drawing's nominal values; the parting-line height and lead bends are inferred.
+    /// </summary>
+    internal static Part So14()
+    {
+        Solid body = So14Body().Dimple(Workplane.XY.Offset(SoTop).MovedTo(new Vec2(-1.05, 3.45)), 0.80, 0.05, "pin1");
+        Solid lead = GullWingLead(1.85, SoParting, 3.00, 0.20, 0.41, 0.15, 0.20);
+        return AddPins(new Part("SO-14-SOT108-1").Add("body", body, Epoxy), DualPins(_ => lead, 7, 1.27), Tin);
+    }
+
+    [Fact]
+    public void So14_has_a_drafted_body_with_rounded_corners_and_filleted_edges()
+    {
+        Part so = So14();
+        Assert.Equal(15, so.Bodies.Count);
+        ComponentBodyTests.AssertBounds(so, new Vec3(-3.0, -4.325, 0), new Vec3(3.0, 4.325, SoTop));
+        AssertPinAt(so, 1, null, 3.81);
+        AssertPinAt(so, 7, null, -3.81);
+        AssertPinAt(so, 8, null, -3.81);
+        AssertPinAt(so, 14, null, 3.81);
+        Assert.True(PinBounds(so, 1).Center.X < 0 && PinBounds(so, 8).Center.X > 0);
+        Assert.Equal(0.41, PinBounds(so, 1).Size.Y, 1e-9);
+
+        // Filleting the finished body's edges gives the body the extruder makes with cap fillets:
+        // cylinders along the straight edges, tori round the drafted corners, top and bottom.
+        Solid capped = Feature.Extrude(So14Outline, Workplane.XY.Offset(SoStandoff), SoTop - SoStandoff,
+            So14Mould with { StartEdges = EdgeTreatment.Fillet(0.05), EndEdges = EdgeTreatment.Fillet(0.08) });
+        Solid body = Body(so);
+        Assert.Equal(capped.MassProperties.Volume - DimpleVolume(0.80, 0.05), body.MassProperties.Volume, 1e-9);
+        Assert.Equal(8, body.Faces.Count(f => f.Surface is TorusGeom));
+        Assert.Equal(4, Faces.Of("top round").Role(FaceRole.Fillet).Select(body).Count(f => f.Surface is CylinderGeom));
+        Assert.Equal(4, Faces.Of("bottom round").Role(FaceRole.Fillet).Select(body).Count(f => f.Surface is CylinderGeom));
+        ComponentBodyTests.AssertExportsCleanly(so);
+    }
+
     // ---- TI DBV0006A / DBV0005A: SOT-23-6 and SOT-23-5 ----------------------------------------------
 
     /// <summary>
