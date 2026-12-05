@@ -20,15 +20,17 @@ internal enum Placement
 /// <remarks>
 /// <para>The work is done in phases, each over all faces before the next begins:</para>
 /// <list type="number">
-/// <item>Intersection: for every pair of faces whose boxes overlap, planar pairs give the
-/// segments of their planes' common line that lie in both faces (cut curves); coplanar pairs
-/// exchange their boundaries (imprints).</item>
+/// <item>Intersection: for every pair of faces whose boxes overlap, the surfaces' exact
+/// intersection curves (<see cref="SurfaceIntersect"/>; for two planes their common line) are
+/// clipped to the stretches lying in both faces (cut curves); faces on one surface exchange their
+/// boundaries (imprints).</item>
 /// <item>Crossings: in each face, the points where its curves (own edges, cut curves, imprints)
 /// cross are added to the vertex pool.</item>
 /// <item>Splitting: every curve is split at every pooled vertex that lies on it. Because this
 /// is global, an edge shared by two faces, or a cut curve shared by the two faces it came from,
 /// is split identically for both, and pieces that coincide are one edge.</item>
-/// <item>Arrangement: each planar face is traced into fragments along its pieces.</item>
+/// <item>Arrangement: each face is traced into fragments along its pieces, in its
+/// <see cref="SurfaceChart"/>.</item>
 /// </list>
 /// <para>
 /// Every computed point goes through one vertex pool that merges points within the linear
@@ -78,7 +80,7 @@ internal sealed class BooleanEngine
             [.. fragments.Where(x => x.Body == 1).SelectMany(x => x.Fragments)]);
     }
 
-    /// <summary>The other body's faces lying in the same plane as a face (for ON tests).</summary>
+    /// <summary>The other body's faces lying on the same surface as a face (for ON tests).</summary>
     public IReadOnlyList<Face> CoplanarWith(Face face) =>
         _infoOf.TryGetValue(face, out FaceInfo? info) ? info.Coplanar.Select(c => c.Face).ToList() : [];
 
@@ -107,11 +109,9 @@ internal sealed class BooleanEngine
                 info.Loops.Add(entries);
             }
 
-            if (face.Surface is PlaneGeom plane)
-            {
-                info.Plane = plane;
-                info.Polygons = FaceUv.LoopPolygons(face, 512);
-            }
+            info.Plane = face.Surface as PlaneGeom;
+            info.Chart = SurfaceChart.For(face);
+            info.Polygons = ChartPolygons(face, info.Chart, 512);
 
             _faces.Add(info);
             _infoOf[face] = info;
@@ -139,16 +139,290 @@ internal sealed class BooleanEngine
                     continue;
                 }
 
-                if (coplanarOnly || thin || Separated(fa, fb) || Separated(fb, fa))
+                if (SurfaceIntersect.SameSurface(fa.Face.Surface, fb.Face.Surface, _tol))
+                {
+                    Cosurface(fa, fb);
+                    continue;
+                }
+
+                if (coplanarOnly)
                 {
                     continue;
                 }
 
-                FaceInfo curved = fa.Plane is null ? fa : fb;
-                throw new UnsupportedGeometryException(
-                    $"Boolean: {fa.Face} meets {fb.Face}; intersections involving {curved.Face.Surface.GetType().Name.Replace("Geom", string.Empty, StringComparison.Ordinal).ToLowerInvariant()} faces are not supported yet.");
+                SurfaceIntersection? ssi = SurfaceIntersect.Intersect(fa.Face.Surface, fb.Face.Surface, _tol);
+                if (ssi is null)
+                {
+                    if (thin || Separated(fa, fb) || Separated(fb, fa) || EnvelopeSeparated(fa, fb) || EnvelopeSeparated(fb, fa))
+                    {
+                        continue;
+                    }
+
+                    throw new UnsupportedGeometryException(
+                        $"Boolean: {fa.Face} meets {fb.Face}; intersections of {Kind(fa)} and {Kind(fb)} faces in this position are not supported yet.");
+                }
+
+                foreach (CurveGeom carrier in ssi.Curves)
+                {
+                    Clip(fa, fb, carrier);
+                }
+
+                foreach (Vec3 p in ssi.Points)
+                {
+                    if (InOrOn(fa, p) && InOrOn(fb, p))
+                    {
+                        _pool.Add(p);
+                    }
+                }
             }
         }
+    }
+
+    private static string Kind(FaceInfo f) =>
+        f.Face.Surface.GetType().Name.Replace("Geom", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+
+    /// <summary>Two faces on one surface: each splits the other along its boundary.</summary>
+    private static void Cosurface(FaceInfo fa, FaceInfo fb)
+    {
+        fa.Coplanar.Add(fb);
+        fb.Coplanar.Add(fa);
+        fa.Imprints.AddRange(fb.Loops.SelectMany(l => l).Select(x => x.Curve));
+        fb.Imprints.AddRange(fa.Loops.SelectMany(l => l).Select(x => x.Curve));
+    }
+
+    /// <summary>
+    /// Cuts both faces along the stretches of an intersection carrier that lie in both. The
+    /// carrier is broken wherever it crosses either face's boundary or passes through a boundary
+    /// vertex, and each stretch between breaks is kept when its middle is in (or on the boundary
+    /// of) both faces. A closed carrier with no breaks lying in both is cut into three arcs.
+    /// </summary>
+    private void Clip(FaceInfo fa, FaceInfo fb, CurveGeom carrier)
+    {
+        bool periodic = carrier.Period > 0;
+        (double, double) span = periodic ? (0, carrier.Period) : (double.NegativeInfinity, double.PositiveInfinity);
+        var breaks = new List<(double T, Vec3 P)>();
+        foreach (FaceInfo f in (ReadOnlySpan<FaceInfo>)[fa, fb])
+        {
+            foreach (BCurve b in f.Loops.SelectMany(l => l).Select(x => x.Curve).Distinct())
+            {
+                foreach (Vec3 p in CurveIntersect.Crossings(carrier, span, b.Curve, (b.T0, b.T1), _tol))
+                {
+                    if (b.ParameterOn(p, _tol * 10) is not null)
+                    {
+                        breaks.Add((carrier.ParameterOf(p), p));
+                    }
+                }
+
+                foreach (BVertex v in (ReadOnlySpan<BVertex>)[b.Start, b.End])
+                {
+                    if (carrier.DistanceTo(v.P) <= _tol)
+                    {
+                        breaks.Add((carrier.ParameterOf(v.P), v.P));
+                    }
+                }
+            }
+        }
+
+        if (periodic)
+        {
+            breaks = [.. breaks.Select(x => (BCurve.Mod(x.T, carrier.Period), x.P))];
+        }
+
+        breaks.Sort((x, y) => x.T.CompareTo(y.T));
+        var distinct = new List<(double T, Vec3 P)>();
+        foreach ((double T, Vec3 P) x in breaks)
+        {
+            if (distinct.Count == 0 || x.P.DistanceTo(distinct[^1].P) > _tol)
+            {
+                distinct.Add(x);
+            }
+        }
+
+        if (periodic && distinct.Count > 1 && distinct[0].P.DistanceTo(distinct[^1].P) <= _tol)
+        {
+            distinct.RemoveAt(distinct.Count - 1);
+        }
+
+        foreach ((double _, Vec3 p) in distinct)
+        {
+            if (InOrOn(fa, p) && InOrOn(fb, p))
+            {
+                _pool.Add(p);
+            }
+        }
+
+        var intervals = new List<(double S0, double S1)>();
+        if (periodic && distinct.Count == 0)
+        {
+            if (InOrOn(fa, carrier.Evaluate(0)) && InOrOn(fb, carrier.Evaluate(0)))
+            {
+                double third = carrier.Period / 3;
+                intervals.AddRange([(0, third), (third, 2 * third), (2 * third, carrier.Period)]);
+            }
+        }
+        else
+        {
+            for (int i = 0; i + 1 < distinct.Count; i++)
+            {
+                intervals.Add((distinct[i].T, distinct[i + 1].T));
+            }
+
+            if (periodic)
+            {
+                intervals.Add((distinct[^1].T, distinct[0].T + carrier.Period));
+            }
+        }
+
+        foreach ((double s0, double s1) in intervals)
+        {
+            Vec3 mid = carrier.Evaluate((s0 + s1) / 2);
+            if (!InOrOn(fa, mid) || !InOrOn(fb, mid))
+            {
+                continue;
+            }
+
+            // Long arcs of a closed carrier are cut into pieces under half a turn.
+            int pieces = periodic ? (int)Math.Ceiling((s1 - s0) / (carrier.Period / 3) - 1e-9) : 1;
+            for (int k = 0; k < pieces; k++)
+            {
+                double t0 = s0 + ((s1 - s0) * k / pieces), t1 = s0 + ((s1 - s0) * (k + 1) / pieces);
+                BVertex v0 = _pool.Add(carrier.Evaluate(t0)), v1 = _pool.Add(carrier.Evaluate(t1));
+                if (ReferenceEquals(v0, v1))
+                {
+                    continue;
+                }
+
+                var cut = new BCurve(carrier, v0, v1, t0, t1, null);
+                _cutCurves.Add(cut);
+                fa.Cuts.Add(cut);
+                fb.Cuts.Add(cut);
+            }
+        }
+    }
+
+    /// <summary>True when a point (on the face's surface) is inside the face or on its boundary.</summary>
+    private bool InOrOn(FaceInfo f, Vec3 p) =>
+        f.Face.Surface.DistanceTo(p) <= _tol * 10 && (OnBoundary(f, p) || InsideFace(f, p));
+
+    /// <summary>
+    /// True when one face lies on a surface of revolution and the other is provably clear of it:
+    /// their ranges of distance from the axis (ρ) or of height along it (z) do not overlap. The
+    /// curved face's ranges follow exactly from its range of v (ρ and z depend on v alone); the
+    /// other face, if planar or a cylinder or cone with a parallel axis, reaches its extremes of z
+    /// and of ρ (its greatest ρ, for a plane) on its boundary, which is sampled.
+    /// </summary>
+    private bool EnvelopeSeparated(FaceInfo rev, FaceInfo other)
+    {
+        SurfaceGeom s = rev.Face.Surface;
+        if (s is PlaneGeom)
+        {
+            return false;
+        }
+
+        SurfaceGeom g = other.Face.Surface;
+        bool parallel = g is CylinderGeom or ConeGeom && Math.Abs(g.Frame.Z.Dot(s.Frame.Z)) >= 1 - 1e-12;
+        if (g is not PlaneGeom && !parallel)
+        {
+            return false;
+        }
+
+        double vmin = double.PositiveInfinity, vmax = double.NegativeInfinity;
+        foreach (Vec2 q in FaceUv.LoopPolygons(rev.Face, 64)[0])
+        {
+            vmin = Math.Min(vmin, q.Y);
+            vmax = Math.Max(vmax, q.Y);
+        }
+
+        (double rlo, double rhi, double zlo, double zhi) = RevolutionRanges(s, vmin, vmax);
+
+        Vec3 o = s.Frame.Origin, axis = s.Frame.Z;
+        double grlo = double.PositiveInfinity, grhi = double.NegativeInfinity, gzlo = double.PositiveInfinity, gzhi = double.NegativeInfinity;
+        foreach (Coedge ce in other.Face.Loops.SelectMany(l => l.Coedges))
+        {
+            Edge e = ce.Edge;
+            int n = Math.Max(e.Curve.SamplePieces(e.T0, e.T1, 64), 1);
+            for (int k = 0; k <= n; k++)
+            {
+                Vec3 d = e.PointAt(e.T0 + ((e.T1 - e.T0) * k / n)) - o;
+                double z = d.Dot(axis), rho = (d - (axis * z)).Length;
+                grlo = Math.Min(grlo, rho);
+                grhi = Math.Max(grhi, rho);
+                gzlo = Math.Min(gzlo, z);
+                gzhi = Math.Max(gzhi, z);
+            }
+        }
+
+        if (g is PlaneGeom)
+        {
+            grlo = 0;
+        }
+
+        // Chords of arcs sampled every π/64 fall inside the arc by under 1.3e-3 of its radius.
+        double margin = (other.Box.Size.Length * 1.3e-3) + (_tol * 10);
+        return grhi + margin < rlo || grlo - margin > rhi || gzhi + margin < zlo || gzlo - margin > zhi;
+    }
+
+    /// <summary>The ranges of ρ and z (about the surface's own axis) over the band v ∈ [v₀, v₁].</summary>
+    private static (double RhoMin, double RhoMax, double ZMin, double ZMax) RevolutionRanges(SurfaceGeom s, double v0, double v1)
+    {
+        switch (s)
+        {
+            case CylinderGeom c:
+                return (c.Radius, c.Radius, v0, v1);
+            case ConeGeom k:
+            {
+                double r0 = k.Radius + (v0 * Math.Tan(k.SemiAngle)), r1 = k.Radius + (v1 * Math.Tan(k.SemiAngle));
+                return (Math.Min(r0, r1), Math.Max(r0, r1), v0, v1);
+            }
+
+            case SphereGeom sp:
+            {
+                // ρ = R·cos v peaks at v = 0; z = R·sin v rises with v.
+                double rmax = v0 <= 0 && v1 >= 0 ? sp.Radius : sp.Radius * Math.Max(Math.Cos(v0), Math.Cos(v1));
+                return (sp.Radius * Math.Min(Math.Cos(v0), Math.Cos(v1)), rmax, sp.Radius * Math.Sin(v0), sp.Radius * Math.Sin(v1));
+            }
+
+            case TorusGeom t:
+            {
+                // ρ = R + r·cos v and z = r·sin v: extremes at the ends or where v is a multiple of π/2.
+                var vs = new List<double> { v0, v1 };
+                for (double k = Math.Ceiling(v0 / (Math.PI / 2)); k * Math.PI / 2 <= v1; k++)
+                {
+                    vs.Add(k * Math.PI / 2);
+                }
+
+                return (vs.Min(v => t.MajorRadius + (t.MinorRadius * Math.Cos(v))), vs.Max(v => t.MajorRadius + (t.MinorRadius * Math.Cos(v))),
+                        vs.Min(v => t.MinorRadius * Math.Sin(v)), vs.Max(v => t.MinorRadius * Math.Sin(v)));
+            }
+
+            default:
+                return (double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity);
+        }
+    }
+
+    /// <summary>A face's loops as polygons in its chart (curved edges sampled finely).</summary>
+    private static List<List<Vec2>> ChartPolygons(Face face, SurfaceChart chart, int piecesPerHalfTurn)
+    {
+        var result = new List<List<Vec2>>(face.Loops.Count);
+        foreach (Loop loop in face.Loops)
+        {
+            var poly = new List<Vec2>();
+            foreach (Coedge ce in loop.Coedges)
+            {
+                Edge e = ce.Edge;
+                int pieces = e.Curve.SamplePieces(e.T0, e.T1, piecesPerHalfTurn);
+                for (int k = 0; k < pieces; k++)
+                {
+                    double f = (double)k / pieces;
+                    double t = ce.SameSense ? e.T0 + ((e.T1 - e.T0) * f) : e.T1 - ((e.T1 - e.T0) * f);
+                    poly.Add(chart.To2D(e.PointAt(t)));
+                }
+            }
+
+            result.Add(poly);
+        }
+
+        return result;
     }
 
     /// <summary>True when one face is planar and the other face's box lies on one side of its plane.</summary>
@@ -183,10 +457,7 @@ internal sealed class BooleanEngine
         {
             if (coplanar)
             {
-                fa.Coplanar.Add(fb);
-                fb.Coplanar.Add(fa);
-                fa.Imprints.AddRange(fb.Loops.SelectMany(l => l).Select(x => x.Curve));
-                fb.Imprints.AddRange(fa.Loops.SelectMany(l => l).Select(x => x.Curve));
+                Cosurface(fa, fb);
             }
 
             return;
@@ -315,11 +586,13 @@ internal sealed class BooleanEngine
     private bool OnBoundary(FaceInfo f, Vec3 p) =>
         f.Loops.SelectMany(l => l).Any(x => x.Curve.ParameterOn(p, _tol) is not null);
 
-    private static bool InsideFace(FaceInfo f, Vec3 p)
-    {
-        (double u, double v) = f.Plane!.Project(p);
-        return FaceUv.Contains(f.Polygons!, new Vec2(u, v));
-    }
+    private static bool InsideFace(FaceInfo f, Vec3 p) => FaceUv.Contains(f.Polygons!, f.Chart!.To2D(p));
+
+    /// <summary>
+    /// True when a point on a face's surface lies inside the face (an input face of either body;
+    /// for ON tests against the other body's coincident faces).
+    /// </summary>
+    public bool Contains(Face face, Vec3 p) => InsideFace(_infoOf[face], p);
 
     // ---- phase 2: crossings ----------------------------------------------------------------------
 
@@ -353,7 +626,7 @@ internal sealed class BooleanEngine
                     return;
                 }
 
-                foreach (Vec3 p in PlanarIntersect.Crossings(x.Curve, y.Curve, _tol))
+                foreach (Vec3 p in CurveIntersect.Crossings(x.Curve, (x.T0, x.T1), y.Curve, (y.T0, y.T1), _tol))
                 {
                     if (x.ParameterOn(p, _tol * 10) is not null && y.ParameterOn(p, _tol * 10) is not null)
                     {
@@ -465,12 +738,12 @@ internal sealed class BooleanEngine
             }
         }
 
-        List<BVertex> touching = f.Plane is null ? [] : [.. _pool.In(f.Box.Inflate(_tol)).Where(v =>
-            !boundaryVertices(v) && f.Plane.DistanceTo(v.P) <= _tol && InsideFace(f, v.P) && !OnBoundary(f, v.P))];
+        List<BVertex> touching = [.. _pool.In(f.Box.Inflate(_tol)).Where(v =>
+            !boundaryVertices(v) && f.Face.Surface.DistanceTo(v.P) <= _tol && InsideFace(f, v.P) && !OnBoundary(f, v.P))];
         bool boundaryVertices(BVertex v) => loops.Any(l => l.Any(c => ReferenceEquals(c.From, v)));
         if (inner.Count == 0)
         {
-            return [new BFace(f.Face, f.Body, f.Face.Surface, f.Face.SameSense, loops) { TouchingVertices = touching }];
+            return [new BFace(f.Face, f.Body, f.Face.Surface, f.Face.SameSense, loops) { Chart = f.Chart!, TouchingVertices = touching }];
         }
 
         // Drop dangling inner pieces (an end touching nothing else): they bound no region.
@@ -509,10 +782,10 @@ internal sealed class BooleanEngine
 
         if (inner.Count == 0)
         {
-            return [new BFace(f.Face, f.Body, f.Face.Surface, f.Face.SameSense, loops) { TouchingEdges = dangling, TouchingVertices = touching }];
+            return [new BFace(f.Face, f.Body, f.Face.Surface, f.Face.SameSense, loops) { Chart = f.Chart!, TouchingEdges = dangling, TouchingVertices = touching }];
         }
 
-        var frame = new Frame2D(f.Plane!, f.Face.SameSense);
+        SurfaceChart frame = f.Chart!;
         var halfEdges = new List<BCoedge>(loops.SelectMany(l => l));
         foreach (BEdge e in inner)
         {
@@ -522,7 +795,7 @@ internal sealed class BooleanEngine
 
         List<List<BCoedge>> cycles = LoopTracer.Trace(halfEdges, frame);
         return [.. LoopTracer.Regions(cycles, frame, f.Face.ToString()!)
-            .Select(r => new BFace(f.Face, f.Body, f.Face.Surface, f.Face.SameSense, r) { TouchingEdges = dangling, TouchingVertices = touching })];
+            .Select(r => new BFace(f.Face, f.Body, f.Face.Surface, f.Face.SameSense, r) { Chart = frame, TouchingEdges = dangling, TouchingVertices = touching })];
     }
 
     // ---- helpers ---------------------------------------------------------------------------------
@@ -546,6 +819,8 @@ internal sealed class BooleanEngine
         public Box3 Box { get; } = box;
 
         public PlaneGeom? Plane { get; set; }
+
+        public SurfaceChart? Chart { get; set; }
 
         public List<List<Vec2>>? Polygons { get; set; }
 
