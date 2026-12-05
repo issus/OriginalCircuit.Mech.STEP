@@ -1,0 +1,308 @@
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Modeling.Tests;
+
+/// <summary>Fillets and chamfers on the edges of existing solids, checked against closed forms.</summary>
+public class EdgeTreatmentTests
+{
+    // The waste of a fillet of radius r on a right-angled edge: a square of side r less a quarter
+    // disc, area (1 − π/4)r², with its centroid x̄ = r(5/6 − π/4)/(1 − π/4) from each face.
+    private static double Waste(double r) => (1 - (Math.PI / 4)) * r * r;
+
+    private static double WasteCentroid(double r) => r * ((5.0 / 6) - (Math.PI / 4)) / (1 - (Math.PI / 4));
+
+    private static Solid Box(double x0, double y0, double z0, double x1, double y1, double z1) =>
+        Primitives.Box(new Vec3(x0, y0, z0), new Vec3(x1, y1, z1));
+
+    private static Solid Valid(Solid s)
+    {
+        ValidationReport r = s.Validate();
+        Assert.True(r.IsValid, r.ToString());
+        return s;
+    }
+
+    private static FaceQuery Top(string feature = "box") => Faces.Of(feature).Normal(Vec3.UnitZ);
+
+    [Fact]
+    public void A_filleted_box_edge_removes_the_corner_less_a_quarter_disc()
+    {
+        Solid box = Box(-2, -1.5, 0, 2, 1.5, 2);
+        Solid round = Valid(box.Fillet(Edges.Nearest(new Vec3(0, -1.5, 2)).Single(), 0.3));
+        Assert.Equal(box.MassProperties.Volume - (Waste(0.3) * 4), round.MassProperties.Volume, 1e-10);
+
+        Face fillet = Assert.Single(Faces.Of("fillet").Role(FaceRole.Fillet).Select(round));
+        CylinderGeom cyl = Assert.IsType<CylinderGeom>(fillet.Surface);
+        Assert.Equal(0.3, cyl.Radius, 12);
+        Assert.True(cyl.Frame.Origin.ApproximatelyEquals(new Vec3(cyl.Frame.Origin.X, -1.2, 1.7), 1e-12));
+
+        // The fillet ends on the end faces in quarter circles; the area loses 2r and gains πr/2 along the edge.
+        Assert.Equal(2, round.Edges.Count(e => e.Curve is CircleGeom));
+        double area = box.MassProperties.SurfaceArea - (2 * 0.3 * 4) + (Math.PI * 0.3 / 2 * 4) - (2 * Waste(0.3));
+        Assert.Equal(area, round.MassProperties.SurfaceArea, 1e-9);
+    }
+
+    [Fact]
+    public void A_filleted_inside_corner_gains_the_same_section()
+    {
+        // An L: the concave edge along Y at x = 1, z = 1 gets material added.
+        Solid l = Feature.Extrude(Profile.Polygon([new(0, 0), new(3, 0), new(3, 1), new(1, 1), new(1, 3), new(0, 3)]),
+            Workplane.XZ, 2, new ExtrudeOptions(Name: "l"));
+        Solid round = Valid(l.Fillet(Edges.All.Concave().Single(), 0.25));
+        Assert.Equal(l.MassProperties.Volume + (Waste(0.25) * 2), round.MassProperties.Volume, 1e-10);
+        Assert.False(Assert.Single(Faces.Of("fillet").Select(round)).SameSense);
+    }
+
+    [Fact]
+    public void A_chamfered_edge_removes_a_triangular_prism()
+    {
+        Solid box = Box(0, 0, 0, 4, 3, 2);
+        Edge edge = Edges.Nearest(new Vec3(2, 0, 2)).Single().Select(box)[0];
+        Solid bevel = Valid(box.Chamfer(Edges.Nearest(new Vec3(2, 0, 2)), 0.4));
+        Assert.Equal(24 - (0.4 * 0.4 / 2 * 4), bevel.MassProperties.Volume, 1e-10);
+        Assert.IsType<PlaneGeom>(Assert.Single(Faces.Of("chamfer").Role(FaceRole.Chamfer).Select(bevel)).Surface);
+
+        // Unequal: 0.2 down the front face, 0.6 across the top.
+        Solid uneven = Valid(box.Chamfer(Edges.Nearest(new Vec3(2, 0, 2)), 0.6, 0.2, Top()));
+        Assert.Equal(24 - (0.6 * 0.2 / 2 * 4), uneven.MassProperties.Volume, 1e-10);
+        Assert.Equal(2 - 0.2, uneven.Vertices.Where(v => Math.Abs(v.Point.Y) < 1e-12 && v.Point.Z < 2).Max(v => v.Point.Z), 12);
+        Assert.Equal(0.6, uneven.Vertices.Where(v => Math.Abs(v.Point.Z - 2) < 1e-12).Min(v => v.Point.Y), 12);
+        Assert.NotNull(edge);
+    }
+
+    [Fact]
+    public void Top_edges_of_a_box_meet_in_mitred_ellipses()
+    {
+        // The waste swept round the top, mitred at the corners: area × the length of the path of
+        // its centroid, which runs x̄ inside the outline.
+        const double a = 4, b = 3, r = 0.4;
+        Solid box = Box(-a / 2, -b / 2, 0, a / 2, b / 2, 1);
+        Solid round = Valid(box.Fillet(Edges.Of(Top()), r));
+        double path = 2 * (a + b - (4 * WasteCentroid(r)));
+        Assert.Equal(box.MassProperties.Volume - (Waste(r) * path), round.MassProperties.Volume, 1e-10);
+        Assert.Equal(4, round.Edges.Count(e => e.Curve is EllipseGeom));
+
+        // The same body as the extruder's own cap fillet.
+        Solid capped = Feature.Extrude(Profile.Rect(a, b), Workplane.XY, 1, new ExtrudeOptions(EndEdges: EdgeTreatment.Fillet(r)));
+        Assert.Equal(capped.MassProperties.Volume, round.MassProperties.Volume, 1e-10);
+        Assert.Equal(capped.MassProperties.SurfaceArea, round.MassProperties.SurfaceArea, 1e-9);
+    }
+
+    [Fact]
+    public void Every_edge_of_a_box_rounds_to_the_rounded_box()
+    {
+        // The Minkowski sum of a box (a', b', c') and a ball of radius r.
+        const double r = 0.3;
+        Solid box = Box(0, 0, 0, 3, 2, 1.5);
+        Solid round = Valid(box.Fillet(Edges.All, r));
+        double ai = 3 - (2 * r), bi = 2 - (2 * r), ci = 1.5 - (2 * r);
+        double volume = (ai * bi * ci) + (2 * r * ((ai * bi) + (bi * ci) + (ai * ci))) + (Math.PI * r * r * (ai + bi + ci)) + (4.0 / 3 * Math.PI * r * r * r);
+        double area = (2 * ((ai * bi) + (bi * ci) + (ai * ci))) + (2 * Math.PI * r * (ai + bi + ci)) + (4 * Math.PI * r * r);
+        Assert.Equal(volume, round.MassProperties.Volume, 1e-10);
+        Assert.Equal(area, round.MassProperties.SurfaceArea, 1e-9);
+        Assert.Equal(8, Faces.Of("fillet").Role(FaceRole.Blend).Select(round).Count);
+        Assert.Equal(12, Faces.Of("fillet").Role(FaceRole.Fillet).Select(round).Count);
+        AssertTangentAcrossBlends(round);
+    }
+
+    [Fact]
+    public void Vertical_then_top_edges_round_like_a_capped_rounded_rectangle()
+    {
+        const double r = 0.15;
+        Solid box = Box(-2, -1.5, 0, 2, 1.5, 1);
+        Solid corners = Valid(box.Fillet(Edges.All.Where(e => e.Curve is LineGeom l && Math.Abs(l.Direction.Z) > 0.99), 0.5, "corners"));
+        Solid round = Valid(corners.Fillet(Edges.Of(Top()), r));
+        Solid capped = Feature.Extrude(Profile.RoundedRect(4, 3, 0.5), Workplane.XY, 1, new ExtrudeOptions(EndEdges: EdgeTreatment.Fillet(r)));
+        Assert.Equal(capped.MassProperties.Volume, round.MassProperties.Volume, 1e-10);
+        Assert.Equal(4, round.Faces.Count(f => f.Surface is TorusGeom));
+        AssertTangentAcrossBlends(round);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.1)]
+    [InlineData(8.0, 0.1)]
+    [InlineData(12.0, 0.2)]
+    public void A_drafted_body_rounds_like_the_extruders_cap_fillet(double draftDegrees, double r)
+    {
+        foreach (Profile outline in (Profile[])[Profile.Rect(4.9, 3.9), Profile.RoundedRect(4.9, 3.9, 0.7), Profile.ChamferedRect(4.9, 3.9, 0.5)])
+        {
+            var plain = new ExtrudeOptions(Draft: Angle.Deg(draftDegrees), Name: "body");
+            Solid body = Feature.Extrude(outline, Workplane.XY, 1.5, plain);
+            Solid round = Valid(body.Fillet(Edges.Of(Faces.Of("body").Role(FaceRole.EndCap)), r));
+            Solid capped = Feature.Extrude(outline, Workplane.XY, 1.5, plain with { EndEdges = EdgeTreatment.Fillet(r) });
+            Assert.Equal(capped.MassProperties.Volume, round.MassProperties.Volume, 1e-10);
+            Assert.Equal(capped.MassProperties.SurfaceArea, round.MassProperties.SurfaceArea, 1e-9);
+            AssertTangentAcrossBlends(round);
+        }
+    }
+
+    [Fact]
+    public void A_hole_rim_rounds_into_a_torus_and_bevels_into_a_cone()
+    {
+        const double R = 0.8, r = 0.2;
+        Solid plate = Box(-2, -2, 0, 2, 2, 1).Subtract(Primitives.Cylinder(R, 3, Placements.BuildFrame(new Vec3(0, 0, -1), Vec3.UnitZ, Vec3.UnitX)));
+        EdgeQuery rim = Edges.Between(Top(), Faces.All.Where(f => f.Surface is CylinderGeom));
+
+        // Pappus: the waste section revolved about the axis at the radius of its centroid.
+        Solid round = Valid(plate.Fillet(rim, r));
+        Assert.Equal(plate.MassProperties.Volume - (2 * Math.PI * (R + WasteCentroid(r)) * Waste(r)), round.MassProperties.Volume, 1e-10);
+        Assert.All(Faces.Of("fillet").AtLeast(2).Select(round), f => Assert.IsType<TorusGeom>(f.Surface));
+
+        Solid bevel = Valid(plate.Chamfer(rim, r));
+        Assert.Equal(plate.MassProperties.Volume - (2 * Math.PI * (R + (r / 3)) * (r * r / 2)), bevel.MassProperties.Volume, 1e-10);
+        Assert.All(Faces.Of("chamfer").AtLeast(2).Select(bevel), f => Assert.IsType<ConeGeom>(f.Surface));
+    }
+
+    [Fact]
+    public void A_pin_top_rounds_into_a_torus()
+    {
+        const double R = 1, h = 2, r = 0.25;
+        Solid pin = Primitives.Cylinder(R, h);
+        Solid round = Valid(pin.Fillet(Edges.All.Circular().Where(e => e.Start.Point.Z > 1), r));
+
+        // The waste of a convex rim lies inside the radius: centroid at R − x̄.
+        Assert.Equal((Math.PI * R * R * h) - (2 * Math.PI * (R - WasteCentroid(r)) * Waste(r)), round.MassProperties.Volume, 1e-10);
+        Assert.Equal(h, round.Bounds.Max.Z, 12);
+        Assert.Equal(R, round.Bounds.Max.X, 12);
+    }
+
+    [Fact]
+    public void Inside_corners_round_a_boss_into_its_plate()
+    {
+        // Concave edges round the foot of a boss: the added section runs round the outline x̄
+        // outside it, mitred at the corners where the boss's sharp vertical edges stand.
+        const double a = 2, b = 1.2, r = 0.2;
+        Solid plate = Box(-2, -2, 0, 2, 2, 0.5).Boss(Profile.Rect(a, b), Workplane.XY.Offset(0.5), 0.8, new ExtrudeOptions(Name: "boss"));
+        Solid round = Valid(plate.Fillet(Edges.Of(Faces.Of("boss").Role(FaceRole.Side)).Concave().Exactly(4), r));
+        double path = 2 * (a + b + (4 * WasteCentroid(r)));
+        Assert.Equal(plate.MassProperties.Volume + (Waste(r) * path), round.MassProperties.Volume, 1e-10);
+        AssertTangentAcrossBlends(round);
+    }
+
+    [Fact]
+    public void A_fillet_running_into_an_oblique_face_ends_in_an_ellipse()
+    {
+        // The end face leans back (x = 3.5 − y/2); the waste prism is cut obliquely, so it holds
+        // its section times the length of its centroid line.
+        const double r = 0.3;
+        Solid block = Box(0, 0, 0, 4, 2, 1).CutPlane(new Vec3(3.5, 0, 0), new Vec3(1, 0.5, 0));
+        Solid round = Valid(block.Fillet(Edges.Nearest(new Vec3(1, 0, 1)), r));
+        Assert.Equal(block.MassProperties.Volume - (Waste(r) * (3.5 - (0.5 * WasteCentroid(r)))), round.MassProperties.Volume, 1e-10);
+        Assert.Single(round.Edges, e => e.Curve is EllipseGeom);
+    }
+
+    [Fact]
+    public void Chamfered_caps_match_the_extruders_own()
+    {
+        foreach (Profile outline in (Profile[])[Profile.Rect(4, 3), Profile.RoundedRect(4, 3, 0.6), Profile.ChamferedRect(4, 3, 0.5)])
+        {
+            foreach (double draft in (double[])[0, 7])
+            {
+                var plain = new ExtrudeOptions(Draft: Angle.Deg(draft), Name: "body");
+                Solid body = Feature.Extrude(outline, Workplane.XY, 1.2, plain);
+                Solid bevel = Valid(body.Chamfer(Edges.Of(Faces.Of("body").Role(FaceRole.EndCap)), 0.15));
+                Solid capped = Feature.Extrude(outline, Workplane.XY, 1.2, plain with { EndEdges = EdgeTreatment.Chamfer(0.15) });
+                Assert.Equal(capped.MassProperties.Volume, bevel.MassProperties.Volume, 1e-10);
+            }
+        }
+    }
+
+    [Fact]
+    public void Blend_faces_take_the_colour_of_the_faces_they_join_when_those_agree()
+    {
+        var red = Appearance.FromHex("#C03030");
+        Solid box = Box(0, 0, 0, 2, 2, 1);
+        Solid topRed = box.Paint(f => f.Surface is PlaneGeom p && p.Frame.Z.Z > 0.5, red);
+        Assert.Null(Assert.Single(topRed.Fillet(Edges.Nearest(new Vec3(1, 0, 1)), 0.2).Faces, f => f.Lineage?.Role == FaceRole.Fillet).Appearance);
+        Solid allRed = box.Paint(_ => true, red);
+        Solid round = allRed.Fillet(Edges.All, 0.2);
+        Assert.All(round.Faces, f => Assert.Equal(red, f.Appearance));
+    }
+
+    [Fact]
+    public void A_filleted_body_takes_further_cuts()
+    {
+        Solid body = Valid(Box(-2, -1.5, 0, 2, 1.5, 1).Fillet(Edges.Of(Top()), 0.3));
+        Solid tool = Feature.Extrude(Profile.Rect(0.6, 4), Workplane.XY.Offset(0.6), 1, new ExtrudeOptions(Name: "slot"));
+        Solid slotted = Valid(body.Subtract(tool));
+        Assert.Equal(body.MassProperties.Volume - body.Intersect(tool).MassProperties.Volume, slotted.MassProperties.Volume, 1e-10);
+        Assert.Equal(body.MassProperties.Volume - (0.6 * 0.4 * 3) + (Waste(0.3) * 0.6 * 2), slotted.MassProperties.Volume, 1e-10);
+    }
+
+    [Fact]
+    public void Unsupported_configurations_are_reported()
+    {
+        Solid box = Box(0, 0, 0, 2, 2, 2);
+        Assert.Throws<UnsupportedGeometryException>(() => box.Chamfer(Edges.All, 0.2));
+        Assert.Throws<UnsupportedGeometryException>(() => box.Fillet(Edges.Nearest(new Vec3(1, 0, 2)), 2.5));
+        Assert.ThrowsAny<ModelingException>(() => CurvedBooleanTests.Sphere(1, Vec3.Zero).Fillet(Edges.All, 0.1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Fillet(Edges.All, 0));
+
+        // A radius of half the pin's or more leaves no ring torus.
+        Assert.Throws<UnsupportedGeometryException>(() => Primitives.Cylinder(1, 2).Fillet(Edges.All.Circular().Where(e => e.Start.Point.Z > 1), 0.6));
+    }
+
+    [Fact]
+    public void A_cosmetic_round_falls_back_to_a_chamfer_then_to_nothing()
+    {
+        Solid pin = Primitives.Cylinder(1, 2);
+        EdgeQuery top = Edges.All.Circular().Where(e => e.Start.Point.Z > 1);
+        var report = new List<string>();
+        Solid bevelled = Valid(pin.FilletOrChamfer(top, 0.6, report, "top round"));
+        Assert.Contains(bevelled.Faces, f => f.Lineage?.Role == FaceRole.Chamfer);
+        string line = Assert.Single(report);
+        Assert.StartsWith("top round: alternative 1 failed", line, StringComparison.Ordinal);
+
+        report.Clear();
+        Solid same = pin.FilletOrChamfer(top, 1.5, report);
+        Assert.Same(pin, same);
+        Assert.Equal(2, report.Count);
+        Assert.EndsWith("skipped.", report[1], StringComparison.Ordinal);
+
+        report.Clear();
+        Assert.NotSame(pin, pin.FilletOrChamfer(top, 0.2, report));
+        Assert.Empty(report);
+    }
+
+    /// <summary>
+    /// Along every edge where a blend face meets another face, the two faces' normals agree
+    /// (fillets and sphere corners are tangent to what they join), except where fillets meet each
+    /// other in a mitre.
+    /// </summary>
+    internal static void AssertTangentAcrossBlends(Solid s)
+    {
+        int checkedEdges = 0;
+        foreach (Edge e in s.Edges)
+        {
+            IReadOnlyList<Face> f = s.FacesOf(e);
+            bool blend0 = f[0].Lineage?.Role is FaceRole.Fillet or FaceRole.Blend;
+            bool blend1 = f[1].Lineage?.Role is FaceRole.Fillet or FaceRole.Blend;
+            if (blend0 == blend1 && !(blend0 && (f[0].Lineage!.Role == FaceRole.Blend || f[1].Lineage!.Role == FaceRole.Blend)))
+            {
+                continue;
+            }
+
+            for (int i = 1; i < 4; i++)
+            {
+                Vec3 p = e.PointAtFraction(i / 4.0);
+                (double u0, double v0) = f[0].Surface.Project(p);
+                (double u1, double v1) = f[1].Surface.Project(p);
+                double dot = f[0].OutwardNormal(u0, v0).Dot(f[1].OutwardNormal(u1, v1));
+                if (blend0 && blend1)
+                {
+                    Assert.True(dot > 1 - 1e-9, $"blend corner not tangent at {p}: {dot}");
+                }
+                else if (dot < 1 - 1e-9)
+                {
+                    // A fillet ending on a face it is not tangent to (a run-out) is a crease; a
+                    // spring curve is not.
+                    Assert.True(e.Curve is not LineGeom || f.All(x => x.Surface is not CylinderGeom), $"spring not tangent at {p}: {dot}");
+                }
+            }
+
+            checkedEdges++;
+        }
+
+        Assert.True(checkedEdges > 0);
+    }
+}
