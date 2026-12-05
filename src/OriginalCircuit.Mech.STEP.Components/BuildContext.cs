@@ -222,7 +222,44 @@ public static class ComponentBuilder
 }
 
 /// <summary>What a template's construction produces.</summary>
-internal sealed record PackageBuild(Part Part, Envelope Envelope, IReadOnlyList<TerminalSpec> Terminals);
+internal sealed record PackageBuild(Part Part, Envelope Envelope, IReadOnlyList<TerminalSpec> Terminals)
+{
+    /// <summary>
+    /// The build turned <paramref name="degrees"/> anticlockwise (seen from above) about the Z
+    /// axis: the bodies and the envelope. Quarter turns only, built from exact 0 and ±1 terms so
+    /// that no rounding noise creeps into the coordinates.
+    /// </summary>
+    /// <exception cref="ArgumentException">The angle is not a multiple of 90°.</exception>
+    public PackageBuild Turned(int degrees)
+    {
+        if (degrees % 90 != 0)
+        {
+            throw new ArgumentException($"{Part.Name}: the rotation must be a multiple of 90° (got {degrees}°).", nameof(degrees));
+        }
+
+        int quarter = ((degrees / 90 % 4) + 4) % 4;
+        if (quarter == 0)
+        {
+            return this;
+        }
+
+        (double c, double s) = quarter switch { 1 => (0.0, 1.0), 2 => (-1.0, 0.0), _ => (0.0, -1.0) };
+        var turn = new Matrix4(
+            c, -s, 0, 0,
+            s, c, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1);
+        var part = new Part(Part.Name);
+        foreach (PartBody body in Part.Bodies)
+        {
+            part = part.Add(body.Name, body.Solid.Transformed(turn));
+        }
+
+        Vec3 a = turn.TransformPoint(Envelope.Bounds.Min), b = turn.TransformPoint(Envelope.Bounds.Max);
+        var bounds = new Box3(new Vec3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)), new Vec3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)));
+        return this with { Part = part, Envelope = new Envelope(bounds) };
+    }
+}
 
 /// <summary>
 /// A package template: a record of the drawing's dimensions under their JEDEC/IPC names that
@@ -238,11 +275,19 @@ public abstract record PackageTemplate
     /// <summary>The package family.</summary>
     public abstract string Family { get; }
 
+    /// <summary>
+    /// How far to turn the part anticlockwise (seen from above) about its centre, in degrees: a
+    /// multiple of 90. The default, 0, leaves it in the template's orientation (IPC-7351 zero
+    /// orientation); turn it to match, for example, its orientation in the carrier tape. The
+    /// envelope and terminals turn with it.
+    /// </summary>
+    public int Rotation { get; init; }
+
     /// <summary>Builds the component.</summary>
-    /// <exception cref="ArgumentException">Inconsistent or out-of-range dimensions.</exception>
+    /// <exception cref="ArgumentException">Inconsistent or out-of-range dimensions, or a rotation that is not a multiple of 90°.</exception>
     /// <exception cref="EnvelopeViolationException">The part reaches outside its envelope (a template bug or contradictory dimensions).</exception>
     /// <exception cref="ModelingException">A shape the kernel cannot build from these dimensions.</exception>
-    public ComponentModel Build(ComponentBuildOptions? options = null) => ComponentBuilder.Assemble(Family, options, Construct);
+    public ComponentModel Build(ComponentBuildOptions? options = null) => ComponentBuilder.Assemble(Family, options, ctx => Construct(ctx).Turned(Rotation));
 
     private protected abstract PackageBuild Construct(BuildContext ctx);
 }
