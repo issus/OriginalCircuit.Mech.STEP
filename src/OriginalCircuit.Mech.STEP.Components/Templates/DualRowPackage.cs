@@ -364,6 +364,8 @@ public sealed record SotFlatLead : DualRowPackage
 
     private protected override double DefaultDraft => 8;
 
+    private protected override string DefaultName(int pins) => Kind == "SOT-FL" ? $"SOT-FL-{pins}" : Kind;
+
     /// <summary>SOT-563 (six flat leads at 0.50 pitch, 1.60 × 1.20 body, 1.60 span, 0.55 tall).</summary>
     public static SotFlatLead Sot563() => new()
     {
