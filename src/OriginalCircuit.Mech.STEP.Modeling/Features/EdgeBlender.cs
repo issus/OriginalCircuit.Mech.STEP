@@ -1,4 +1,5 @@
 using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling.Analysis;
 using OriginalCircuit.Mech.STEP.Modeling.Boolean;
 using SMath = System.Math;
 
@@ -228,7 +229,19 @@ internal sealed class EdgeBlender
         foreach (Face f in _solid.Faces)
         {
             bool touched = touchedFaces.Contains(f) || f.Loops.SelectMany(l => l.Coedges).Any(c => touchedEdges.Contains(c.Edge));
-            faces.Add(touched ? Rebuild(f) : f);
+            if (!touched)
+            {
+                faces.Add(f);
+                continue;
+            }
+
+            Face rebuilt = Rebuild(f);
+            if (rebuilt.Surface is PlaneGeom && CrossesItself(rebuilt))
+            {
+                throw new UnsupportedGeometryException($"{Op}: the treatment is too large for the face {f.Surface}; its spring runs across the face's other edges.");
+            }
+
+            faces.Add(rebuilt);
         }
 
         foreach (Blend b in _blends.Values)
@@ -1413,6 +1426,49 @@ internal sealed class EdgeBlender
         TorusGeom => "a torus",
         _ => "a surface",
     };
+
+    /// <summary>
+    /// Whether a rebuilt face's boundary crosses itself: a spring that leaves its face (a radius
+    /// or distance wider than a wall, say) cuts across the face's other edges, which validation
+    /// of the topology alone cannot see. The loops are compared as polygons in the face's
+    /// parameter plane, segment against segment, ignoring neighbours that share a point.
+    /// </summary>
+    private bool CrossesItself(Face f)
+    {
+        List<List<Vec2>> loops = FaceUv.LoopPolygons(f, 16);
+        var segments = new List<(Vec2 A, Vec2 B, int Loop, int Index, int Count)>();
+        for (int l = 0; l < loops.Count; l++)
+        {
+            for (int i = 0; i < loops[l].Count; i++)
+            {
+                segments.Add((loops[l][i], loops[l][(i + 1) % loops[l].Count], l, i, loops[l].Count));
+            }
+        }
+
+        double eps = _tol;
+        for (int i = 0; i < segments.Count; i++)
+        {
+            for (int j = i + 1; j < segments.Count; j++)
+            {
+                var (a, b, la, ia, na) = segments[i];
+                var (c, d, lb, ib, _) = segments[j];
+                if (la == lb && (ib == (ia + 1) % na || ia == (ib + 1) % na))
+                {
+                    continue; // neighbours meet at their shared corner
+                }
+
+                // A proper crossing: each segment's ends lie strictly on opposite sides of the other.
+                double Side(Vec2 p, Vec2 q, Vec2 r) => (q - p).Cross(r - p) / SMath.Max((q - p).Length, 1e-300);
+                if (Side(a, b, c) * Side(a, b, d) < 0 && SMath.Abs(Side(a, b, c)) > eps && SMath.Abs(Side(a, b, d)) > eps &&
+                    Side(c, d, a) * Side(c, d, b) < 0 && SMath.Abs(Side(c, d, a)) > eps && SMath.Abs(Side(c, d, b)) > eps)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     private UnsupportedGeometryException Unsupported(Edge e, string what) =>
         new($"{Op}: {e} is {what}.");
