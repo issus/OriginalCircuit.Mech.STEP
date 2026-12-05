@@ -12,7 +12,7 @@ namespace OriginalCircuit.Mech.STEP.Tessellation;
 public sealed class ColorResolver
 {
     private readonly StepModel _model;
-    private readonly Dictionary<long, Rgba> _byStyledItem = new();
+    private readonly Dictionary<long, (Rgba Color, string? Name)> _byStyledItem = new();
 
     /// <summary>Builds the colour map for a model.</summary>
     public ColorResolver(StepModel model)
@@ -25,18 +25,26 @@ public sealed class ColorResolver
                 continue;
             }
 
-            if (ResolveColor(styled.Styles) is { } color)
+            if (ResolveColor(styled.Styles) is { } resolved)
             {
-                _byStyledItem[item.Id] = color;
+                _byStyledItem[item.Id] = resolved;
             }
         }
     }
 
     /// <summary>The colour assigned to the entity with the given id, or null if none.</summary>
     public Rgba? ColorFor(long entityId) =>
-        _byStyledItem.TryGetValue(entityId, out Rgba c) ? c : null;
+        _byStyledItem.TryGetValue(entityId, out (Rgba Color, string? Name) v) ? v.Color : null;
 
-    private Rgba? ResolveColor(IReadOnlyList<PresentationStyleAssignment> styles)
+    /// <summary>
+    /// The name of the <c>COLOUR_RGB</c> assigned to the entity, or null if none. AP214 exporters
+    /// commonly name presentation colours by material ("Gold Plating", "Steel - Satin", "Nylon 6-6"),
+    /// which is the only metal-vs-dielectric signal a downstream PBR mapping has to work from.
+    /// </summary>
+    public string? NameFor(long entityId) =>
+        _byStyledItem.TryGetValue(entityId, out (Rgba Color, string? Name) v) ? v.Name : null;
+
+    private (Rgba Color, string? Name)? ResolveColor(IReadOnlyList<PresentationStyleAssignment> styles)
     {
         foreach (PresentationStyleAssignment psa in styles)
         {
@@ -64,7 +72,7 @@ public sealed class ColorResolver
                     {
                         if (Deref<FillAreaStyleColour>(f) is { FillColour: ColourRgb rgb })
                         {
-                            return new Rgba(rgb.Red, rgb.Green, rgb.Blue);
+                            return (new Rgba(rgb.Red, rgb.Green, rgb.Blue), rgb.Name);
                         }
                     }
                 }

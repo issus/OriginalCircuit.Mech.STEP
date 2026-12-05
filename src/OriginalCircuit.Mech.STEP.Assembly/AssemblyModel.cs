@@ -13,10 +13,19 @@ namespace OriginalCircuit.Mech.STEP.Assembly;
 /// Each <c>NEXT_ASSEMBLY_USAGE_OCCURRENCE</c> is an edge from a parent product definition to a
 /// child. The relative placement comes from the linked
 /// <c>CONTEXT_DEPENDENT_SHAPE_REPRESENTATION</c> →
-/// <c>REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION</c> →
-/// <c>ITEM_DEFINED_TRANSFORMATION(item₁, item₂)</c>. The child geometry is defined relative to
-/// item₁ and placed at item₂ in the parent, so the relative transform is
-/// <c>M(item₂) · M(item₁)⁻¹</c> (verified against the DFN fixture's grid of lead placements).
+/// <c>REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(rep₁, rep₂)</c> →
+/// <c>ITEM_DEFINED_TRANSFORMATION(item₁, item₂)</c>, where item₁ lives in rep₁ and item₂ in rep₂.
+/// </para>
+/// <para>
+/// The child geometry is authored in the child part's representation and is placed into the parent
+/// assembly's representation, so the relative transform is <c>M(parentItem) · M(childItem)⁻¹</c>
+/// where <c>parentItem</c> is the IDT item that belongs to the <em>parent</em> (assembly)
+/// representation and <c>childItem</c> the one in the child part's representation. The exporter's
+/// ordering of rep₁/rep₂ (and therefore item₁/item₂) is NOT fixed: SolidWorks lists the assembly as
+/// rep₁ while other tools list the component first. Which item is the parent's is resolved by
+/// matching rep₁/rep₂ against the shapes of the usage edge's relating (parent) / related (child)
+/// product definitions — getting this backwards mirror-doubles any part whose geometry is authored
+/// at its assembled position rather than at the origin, scattering the assembly.
 /// </para>
 /// </remarks>
 public sealed class AssemblyModel
@@ -82,7 +91,7 @@ public sealed class AssemblyModel
             list.Add(nauo);
         }
 
-        Dictionary<long, Matrix4> transformByUsage = BuildUsageTransforms(model);
+        Dictionary<long, Matrix4> transformByUsage = BuildUsageTransforms(model, shapeByPd);
 
         var roots = new List<AssemblyOccurrence>();
         if (usages.Count == 0)
@@ -147,7 +156,8 @@ public sealed class AssemblyModel
     }
 
     /// <summary>Resolves the relative transform of every assembly-usage edge via its CDSR.</summary>
-    private static Dictionary<long, Matrix4> BuildUsageTransforms(StepModel model)
+    private static Dictionary<long, Matrix4> BuildUsageTransforms(
+        StepModel model, Dictionary<long, Representation> shapeByPd)
     {
         var result = new Dictionary<long, Matrix4>();
 
@@ -168,24 +178,25 @@ public sealed class AssemblyModel
                 continue;
             }
 
-            Matrix4 transform = TransformFromRepresentationRelation(model, relRef.Id);
+            Matrix4 transform = TransformFromRepresentationRelation(model, relRef.Id, usageRef.Id, shapeByPd);
             result[usageRef.Id] = transform;
         }
 
         return result;
     }
 
-    private static Matrix4 TransformFromRepresentationRelation(StepModel model, long relationId)
+    private static Matrix4 TransformFromRepresentationRelation(
+        StepModel model, long relationId, long usageId, Dictionary<long, Representation> shapeByPd)
     {
-        long? transformId = FindTransformOperatorId(model, relationId);
-        if (transformId is null)
+        (long rep1Id, long rep2Id, long transformId) = ParseRepresentationRelation(model, relationId);
+        if (transformId == 0)
         {
             return Matrix4.Identity;
         }
 
         // Only ITEM_DEFINED_TRANSFORMATION is handled for now (the form used by the fixtures);
         // CARTESIAN_TRANSFORMATION_OPERATOR_3D could be added later.
-        if (model.Resolve<ItemDefinedTransformation>(transformId.Value) is not { } idt)
+        if (model.Resolve<ItemDefinedTransformation>(transformId) is not { } idt)
         {
             return Matrix4.Identity;
         }
@@ -197,14 +208,68 @@ public sealed class AssemblyModel
             return Matrix4.Identity;
         }
 
-        return Placements.ToMatrix(item2) * Placements.ToMatrix(item1).Inverse();
+        // item₁ lives in rep₁, item₂ in rep₂. The child geometry is placed FROM its own frame INTO
+        // the parent assembly frame, so the relative transform is M(parentItem)·M(childItem)⁻¹.
+        // Identify which item is the parent's by matching rep₁/rep₂ against the shapes of the usage
+        // edge's relating (parent) and related (child) product definitions — exporters disagree on
+        // the rep ordering and guessing mirror-doubles parts authored at their assembled position.
+        bool item1IsParent = ResolveItem1IsParent(model, usageId, shapeByPd, rep1Id, rep2Id);
+        Axis2Placement3d parentItem = item1IsParent ? item1 : item2;
+        Axis2Placement3d childItem = item1IsParent ? item2 : item1;
+
+        return Placements.ToMatrix(parentItem) * Placements.ToMatrix(childItem).Inverse();
     }
 
-    private static long? FindTransformOperatorId(StepModel model, long relationId)
+    // Decides whether IDT item₁ (which lives in rep₁) belongs to the parent assembly representation.
+    // Falls back to treating item₂ as the parent's (the SolidWorks-component-first convention) when
+    // the reps cannot be matched to the usage edge's product definitions.
+    private static bool ResolveItem1IsParent(
+        StepModel model, long usageId, Dictionary<long, Representation> shapeByPd, long rep1Id, long rep2Id)
+    {
+        long parentRepId = 0, childRepId = 0;
+        if (model.Resolve<NextAssemblyUsageOccurrence>(usageId) is { } nauo)
+        {
+            if (nauo.RelatingProductDefinition is { } parent && shapeByPd.TryGetValue(parent.Id, out Representation? pr))
+            {
+                parentRepId = pr.Id;
+            }
+
+            if (nauo.RelatedProductDefinition is { } child && shapeByPd.TryGetValue(child.Id, out Representation? cr))
+            {
+                childRepId = cr.Id;
+            }
+        }
+
+        if (parentRepId != 0 && rep1Id == parentRepId)
+        {
+            return true;
+        }
+
+        if (parentRepId != 0 && rep2Id == parentRepId)
+        {
+            return false;
+        }
+
+        if (childRepId != 0 && rep1Id == childRepId)
+        {
+            return false;
+        }
+
+        if (childRepId != 0 && rep2Id == childRepId)
+        {
+            return true;
+        }
+
+        return false; // fallback: item₂ is the parent's — M(item₂)·M(item₁)⁻¹
+    }
+
+    // Extracts (rep₁, rep₂, transform-operator) from a representation-relation record, which is
+    // usually a complex instance combining REPRESENTATION_RELATIONSHIP (rep₁, rep₂) and
+    // REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION (the transform operator). Missing ids return 0.
+    private static (long Rep1, long Rep2, long Transform) ParseRepresentationRelation(StepModel model, long relationId)
     {
         StepInstance? inst = model.Resolve(relationId);
 
-        // The transformation lives on the REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION record.
         IEnumerable<StepSimpleRecord> records = inst switch
         {
             StepComplexInstance complex => complex.Records,
@@ -212,17 +277,30 @@ public sealed class AssemblyModel
             _ => [],
         };
 
+        long rep1 = 0, rep2 = 0, transform = 0;
         foreach (StepSimpleRecord rec in records)
         {
-            if (rec.Keyword == "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION" &&
-                rec.Parameters.Count > 0 &&
-                rec.Parameters[0] is StepReference tr)
+            if (rec.Keyword == "REPRESENTATION_RELATIONSHIP" && rec.Parameters.Count >= 4)
             {
-                return tr.Id;
+                if (rec.Parameters[2] is StepReference r1)
+                {
+                    rep1 = r1.Id;
+                }
+
+                if (rec.Parameters[3] is StepReference r2)
+                {
+                    rep2 = r2.Id;
+                }
+            }
+            else if (rec.Keyword == "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION" &&
+                     rec.Parameters.Count > 0 &&
+                     rec.Parameters[0] is StepReference tr)
+            {
+                transform = tr.Id;
             }
         }
 
-        return null;
+        return (rep1, rep2, transform);
     }
 
     /// <summary>Maps a product-definition id to its shape representation via SHAPE_DEFINITION_REPRESENTATION.</summary>
