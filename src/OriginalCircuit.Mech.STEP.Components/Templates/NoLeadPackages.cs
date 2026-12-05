@@ -293,6 +293,9 @@ public sealed record Lga : PackageTemplate
     /// <summary>How pin 1 is marked on the top (default a laser dot).</summary>
     public Pin1Mark? Pin1 { get; init; }
 
+    /// <summary>The diameter of the pin-1 mark.</summary>
+    public Dim? Pin1Diameter { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
@@ -335,7 +338,7 @@ public sealed record Lga : PackageTemplate
         Pin1Mark mark = Pin1 ?? Pin1Mark.Dot;
         if (mark != Pin1Mark.None)
         {
-            double dia = ctx.Use("pin-1 mark diameter", null, Math.Min(0.6, 0.12 * Math.Min(e, d)), "proportional to the body");
+            double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.6, 0.12 * Math.Min(e, d)), "proportional to the body");
             double inset = (dia / 2) + Math.Min(0.4, 0.08 * Math.Min(e, d));
             top = Shapes.MarkPin1(ctx, top, mark, a, new Vec2(-hx + inset, hy - inset), dia, Math.Min(0.05, 0.1 * a));
         }
