@@ -1,7 +1,7 @@
 // Creating STEP models from scratch
 // =================================
 // This example builds valid STEP files programmatically. It starts with the modelling kernel —
-// exact solids, coloured bodies and a complete AP214 export — then shows the lower-level
+// exact solids, coloured bodies, sketch-based features and a complete AP214 export — then shows the lower-level
 // StepBuilder and the raw entity API. Everything is written to disk and reloaded to prove it
 // parses back.
 //
@@ -61,6 +61,96 @@ Directory.CreateDirectory(outDir);
     string path = Path.Combine(outDir, "led-2835.step");
     file.Save(path);
     Console.WriteLine($"Wrote {path}");
+}
+
+// ---------------------------------------------------------------------------
+// 1b. Component bodies from features: SOIC-8, axial resistor, BGA
+// ---------------------------------------------------------------------------
+// Features build exact solids from 2D profiles: Extrude (with draft and a rounded or bevelled
+// top), Revolve, Sweep along a path of lines and bends, plus Mirror and Pattern to place copies.
+// Major dimensions land exactly where the package drawing puts them.
+{
+    Appearance epoxy = Appearance.FromHex("#1C1C1C", "black epoxy");
+    Appearance tin = Appearance.FromHex("#C8CACC", "matte tin");
+
+    // SOIC-8: a moulded body with 5° draft both ways from the parting line (z = 0.70), rounded
+    // corners and a filleted top edge; eight gull-wing leads at 1.27 pitch, tips spanning 6.00.
+    Solid body = Feature.Extrude(Profile.RoundedRect(3.90, 4.90, 0.30), Workplane.XY.Offset(0.10), 1.45,
+        new ExtrudeOptions(Draft: Angle.Deg(5), NeutralOffset: 0.60, EndEdges: EdgeTreatment.Fillet(0.10), Name: "body"));
+
+    // A lead is a 0.20 × 0.41 section swept along its bent centreline: shoulder, bend down 80°,
+    // straight, bend level, foot. The straight and foot lengths make the foot land on Z = 0
+    // with its tip at x = 3.00.
+    const double exitZ = 0.70, bendR = 0.20, thick = 0.20, shoulder = 0.25, x0 = 1.90, tip = 3.00;
+    Angle bend = Angle.Deg(80);
+    double slope = (exitZ - (thick / 2) - (2 * bendR * (1 - Math.Cos(bend.Radians)))) / Math.Sin(bend.Radians);
+    double foot = tip - x0 - shoulder - (2 * bendR * Math.Sin(bend.Radians)) - (slope * Math.Cos(bend.Radians));
+    PlanarPath leadPath = PlanarPath.Begin(Workplane.XZ, new Vec2(x0, exitZ), Vec2.UnitX)
+        .Line(shoulder).Arc(bendR, -bend).Line(slope).Arc(bendR, bend).Line(foot);
+    Solid lead = Feature.Sweep(Profile.Rect(thick, 0.41), leadPath, "lead");
+
+    // Four leads down the right side; their mirror images in x = 0 are pins 1–4 on the left.
+    IReadOnlyList<Solid> right = Pattern.Linear(lead.Translated(new Vec3(0, 1.905, 0)), new Vec3(0, -1.27, 0), 4);
+    Part soic = new Part("SOIC-8").Add("body", body, epoxy);
+    for (int i = 0; i < 4; i++)
+    {
+        soic = soic.Add($"pin{i + 1}", right[i].Mirrored(Vec3.Zero, Vec3.UnitX), tin);
+    }
+
+    for (int i = 0; i < 4; i++)
+    {
+        soic = soic.Add($"pin{8 - i}", right[i], tin);
+    }
+
+    // Axial resistor: the body is a revolved profile whose waist is split into named segments;
+    // each band's faces carry that name in their lineage, so they can be painted.
+    Profile meridian = Profile.Begin(new Vec2(3.15, 0))
+        .LineTo(new Vec2(3.15, 0.95))
+        .ArcTo(new Vec2(2.85, 1.25), new Vec2(2.85, 0.95))
+        .LineTo(new Vec2(2.20, 1.25)).LineTo(new Vec2(2.00, 1.15))
+        .LineTo(new Vec2(1.40, 1.15)).LineTo(new Vec2(1.00, 1.15), "band4")
+        .LineTo(new Vec2(0.10, 1.15)).LineTo(new Vec2(-0.30, 1.15), "band3")
+        .LineTo(new Vec2(-0.60, 1.15)).LineTo(new Vec2(-1.00, 1.15), "band2")
+        .LineTo(new Vec2(-1.30, 1.15)).LineTo(new Vec2(-1.70, 1.15), "band1")
+        .LineTo(new Vec2(-2.00, 1.15)).LineTo(new Vec2(-2.20, 1.25)).LineTo(new Vec2(-2.85, 1.25))
+        .ArcTo(new Vec2(-3.15, 0.95), new Vec2(-2.85, 0.95))
+        .LineTo(new Vec2(-3.15, 0))
+        .Close();
+    Solid resistorBody = Feature.Revolve(meridian, Workplane.XZ.Translated(new Vec3(0, 0, 1.25)), Vec2.Zero, Vec2.UnitX, name: "body");
+    foreach ((string band, string hex, string colour) in new[] { ("band1", "#7A4A1E", "brown"), ("band2", "#141414", "black"), ("band3", "#C62828", "red"), ("band4", "#C9A13B", "gold") })
+    {
+        resistorBody = resistorBody.Paint(f => f.Lineage?.Segment == band, Appearance.FromHex(hex, colour));
+    }
+
+    Solid wire = Feature.Sweep(Profile.Circle(0.30),
+        PlanarPath.Begin(Workplane.XZ, new Vec2(3.15, 1.25), Vec2.UnitX).Line(1.13).Arc(0.80, Angle.Deg(-90)).Line(3.95), "lead");
+    Part resistor = new Part("R-axial-0207")
+        .Add("body", resistorBody, Appearance.FromHex("#D8C49A", "film body"))
+        .Add("lead1", wire.Mirrored(Vec3.Zero, Vec3.UnitX), tin)
+        .Add("lead2", wire, tin);
+
+    // BGA-64: substrate, drafted mould cap, and an 8 × 8 grid of balls. A ball is a revolved
+    // spherical cap: radius 0.225, standing 0.35 tall, cut flat where it meets the substrate.
+    double pad = Math.Sqrt((0.225 * 0.225) - (0.125 * 0.125));
+    Solid ball = Feature.Revolve(Profile.Begin(Vec2.Zero).ArcTo(new Vec2(pad, 0.35), new Vec2(0, 0.225)).LineTo(new Vec2(0, 0.35)).Close(),
+        Workplane.XZ, Vec2.Zero, Vec2.UnitY, name: "ball");
+    Part bga = new Part("BGA-64")
+        .Add("substrate", Primitives.Box(new Vec3(-3.5, -3.5, 0.35), new Vec3(3.5, 3.5, 0.71), name: "substrate"), Appearance.FromHex("#3E5B3A", "BT substrate"))
+        .Add("cap", Feature.Extrude(Profile.Rect(6.6, 6.6), Workplane.XY.Offset(0.71), 0.49,
+            new ExtrudeOptions(Draft: Angle.Deg(5), EndEdges: EdgeTreatment.Fillet(0.1), Name: "cap")), epoxy);
+    IReadOnlyList<Solid> balls = Pattern.Grid(ball.Translated(new Vec3(-2.8, 2.8, 0)), new Vec3(0.8, 0, 0), 8, new Vec3(0, -0.8, 0), 8);
+    for (int i = 0; i < balls.Count; i++)
+    {
+        bga = bga.Add($"{(char)('A' + (i / 8))}{(i % 8) + 1}", balls[i], tin);
+    }
+
+    foreach ((Part part, string fileName) in new[] { (soic, "soic-8.step"), (resistor, "resistor-axial.step"), (bga, "bga-64.step") })
+    {
+        string path = Path.Combine(outDir, fileName);
+        StepExporter.Export(part).Save(path);
+        Vec3 size = part.Bodies.Aggregate(Box3.Empty, (box, b) => box.Union(b.Solid.Bounds)).Size;
+        Console.WriteLine($"Wrote {path}: {part.Bodies.Count} bodies, {size.X:F2} × {size.Y:F2} × {size.Z:F2} mm");
+    }
 }
 
 // ---------------------------------------------------------------------------
