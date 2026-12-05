@@ -147,24 +147,23 @@ public sealed class ComponentBodyTests
         return part;
     }
 
-    private const double LedHeight = 0.70, LedBaseTop = 0.20, LedCupDepth = 0.40;
+    private const double LedHeight = 0.70, LedBaseTop = 0.20, LedCupDepth = 0.40, LedTopRound = 0.10;
     private static readonly Profile LedCup = Profile.ChamferedRect(2.85, 2.33, 0.46);
     private static readonly ExtrudeOptions LedCupOptions = new(Draft: Angle.Deg(20), Name: "cup");
 
     /// <summary>
     /// A 2835 mid-power LED: 3.50 × 2.80 × 0.70. A moulded base band carries a narrower housing
     /// with 3° draft; a chamfered-octagon reflector cup (2.85 × 2.33 at the top, 20° walls) is
-    /// filled flush with phosphor; a stepped corner at +X −Y marks the cathode; the lead frame
+    /// filled flush with phosphor; the housing's top edges are rounded (r 0.10, mitred at the
+    /// corners); a stepped corner at +X −Y marks the cathode; the lead frame
     /// (cathode 2.02 wide at +X, anode 0.96 at −X, 1.90 deep) sits flush in pockets in the
     /// housing's underside and shows at its ends, and side notches open down onto the leads.
-    /// Major dimensions follow the datasheet drawing; cup depth, draft, base height and notch
-    /// sizes are inferred.
+    /// Major dimensions follow the datasheet drawing; cup depth, draft, base height, top round
+    /// and notch sizes are inferred.
     /// </summary>
     internal static Part Led2835()
     {
-        Solid housing = Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, LedBaseTop, new ExtrudeOptions(Name: "base"))
-            .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(LedBaseTop), LedHeight - LedBaseTop,
-                new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"));
+        Solid housing = LedHousingEnvelope();
 
         // The cup, and the phosphor that fills it: the same drafted tool, so they meet exactly.
         housing = housing.Cut(LedCup, Workplane.XY.Offset(LedHeight), LedCupDepth, LedCupOptions);
@@ -196,6 +195,14 @@ public sealed class ComponentBodyTests
     }
 
     private static readonly Appearance Silver = Appearance.FromHex("#D9DBDE", "silver plating");
+
+    /// <summary>The LED housing before its cuts: the base band, the drafted housing, and its rounded top edges.</summary>
+    private static Solid LedHousingEnvelope() =>
+        Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, LedBaseTop, new ExtrudeOptions(Name: "base"))
+            .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(LedBaseTop), LedHeight - LedBaseTop,
+                new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"))
+            .Fillet(Edges.Between(Faces.Of("housing").Role(FaceRole.EndCap), Faces.Of("housing").Role(FaceRole.Side)).Exactly(4),
+                LedTopRound, "top round");
 
     internal static Box3 Bounds(Part part) =>
         part.Bodies.Aggregate(Box3.Empty, (box, b) => box.Union(b.Solid.Bounds));
@@ -340,11 +347,16 @@ public sealed class ComponentBodyTests
         Faces.Of("cathode").AtLeast(1).Select(housing);
         Faces.Of("anode").AtLeast(1).Select(housing);
 
+        // The top round: cylinders along the four top edges (cut by the marker and the notches),
+        // mitred in ellipses at the three corners the marker leaves; the marker's slanted wall
+        // cuts the two rounds it crosses in two more.
+        Assert.All(Faces.Of("top round").Role(FaceRole.Fillet).AtLeast(4).Select(housing), f => Assert.IsType<CylinderGeom>(f.Surface));
+        Assert.Equal(5, housing.Edges.Count(e => e.Curve is EllipseGeom));
+
         // The leads sit flush in the underside: housing, phosphor and leads together fill the
         // housing's own outer envelope with no overlap, so the bodies' volumes add up to the
         // envelope's (the drafted boss above the base, less the marker and the notches).
-        Solid envelope = Feature.Extrude(Profile.Rect(3.50, 2.80), Workplane.XY, LedBaseTop, new ExtrudeOptions(Name: "base"))
-            .Boss(Profile.Rect(3.30, 2.80), Workplane.XY.Offset(LedBaseTop), LedHeight - LedBaseTop, new ExtrudeOptions(Draft: Angle.Deg(3), Name: "housing"));
+        Solid envelope = LedHousingEnvelope();
         envelope = envelope.Cut(Profile.Polygon([new(0.90, -1.60), new(1.90, -1.60), new(1.90, -0.60)]), Workplane.XY.Offset(LedHeight), 0.20);
         foreach (double x in (double[])[-1.65, 1.65])
         {
