@@ -110,6 +110,51 @@ internal static class ConvexPolyhedron
         return result;
     }
 
+    private static Vec3 Normal(List<Vec3> f)
+    {
+        Vec3 n = Vec3.Zero;
+        for (int i = 0; i < f.Count; i++)
+        {
+            n += f[i].Cross(f[(i + 1) % f.Count]);
+        }
+
+        return n;
+    }
+
+    /// <summary>The surface area: half the length of each polygon's vector area.</summary>
+    public static double Area(List<List<Vec3>> faces) => faces.Sum(f => Normal(f).Length / 2);
+
+    /// <summary>
+    /// The integral of mean curvature of a convex polyhedron, Σ L·θ / 2 over its edges, θ being the
+    /// angle between the outward normals of the two faces at the edge (the r² coefficient of
+    /// Steiner's formula V(K + rB) = V + S·r + M·r² + 4πr³/3).
+    /// </summary>
+    public static double MeanCurvature(List<List<Vec3>> faces)
+    {
+        double m = 0;
+        for (int i = 0; i < faces.Count; i++)
+        {
+            Vec3 ni = Normal(faces[i]).Normalized();
+            for (int k = 0; k < faces[i].Count; k++)
+            {
+                Vec3 a = faces[i][k], b = faces[i][(k + 1) % faces[i].Count];
+                double length = (b - a).Length;
+                if (length < 1e-9)
+                {
+                    continue;
+                }
+
+                // The neighbour runs the same edge the other way.
+                int j = Enumerable.Range(0, faces.Count).Single(j => j != i && Enumerable.Range(0, faces[j].Count)
+                    .Any(q => (faces[j][q] - b).Length < 1e-9 && (faces[j][(q + 1) % faces[j].Count] - a).Length < 1e-9));
+                double cos = Math.Clamp(ni.Dot(Normal(faces[j]).Normalized()), -1, 1);
+                m += length * Math.Acos(cos) / 4;
+            }
+        }
+
+        return m;
+    }
+
     /// <summary>The volume of a closed polyhedron by the divergence theorem over fanned triangles.</summary>
     public static double Volume(List<List<Vec3>> faces) =>
         faces.Sum(f => Enumerable.Range(1, f.Count - 2).Sum(i => f[0].Dot(f[i].Cross(f[i + 1])))) / 6;

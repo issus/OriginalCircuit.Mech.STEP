@@ -241,6 +241,94 @@ public class EdgeTreatmentTests
         Assert.True(compared > 3000 && removed > 50, $"{compared} points compared, {removed} removed");
     }
 
+    /// <summary>A moulded body: <paramref name="outline"/> drafted 8° both ways from a parting line 0.5 up, 1.2 tall.</summary>
+    private static Solid DoubleDrafted(Profile outline) =>
+        Feature.Extrude(outline, Workplane.XY, 1.2, new ExtrudeOptions(Draft: Angle.Deg(8), NeutralOffset: 0.5, Name: "body"));
+
+    private static (double Exterior, double Interior) Angles(Solid s, Edge e)
+    {
+        IReadOnlyList<Face> f = s.FacesOf(e);
+        Vec3 p = e.PointAtFraction(0.5);
+        double exterior = Math.Acos(Math.Clamp(Outward(f[0], p).Dot(Outward(f[1], p)), -1, 1));
+        return (exterior, Math.PI - exterior);
+    }
+
+    /// <summary>The waste of a fillet of radius r on an edge with interior angle α: the kite less the sector, r²(cot(α/2) − (π − α)/2).</summary>
+    private static double FilletWaste(double r, double alpha) => r * r * ((1 / Math.Tan(alpha / 2)) - ((Math.PI - alpha) / 2));
+
+    [Fact]
+    public void Corner_edges_of_a_body_drafted_both_ways_meet_at_the_parting_line()
+    {
+        // The corner edges above and below the parting line meet the parting-line edges in four-
+        // edge corners. The blends meet in the parting plane, which with the caps cuts each one's
+        // waste prism square to the edge's own z-extent: the removed volume is Σ waste × length.
+        Solid body = DoubleDrafted(Profile.Rect(4, 3));
+        EdgeQuery corners = Edges.All.Where(e => e.Curve is LineGeom l && Math.Abs(l.Direction.Z) > 0.9);
+        List<Edge> edges = corners.Select(body).ToList();
+        Assert.Equal(8, edges.Count);
+
+        const double r = 0.3, d = 0.25;
+        Solid round = Valid(body.Fillet(corners, r));
+        double waste = edges.Sum(e => FilletWaste(r, Angles(body, e).Interior) * (e.End.Point - e.Start.Point).Length);
+        Assert.Equal(body.MassProperties.Volume - waste, round.MassProperties.Volume, 1e-10);
+        Assert.Equal(4, round.Edges.Count(e => e.Curve is EllipseGeom && Math.Abs(e.Start.Point.Z - 0.5) < 1e-12 && Math.Abs(e.End.Point.Z - 0.5) < 1e-12));
+        AssertTangentAcrossBlends(round);
+
+        Solid bevel = Valid(body.Chamfer(corners, d));
+        double cut = edges.Sum(e => 0.5 * d * d * Math.Sin(Angles(body, e).Interior) * (e.End.Point - e.Start.Point).Length);
+        Assert.Equal(body.MassProperties.Volume - cut, bevel.MassProperties.Volume, 1e-10);
+    }
+
+    [Fact]
+    public void A_body_drafted_both_ways_rounds_fully_by_steiners_formula()
+    {
+        // Every edge rounded: four fillets meet at each parting-line corner in a four-sided sphere
+        // patch (all four faces moved in by r pass through one point, by symmetry). The body is
+        // the inner polytope (faces moved in by r) grown by a ball.
+        const double r = 0.15;
+        Solid body = DoubleDrafted(Profile.Rect(4, 3));
+        Solid round = Valid(body.Fillet(Edges.All, r));
+        List<List<Vec3>> inner = ConvexPolyhedron.Of(Primitives.Box(new Vec3(-9, -9, -9), new Vec3(9, 9, 9)));
+        foreach (Face f in body.Faces)
+        {
+            Vec3 p = f.Loops[0].Coedges[0].StartVertex.Point, n = Outward(f, p);
+            inner = ConvexPolyhedron.Clip(inner, p - (n * r), n);
+        }
+
+        double volume = ConvexPolyhedron.Volume(inner) + (ConvexPolyhedron.Area(inner) * r) + (ConvexPolyhedron.MeanCurvature(inner) * r * r) + (4.0 / 3 * Math.PI * r * r * r);
+        Assert.Equal(volume, round.MassProperties.Volume, 1e-10);
+        Assert.Equal(4, round.Faces.Count(f => f.Surface is SphereGeom && f.Loops[0].Coedges.Count == 4));
+        AssertTangentAcrossBlends(round);
+    }
+
+    [Fact]
+    public void The_parting_line_of_a_rounded_body_rounds_and_bevels_by_pappus()
+    {
+        // The parting line runs round the outline; at the seams the fillets along the sides meet
+        // those round the corners smoothly. The waste section (symmetric about the parting plane)
+        // sweeps the outline with its centroid x̄ inside it: removed = area × (perimeter − 2πx̄).
+        Profile outline = Profile.RoundedRect(4, 3, 0.5);
+        Solid body = DoubleDrafted(outline);
+        EdgeQuery parting = Edges.All.Where(e => Math.Abs(e.Start.Point.Z - 0.5) < 1e-12 && Math.Abs(e.End.Point.Z - 0.5) < 1e-12);
+        Edge side = parting.Select(body).First(e => e.Curve is LineGeom);
+        double alpha = Angles(body, side).Interior, theta = Math.PI - alpha, perimeter = outline.Outer.Length;
+
+        // Fillet: the kite (P, s₁, c, s₂) less the sector at c; centroids measured from P inwards.
+        const double r = 0.15, d = 0.06;
+        double dist = r / Math.Sin(alpha / 2), leg = r / Math.Tan(alpha / 2);
+        double kite = r * leg, kiteX = ((leg * Math.Cos(alpha / 2)) + dist) / 3;
+        double sector = r * r * theta / 2, sectorX = dist - (4 * r * Math.Sin(theta / 2) / (3 * theta));
+        double waste = kite - sector, wasteX = ((kite * kiteX) - (sector * sectorX)) / waste;
+        Solid round = Valid(body.Fillet(parting, r));
+        Assert.Equal(body.MassProperties.Volume - (waste * (perimeter - (2 * Math.PI * wasteX))), round.MassProperties.Volume, 1e-10);
+        Assert.Equal(4, round.Faces.Count(f => f.Surface is TorusGeom));
+
+        // Chamfer: the triangle (P, s₁, s₂), centroid 2d·cos(α/2)/3 in.
+        double tri = 0.5 * d * d * Math.Sin(alpha), triX = 2 * d * Math.Cos(alpha / 2) / 3;
+        Solid bevel = Valid(body.Chamfer(parting, d));
+        Assert.Equal(body.MassProperties.Volume - (tri * (perimeter - (2 * Math.PI * triX))), bevel.MassProperties.Volume, 1e-10);
+    }
+
     [Fact]
     public void Vertical_then_top_edges_round_like_a_capped_rounded_rectangle()
     {
