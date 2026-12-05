@@ -45,6 +45,21 @@ internal abstract class SurfaceChart
     /// <summary>The surface point with a 2D image.</summary>
     public Vec3 To3D(Vec2 q) => Unmap(_mirror ? new Vec2(-q.X, q.Y) : q);
 
+    /// <summary>
+    /// False for a point of the surface that the chart cannot map faithfully and that is certainly
+    /// not on the face (near a stereographic chart's projection point, or on a cone's other
+    /// nappe); such a point is outside the face.
+    /// </summary>
+    public virtual bool Covers(Vec3 p) => true;
+
+    /// <summary>The same chart with the opposite orientation (for a face that has been reversed).</summary>
+    public SurfaceChart Mirrored()
+    {
+        var copy = (SurfaceChart)MemberwiseClone();
+        copy._mirror = !_mirror;
+        return copy;
+    }
+
     /// <summary>The chart of a planar face (oriented by its sense).</summary>
     public static SurfaceChart Plane(PlaneGeom plane, bool sameSense) => new PlaneChart(plane, sameSense);
 
@@ -72,7 +87,7 @@ internal abstract class SurfaceChart
         SurfaceChart chart = (s, singular) switch
         {
             (SphereGeom sphere, true) => new StereographicChart(sphere, sphere.Evaluate(uc, vc)),
-            (ConeGeom cone, true) => new AxialChart(cone),
+            (ConeGeom cone, true) => new AxialChart(cone, vc),
             _ => new ParameterChart(s, uc, vc),
         };
 
@@ -161,6 +176,13 @@ internal abstract class SurfaceChart
             _e2 = _c.Cross(_e1);
         }
 
+        /// <summary>
+        /// Every point of the face is within about 90° of c (a face spans at most 2π/3 around the
+        /// axis where it reaches a pole), so a point more than 120° away is not on it; the
+        /// projection point itself (180°) has no image.
+        /// </summary>
+        public override bool Covers(Vec3 p) => (p - _o).Dot(_c) > -0.5 * _r;
+
         protected override Vec2 Map(Vec3 p)
         {
             Vec3 d = p - _q;
@@ -175,9 +197,22 @@ internal abstract class SurfaceChart
         }
     }
 
-    /// <summary>A cone seen along its axis: the frame's (x, y); ρ and the polar angle give back (u, v).</summary>
-    private sealed class AxialChart(ConeGeom cone) : SurfaceChart
+    /// <summary>
+    /// A cone seen along its axis: the frame's (x, y); ρ and the polar angle give back (u, v). The
+    /// two nappes project onto each other, so the chart covers only the nappe of the face's
+    /// middle (v = <paramref name="vc"/>).
+    /// </summary>
+    private sealed class AxialChart(ConeGeom cone, double vc) : SurfaceChart
     {
+        // The apex is at v = −R / tan α; the face lies on the side of it that vc is.
+        private readonly double _apex = -cone.Radius / SMath.Tan(cone.SemiAngle);
+
+        public override bool Covers(Vec3 p)
+        {
+            double v = (p - cone.Frame.Origin).Dot(cone.Frame.Z);
+            return (v - _apex) * (vc - _apex) >= -1e-9 * SMath.Max(1, SMath.Abs(_apex));
+        }
+
         protected override Vec2 Map(Vec3 p)
         {
             Vec3 d = p - cone.Frame.Origin;

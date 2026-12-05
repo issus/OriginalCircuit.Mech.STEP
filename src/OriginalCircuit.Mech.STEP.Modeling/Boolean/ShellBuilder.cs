@@ -289,11 +289,14 @@ internal static class ShellBuilder
             }
 
             // At the edge's midpoint: t along the edge, and for each use the direction w into
-            // its face (outward normal × coedge direction) and whether material lies at
-            // increasing angle about t.
+            // its face and whether material lies at increasing angle about t. w points to a point
+            // a short way into the face (stepping left of the coedge in the face's chart), not
+            // along the tangent alone: faces that leave the edge tangentially (a cylinder resting
+            // on a plane along it) are then still ordered, by how they curve away.
             Vec3 mid = edge.At(0.5);
             Vec3 t = edge.Curve.Derivative((edge.T0 + edge.T1) / 2).Normalized();
             Vec3 b1 = Perpendicular(t), b2 = t.Cross(b1);
+            double step = 1e-4 * Math.Max(edge.At(0).DistanceTo(edge.At(1)), mid.DistanceTo(edge.At(0)));
             var entries = new List<(double Angle, bool OpensForward, (BFace Face, int Loop, int Index) Use)>();
             foreach ((BFace face, int loop, int index) use in list)
             {
@@ -301,7 +304,11 @@ internal static class ShellBuilder
                 (double u, double v) = use.face.Surface.Project(mid);
                 Vec3 n = use.face.Surface.Normal(u, v) * (use.face.SameSense ? 1 : -1);
                 Vec3 tc = ce.Sense ? t : -t;
-                Vec3 w = n.Cross(tc);
+                SurfaceChart chart = use.face.Chart;
+                Vec2 m2 = chart.To2D(mid);
+                Vec2 along = (chart.To2D(mid + (tc * step)) - m2).Normalized();
+                Vec3 into = chart.To3D(m2 + (along.Perp * step)) - mid;
+                Vec3 w = into - (t * into.Dot(t));
                 double angle = SMath.Atan2(w.Dot(b2), w.Dot(b1));
                 bool forward = t.Cross(w).Dot(-n) > 0;
                 entries.Add((angle, forward, use));

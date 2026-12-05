@@ -179,14 +179,15 @@ internal sealed class BFace
     /// <summary>Vertices of the other body resting on this face's interior.</summary>
     public List<BVertex> TouchingVertices { get; init; } = [];
 
-    /// <summary>The 2D chart of the face's surface the fragment was traced in.</summary>
-    public required SurfaceChart Chart { get; init; }
+    /// <summary>The 2D chart of the face's surface, oriented by the fragment's outward normal.</summary>
+    public required SurfaceChart Chart { get; set; }
 
     /// <summary>Flips the face: reverses every loop and the sense (a tool face kept by a subtraction).</summary>
     public void Reverse()
     {
         SameSense = !SameSense;
         Loops = [.. Loops.Select(l => Enumerable.Reverse(l).Select(c => c.Reversed).ToList())];
+        Chart = Chart.Mirrored();
     }
 
     public override string ToString() => $"{(Body == 0 ? "A" : "B")}:{Source}";

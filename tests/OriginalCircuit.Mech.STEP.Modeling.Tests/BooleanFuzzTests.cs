@@ -80,7 +80,35 @@ public class BooleanFuzzTests(ITestOutputHelper output)
         return pts;
     }
 
-    private static Solid RandomSolid(Random r) => r.Next(2) == 0 ? RandomBox(r) : RandomPrism(r);
+    internal static Solid RandomSolid(Random r) => r.Next(2) == 0 ? RandomBox(r) : RandomPrism(r);
+
+    private static readonly Vec3[] Axes = [Vec3.UnitX, Vec3.UnitY, Vec3.UnitZ, -Vec3.UnitX, -Vec3.UnitY, -Vec3.UnitZ];
+
+    /// <summary>
+    /// A grid-snapped round body on the axis through <paramref name="at"/> along
+    /// <paramref name="axis"/>: a cylinder, a drafted cylinder (two cones from a parting line), a
+    /// pointed cone or a sphere centred on the axis. Snapping makes tangencies (a box face at the
+    /// radius, a sphere the radius of a cylinder) and coincident caps common.
+    /// </summary>
+    private static Solid RandomRound(Random r, Vec3 at, Vec3 axis)
+    {
+        Frame f = Placements.BuildFrame(at, axis, Math.Abs(axis.Z) < 0.9 ? Vec3.UnitZ : Vec3.UnitX);
+        double radius = Grid * r.Next(1, 4), h = Grid * r.Next(1, 6);
+        var place = Matrix4.FromFrame(f.Origin, f.X, f.Y, f.Z);
+        return r.Next(4) switch
+        {
+            0 => Primitives.Cylinder(radius, h, f),
+            1 => Feature.Extrude(Profile.Circle(radius), Workplane.XY, h, new ExtrudeOptions(Draft: Angle.Deg(5 * r.Next(1, 3)), NeutralOffset: Grid * r.Next(0, (int)(h / Grid) + 1))).Transformed(place),
+            2 => Feature.Revolve(Profile.Polygon([Vec2.Zero, new Vec2(radius, 0), new Vec2(0, h)]), Workplane.XZ, Vec2.Zero, Vec2.UnitY).Transformed(place),
+            _ => Feature.Revolve(Profile.Begin(new Vec2(0, -radius)).ArcTo(new Vec2(0, radius), Vec2.Zero).Close(), Workplane.XZ, Vec2.Zero, Vec2.UnitY)
+                .Transformed(place).Translated(axis * (h / 2)),
+        };
+    }
+
+    private static Vec3 SnapPoint(Random r) => new(Snap(r, 0, 3), Snap(r, 0, 3), Snap(r, 0, 3));
+
+    /// <summary>A round body anywhere, on an axis along X, Y or Z (either way).</summary>
+    internal static Solid RandomRound(Random r) => RandomRound(r, SnapPoint(r), Axes[r.Next(Axes.Length)]);
 
     private static double Volume(IReadOnlyList<Solid> pieces, string what, int seed)
     {
@@ -139,6 +167,67 @@ public class BooleanFuzzTests(ITestOutputHelper output)
 
     [Fact]
     public void Random_snapped_prisms_satisfy_the_volume_identities() => RunCases(Cases(800), 50000, RandomSolid, RandomSolid);
+
+    [Fact]
+    public void Round_bodies_against_boxes_and_prisms_satisfy_the_volume_identities() =>
+        RunCases(Cases(600), 120000, RandomRound, RandomSolid);
+
+    /// <summary>
+    /// Seeds that once failed: a sphere trimmed by planes close to its poles (the boundary
+    /// integral needed adaptive refinement), and a sphere whose equator, cut by a coaxial plane,
+    /// had a stretch with its midpoint at the projection point of the face's stereographic chart.
+    /// </summary>
+    [Fact]
+    public void Previously_failing_round_body_seeds_pass()
+    {
+        RunCases(1, 120784, RandomRound, RandomSolid);
+        (Solid A, Solid B) pair = default;
+        RunCases(1, 150809, r => (pair = CoaxialPair(r)).A, _ => pair.B!);
+    }
+
+    [Fact]
+    public void Coaxial_and_parallel_round_bodies_satisfy_the_volume_identities()
+    {
+        (Solid A, Solid B) pair = default;
+        RunCases(Cases(500), 150000, r => (pair = CoaxialPair(r)).A, _ => pair.B!);
+    }
+
+    /// <summary>
+    /// Pairs the kernel supports: any two round bodies on one axis, and two plain cylinders on
+    /// parallel axes.
+    /// </summary>
+    internal static (Solid A, Solid B) CoaxialPair(Random r)
+    {
+        Vec3 axisPoint = SnapPoint(r);
+        Vec3 axis = Axes[r.Next(Axes.Length)];
+        Solid a = RandomRound(r, axisPoint, axis);
+        if (r.Next(3) > 0)
+        {
+            return (a, RandomRound(r, axisPoint + (axis * Grid * r.Next(-4, 5)), Axes[(Array.IndexOf(Axes, axis) % 3) + (3 * r.Next(2))]));
+        }
+
+        // Two plain cylinders on parallel axes.
+        Vec3 side = Math.Abs(axis.Z) < 0.9 ? Vec3.UnitZ : Vec3.UnitX;
+        Frame fa = Placements.BuildFrame(axisPoint, axis, side);
+        Frame fb = Placements.BuildFrame(axisPoint + (side * Grid * r.Next(-3, 4)) + (axis * Grid * r.Next(-2, 3)), axis, side);
+        return (Primitives.Cylinder(Grid * r.Next(1, 4), Grid * r.Next(1, 6), fa), Primitives.Cylinder(Grid * r.Next(1, 4), Grid * r.Next(1, 6), fb));
+    }
+
+    [Fact]
+    public void Round_bodies_and_prisms_turned_together_satisfy_the_volume_identities()
+    {
+        (Solid A, Solid B) pair = default;
+        RunCases(Cases(300), 180000, r => (pair = TurnedRoundPair(r)).A, _ => pair.B!);
+    }
+
+    /// <summary>A round body and a prism sharing one random rotation.</summary>
+    internal static (Solid A, Solid B) TurnedRoundPair(Random r)
+    {
+        var axis = new Vec3(r.NextDouble() - 0.5, r.NextDouble() - 0.5, r.NextDouble() - 0.5);
+        Matrix4 turn = Matrix4.Rotation(axis.Length > 1e-3 ? axis : Vec3.UnitZ, Angle.Rad(r.NextDouble() * 2 * Math.PI), new Vec3(1, 1, 1));
+        Solid a = RandomRound(r).Transformed(turn);
+        return (a, RandomSolid(r).Transformed(turn));
+    }
 
     [Fact]
     public void Snapped_pairs_turned_together_to_an_arbitrary_orientation_satisfy_the_volume_identities()

@@ -306,7 +306,8 @@ internal sealed class BooleanEngine
 
     /// <summary>
     /// True when one face lies on a surface of revolution and the other is provably clear of it:
-    /// their ranges of distance from the axis (ρ) or of height along it (z) do not overlap. The
+    /// for a sphere, the other face's box is wholly outside or inside the ball; otherwise their
+    /// ranges of distance from the axis (ρ) or of height along it (z) do not overlap. The
     /// curved face's ranges follow exactly from its range of v (ρ and z depend on v alone); the
     /// other face, if planar or a cylinder or cone with a parallel axis, reaches its extremes of z
     /// and of ρ (its greatest ρ, for a plane) on its boundary, which is sampled.
@@ -320,6 +321,24 @@ internal sealed class BooleanEngine
         }
 
         SurfaceGeom g = other.Face.Surface;
+
+        // A sphere face lies on its sphere: a face whose box is wholly outside the ball (or
+        // wholly inside it) cannot reach it.
+        if (s is SphereGeom sphere)
+        {
+            Box3 box = other.Box;
+            Vec3 c = sphere.Frame.Origin;
+            Vec3 near = new(Math.Clamp(c.X, box.Min.X, box.Max.X), Math.Clamp(c.Y, box.Min.Y, box.Max.Y), Math.Clamp(c.Z, box.Min.Z, box.Max.Z));
+            Vec3 far = new(
+                Math.Abs(box.Min.X - c.X) > Math.Abs(box.Max.X - c.X) ? box.Min.X : box.Max.X,
+                Math.Abs(box.Min.Y - c.Y) > Math.Abs(box.Max.Y - c.Y) ? box.Min.Y : box.Max.Y,
+                Math.Abs(box.Min.Z - c.Z) > Math.Abs(box.Max.Z - c.Z) ? box.Min.Z : box.Max.Z);
+            if (near.DistanceTo(c) > sphere.Radius + (_tol * 10) || far.DistanceTo(c) < sphere.Radius - (_tol * 10))
+            {
+                return true;
+            }
+        }
+
         bool parallel = g is CylinderGeom or ConeGeom && Math.Abs(g.Frame.Z.Dot(s.Frame.Z)) >= 1 - 1e-12;
         if (g is not PlaneGeom && !parallel)
         {
@@ -586,7 +605,7 @@ internal sealed class BooleanEngine
     private bool OnBoundary(FaceInfo f, Vec3 p) =>
         f.Loops.SelectMany(l => l).Any(x => x.Curve.ParameterOn(p, _tol) is not null);
 
-    private static bool InsideFace(FaceInfo f, Vec3 p) => FaceUv.Contains(f.Polygons!, f.Chart!.To2D(p));
+    private static bool InsideFace(FaceInfo f, Vec3 p) => f.Chart!.Covers(p) && FaceUv.Contains(f.Polygons!, f.Chart.To2D(p));
 
     /// <summary>
     /// True when a point on a face's surface lies inside the face (an input face of either body;

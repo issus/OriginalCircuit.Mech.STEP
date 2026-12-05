@@ -17,8 +17,10 @@ namespace OriginalCircuit.Mech.STEP.Modeling.Analysis;
 /// Green's theorem turns the region integral into a boundary integral:
 /// ∬_D g du dv = ∮_∂D P dv, where P(u, v) = ∫_{u₀}^{u} g(s, v) ds. P is evaluated with a 24-point
 /// Gauss–Legendre rule, and the boundary integral runs over the face's edges with 8-point rules on
-/// pieces of at most π/4, so the result is accurate to near machine precision for these smooth
-/// integrands.
+/// pieces of at most π/4. Each piece is checked against the sum of the rule over its two halves
+/// and bisected until they agree: a trimming curve passing close to a pole or apex makes the
+/// parameters move quickly along it, which a fixed rule would under-resolve. The result is
+/// accurate to near machine precision.
 /// </para>
 /// <para>
 /// Orientation: loops are counter-clockwise about the face's outward normal. With a same-sense
@@ -38,11 +40,14 @@ internal static class BrepIntegrator
     private const int InnerOrder = 24;
     private const int EdgeOrder = 8;
     private const int PiecesPerHalfTurn = 4;
+    private const int MaxDepth = 10;
 
     public static MassProperties Compute(Solid solid)
     {
         (double[] edgeNodes, double[] edgeWeights) = GaussLegendre.Rule(EdgeOrder);
         double volume = 0, area = 0, mx = 0, my = 0, mz = 0;
+        Box3 box = solid.Bounds;
+        double scale = System.Math.Max(box.Size.Length, 1e-9);
 
         foreach (Face face in solid.Faces)
         {
@@ -59,22 +64,14 @@ internal static class BrepIntegrator
                     double from = ce.SameSense ? e.T0 : e.T1;
                     double to = ce.SameSense ? e.T1 : e.T0;
                     int pieces = FaceUv.Pieces(e, PiecesPerHalfTurn);
+                    var edge = new EdgeIntegral(s, e, reference.U, edgeNodes, edgeWeights, scale);
                     for (int k = 0; k < pieces; k++)
                     {
                         double a = from + ((to - from) * k / pieces);
                         double b = from + ((to - from) * (k + 1) / pieces);
-                        double half = (b - a) / 2, mid = (a + b) / 2;
-                        for (int i = 0; i < EdgeOrder; i++)
-                        {
-                            double t = mid + (half * edgeNodes[i]);
-                            double weight = half * edgeWeights[i];
-                            Vec3 p = e.PointAt(t);
-                            Vec3 dp = e.Curve.Derivative(t);
-                            prev = FaceUv.ProjectNear(s, p, prev);
-                            double dvdt = ParameterRate(s, prev, dp);
-                            Integrand pInner = InnerIntegral(s, reference.U, prev.U, prev.V);
-                            acc = acc.Add(pInner, dvdt * weight);
-                        }
+                        (Integrand whole, _) = edge.Rule(a, b, prev);
+                        (Integrand sum, prev) = edge.Adaptive(a, b, prev, whole, MaxDepth);
+                        acc = acc.Add(sum, 1);
                     }
                 }
             }
@@ -131,6 +128,53 @@ internal static class BrepIntegrator
         }
 
         return sum;
+    }
+
+    /// <summary>
+    /// The boundary integral ∫ P·dv/dt dt of one edge's pieces, by an 8-point rule bisected
+    /// adaptively. The projection to (u, v) is carried along the edge so that periodic parameters
+    /// stay on one branch.
+    /// </summary>
+    private sealed class EdgeIntegral(SurfaceGeom s, Edge e, double u0, double[] nodes, double[] weights, double scale)
+    {
+        private readonly double _volumeTol = 1e-15 * scale * scale * scale;
+        private readonly double _areaTol = 1e-15 * scale * scale;
+
+        /// <summary>The rule over [a, b] (in the direction of travel), and the last projection.</summary>
+        public (Integrand Sum, (double U, double V) Last) Rule(double a, double b, (double U, double V) prev)
+        {
+            double half = (b - a) / 2, mid = (a + b) / 2;
+            var sum = new Integrand();
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                // With b < a, half < 0 and the nodes still run in the direction of travel.
+                double t = mid + (half * nodes[i]);
+                Vec3 p = e.PointAt(t);
+                Vec3 dp = e.Curve.Derivative(t);
+                prev = FaceUv.ProjectNear(s, p, prev);
+                double dvdt = ParameterRate(s, prev, dp);
+                sum = sum.Add(InnerIntegral(s, u0, prev.U, prev.V), dvdt * half * weights[i]);
+            }
+
+            return (sum, prev);
+        }
+
+        /// <summary>Bisects [a, b] until the halves agree with the whole.</summary>
+        public (Integrand Sum, (double U, double V) Last) Adaptive(double a, double b, (double U, double V) prev, Integrand whole, int depth)
+        {
+            double m = (a + b) / 2;
+            (Integrand left, (double U, double V) mid) = Rule(a, m, prev);
+            (Integrand right, (double U, double V) last) = Rule(m, b, mid);
+            Integrand both = left.Add(right, 1);
+            if (depth == 0 || (System.Math.Abs(both.Volume - whole.Volume) <= _volumeTol && System.Math.Abs(both.Area - whole.Area) <= _areaTol))
+            {
+                return (both, last);
+            }
+
+            (left, mid) = Adaptive(a, m, prev, left, depth - 1);
+            (right, last) = Adaptive(m, b, mid, right, depth - 1);
+            return (left.Add(right, 1), last);
+        }
     }
 
     private readonly record struct Integrand(double Volume, double Area, double Mx, double My, double Mz)
