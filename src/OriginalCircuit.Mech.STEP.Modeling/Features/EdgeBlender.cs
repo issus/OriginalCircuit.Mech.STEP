@@ -39,7 +39,9 @@ namespace OriginalCircuit.Mech.STEP.Modeling;
 /// the roots of g along them.
 /// </para>
 /// <para>
-/// <b>Corners.</b> Only vertices where exactly three edges meet are handled:
+/// <b>Corners.</b> Vertices where three edges meet are handled as follows (and where four meet, at
+/// the parting line of a body drafted both ways, see <see cref="FourWay"/>; four fillets there
+/// close in a sphere patch of four sides):
 /// <list type="bullet">
 /// <item>One treated edge: the blend runs out on the third face C, ending on the curve where the
 /// blend surface cuts it (a circle or ellipse on a plane), which is inserted into C's loop.</item>
@@ -547,9 +549,28 @@ internal sealed class EdgeBlender
     {
         List<Edge> at = _edgesAt[v];
         List<Edge> sel = [.. at.Where(_blends.ContainsKey)];
+        if (at.Count == 4)
+        {
+            // A parting-line corner: two treated edges with no face in common, or all four.
+            bool apart = sel.Count == 2 && !_solid.FacesOf(sel[0]).Any(f => _solid.FacesOf(sel[1]).Contains(f));
+            if (apart)
+            {
+                FourWay(v, _blends[sel[0]], _blends[sel[1]], [.. at.Where(e => !_blends.ContainsKey(e))]);
+                return;
+            }
+
+            if (sel.Count == 4 && _fillet)
+            {
+                Ball(v, [.. sel.Select(e => _blends[e])]);
+                return;
+            }
+
+            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} joins four edges; only two treated edges with no face in common, or four filleted edges, are supported there.");
+        }
+
         if (at.Count != 3)
         {
-            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} joins {at.Count} edges; only corners of three edges are supported.");
+            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} joins {at.Count} edges; only corners of three or four edges are supported.");
         }
 
         switch (sel.Count)
@@ -765,7 +786,74 @@ internal sealed class EdgeBlender
         _inserted[(v, beyond)] = run;
     }
 
-    /// <summary>Three filleted edges between planes and cylinders: a sphere patch.</summary>
+    /// <summary>
+    /// A corner of four edges where two treated edges have no face in common: the parting line of
+    /// a body drafted both ways, where the corner edges above and below it are treated (or the
+    /// parting-line edges either side of the corner). Each untreated edge separates a face of
+    /// one blend from a face of the other; both blends must reach it at one point, as they do
+    /// when the body is symmetric about the parting line. The blends then meet in one curve
+    /// through those two points, in the plane they span with the corner: for two equal fillet
+    /// cylinders whose axes meet that plane bisects the axes, and at a smooth seam it is the
+    /// section plane; for chamfers the curve is the segment between the points.
+    /// </summary>
+    private void FourWay(Vertex v, Blend b0, Blend b1, Edge[] others)
+    {
+        double scale = SMath.Max(_r, SMath.Max(_d1, _d2)), tol = 1e-7 * SMath.Max(1, scale);
+        var points = new Vertex[2];
+        for (int i = 0; i < 2; i++)
+        {
+            Edge x = others[i];
+            IReadOnlyList<Face> xf = _solid.FacesOf(x);
+            Face? f0 = xf.FirstOrDefault(f => ReferenceEquals(f, b0.A.Face) || ReferenceEquals(f, b0.B.Face));
+            Face? f1 = xf.FirstOrDefault(f => ReferenceEquals(f, b1.A.Face) || ReferenceEquals(f, b1.B.Face));
+            if (f0 is null || f1 is null || ReferenceEquals(f0, f1))
+            {
+                throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} joins four edges in an unsupported arrangement.");
+            }
+
+            Vec3 pt = TrimPoint(x, v, b0.SideOf(f0).Cutter);
+            if (SMath.Abs(b1.SideOf(f1).Cutter(pt)) > tol)
+            {
+                throw new UnsupportedGeometryException($"{Op}: the treatments at the four-edge corner {v.Point} do not reach {x} at one point (an asymmetric corner).");
+            }
+
+            points[i] = new Vertex(pt);
+            _trim[(v, x)] = points[i];
+            _springEnd[(v, b0.Edge, f0)] = points[i];
+            _springEnd[(v, b1.Edge, f1)] = points[i];
+        }
+
+        Vec3 a = points[0].Point, b = points[1].Point;
+        Edge meet;
+        if (!_fillet)
+        {
+            meet = ShortEdge(new LineGeom(a, b - a), points[0], points[1]);
+        }
+        else
+        {
+            Vec3 normal = (a - v.Point).Cross(b - v.Point);
+            if (normal.Length < 1e-12)
+            {
+                throw new UnsupportedGeometryException($"{Op}: the treatments at the four-edge corner {v.Point} do not span a mitre plane.");
+            }
+
+            var plane = new PlaneGeom(Placements.BuildFrame(v.Point, normal.Normalized(), a - v.Point));
+            CurveGeom curve = CurveThrough(b0.Surface, plane, a, b)
+                ?? throw new UnsupportedGeometryException($"{Op}: no mitre curve for the four-edge corner at {v.Point}.");
+            meet = ShortEdge(curve, points[0], points[1]);
+        }
+
+        Vec3 m = meet.PointAtFraction(0.5);
+        if (b0.Surface.DistanceTo(m) > tol || b1.Surface.DistanceTo(m) > tol)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the treatments at the four-edge corner {v.Point} do not meet in a single curve.");
+        }
+
+        _endEdge[(v, b0.Edge)] = [meet];
+        _endEdge[(v, b1.Edge)] = [meet];
+    }
+
+    /// <summary>Three filleted edges between planes and cylinders (or four, meeting symmetrically): a sphere patch.</summary>
     private void Ball(Vertex v, Blend[] bs)
     {
         if (!_fillet)
@@ -776,38 +864,44 @@ internal sealed class EdgeBlender
 
         if (bs.Any(b => b.Convex != bs[0].Convex))
         {
-            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs three edges of one kind (all convex or all concave).");
+            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs edges of one kind (all convex or all concave).");
         }
 
         var faces = bs.SelectMany(b => (Face[])[b.A.Face, b.B.Face]).Distinct(ReferenceEqualityComparer.Instance).Cast<Face>().ToArray();
-        if (faces.Length != 3 || faces.Any(f => f.Surface is not (PlaneGeom or CylinderGeom)))
+        if (faces.Length != bs.Length || faces.Any(f => f.Surface is not (PlaneGeom or CylinderGeom)))
         {
-            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs three faces, each a plane or a cylinder.");
+            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs one face between each pair of fillets, each a plane or a cylinder.");
         }
 
         Vec3[] n = [.. faces.Select(f => Normal(f, v.Point))];
 
         // The centre is at distance r from each face on the same side: dᵢ(O) = σr, with dᵢ the
         // signed distance along the outward normal. For planes this is linear, nᵢ·(O − V) = σr,
-        // solved by Cramer's rule; a cylinder's distance is refined by Newton's method, the
-        // gradient of dᵢ being the outward normal at the foot of O.
+        // solved by Cramer's rule on three of the faces (the best-conditioned three where four
+        // meet); a cylinder's distance is refined by Newton's method, the gradient of dᵢ being the
+        // outward normal at the foot of O. With four faces the fourth must then agree, as it does
+        // at the symmetric parting-line corner of a body drafted both ways.
         double sigma = bs[0].Convex ? -1 : 1;
-        double det = n[0].Dot(n[1].Cross(n[2]));
+        int[] tri = faces.Length == 3
+            ? [0, 1, 2]
+            : [.. new[] { new[] { 0, 1, 2 }, [0, 1, 3], [0, 2, 3], [1, 2, 3] }.MaxBy(c => SMath.Abs(n[c[0]].Dot(n[c[1]].Cross(n[c[2]]))))!];
+        Vec3 n0 = n[tri[0]], n1 = n[tri[1]], n2 = n[tri[2]];
+        double det = n0.Dot(n1.Cross(n2));
         if (SMath.Abs(det) < 1e-9)
         {
-            throw new UnsupportedGeometryException($"{Op}: the three faces at {v.Point} do not make a corner.");
+            throw new UnsupportedGeometryException($"{Op}: the faces at {v.Point} do not make a corner.");
         }
 
         double k = sigma * _r;
-        Vec3 o = v.Point + (((n[1].Cross(n[2]) * k) + (n[2].Cross(n[0]) * k) + (n[0].Cross(n[1]) * k)) * (1 / det));
+        Vec3 o = v.Point + (((n1.Cross(n2) * k) + (n2.Cross(n0) * k) + (n0.Cross(n1) * k)) * (1 / det));
         for (int iter = 0; iter < 50 && faces.Any(f => f.Surface is CylinderGeom); iter++)
         {
             var g = new Vec3[3];
             var res = new double[3];
             for (int i = 0; i < 3; i++)
             {
-                Vec3 foot = Foot(faces[i].Surface, o);
-                g[i] = Normal(faces[i], foot);
+                Vec3 foot = Foot(faces[tri[i]].Surface, o);
+                g[i] = Normal(faces[tri[i]], foot);
                 res[i] = k - (o - foot).Dot(g[i]);
             }
 
@@ -826,7 +920,7 @@ internal sealed class EdgeBlender
         }
 
         var feet = new Dictionary<Face, Vertex>(ReferenceEqualityComparer.Instance);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < faces.Length; i++)
         {
             Vec3 foot = Foot(faces[i].Surface, o);
             if (SMath.Abs((o - foot).Length - _r) > 1e-9 * SMath.Max(1, _r))
@@ -837,7 +931,7 @@ internal sealed class EdgeBlender
             feet[faces[i]] = new Vertex(foot);
         }
 
-        Vec3 nn = (n[0] + n[1] + n[2]).Normalized();
+        Vec3 nn = n.Aggregate(Vec3.Zero, (a, x) => a + x).Normalized();
         var arcs = new List<(Vertex, Vertex, Edge)>();
         foreach (Blend b in bs)
         {
@@ -867,18 +961,39 @@ internal sealed class EdgeBlender
             arcs.Add((fa, fb, arc));
         }
 
-        // The patch: a triangle on the sphere, counter-clockwise about its outward normal nn.
-        Vertex t0 = feet[faces[0]], t1 = feet[faces[1]], t2 = feet[faces[2]];
-        if ((t1.Point - t0.Point).Cross(t2.Point - t0.Point).Dot(nn) < 0)
+        // The patch: a spherical triangle (or quadrilateral) whose sides are the arcs, followed
+        // from foot to foot and run counter-clockwise about its outward normal nn.
+        var cycle = new List<Vertex> { arcs[0].Item1 };
+        var order = new List<Edge>();
+        while (order.Count < arcs.Count)
         {
-            (t1, t2) = (t2, t1);
+            Vertex at = cycle[^1];
+            (Vertex, Vertex, Edge) next = arcs.FirstOrDefault(x => !order.Contains(x.Item3) && (x.Item1 == at || x.Item2 == at));
+            if (next.Item3 is null)
+            {
+                throw new UnsupportedGeometryException($"{Op}: the fillets at {v.Point} do not close round the corner.");
+            }
+
+            order.Add(next.Item3);
+            cycle.Add(next.Item1 == at ? next.Item2 : next.Item1);
+        }
+
+        Vec3 area = Vec3.Zero;
+        for (int i = 0; i < arcs.Count; i++)
+        {
+            area += cycle[i].Point.Cross(cycle[i + 1].Point);
+        }
+
+        if (area.Dot(nn) < 0)
+        {
+            cycle.Reverse();
+            order.Reverse();
         }
 
         var loop = new List<Coedge>();
-        foreach ((Vertex from, Vertex to) in (ReadOnlySpan<(Vertex, Vertex)>)[(t0, t1), (t1, t2), (t2, t0)])
+        for (int i = 0; i < order.Count; i++)
         {
-            Edge arc = arcs.Single(x => (x.Item1 == from && x.Item2 == to) || (x.Item1 == to && x.Item2 == from)).Item3;
-            loop.Add(new Coedge(arc, ReferenceEquals(arc.Start, from)));
+            loop.Add(new Coedge(order[i], ReferenceEquals(order[i].Start, cycle[i])));
         }
 
         Vec3 zs = Placements.BuildFrame(o, nn, Vec3.UnitX).X;
@@ -898,6 +1013,11 @@ internal sealed class EdgeBlender
     /// </summary>
     private void ChamferCorner(Vertex v, Blend[] bs)
     {
+        if (bs.Length != 3)
+        {
+            throw new UnsupportedGeometryException($"{Op}: chamfering all four edges at the corner {v.Point} is not supported.");
+        }
+
         if (bs.Any(b => b.Edge.Curve is not LineGeom || b.Surface is not PlaneGeom) || bs.Any(b => b.Convex != bs[0].Convex))
         {
             throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs three straight edges between planes, all convex or all concave.");

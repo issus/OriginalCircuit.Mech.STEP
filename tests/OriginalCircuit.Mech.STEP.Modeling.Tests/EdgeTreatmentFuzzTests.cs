@@ -327,6 +327,62 @@ public class EdgeTreatmentFuzzTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Fully_rounded_bodies_drafted_both_ways_satisfy_steiners_formula()
+    {
+        // Moulded convex bodies with a parting line: every edge rounded, the corners on the
+        // parting line closing in four-sided sphere patches. The reference is Steiner's formula
+        // on the inner polytope (every face moved in by r), built by clipping.
+        int count = Cases(40), compared = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int seed = 84000 + i;
+            var r = new Random(seed);
+            double h = Uniform(r, 0.8, 2), rad = Uniform(r, 0.04, 0.15);
+            var options = new ExtrudeOptions(Draft: Angle.Deg(Uniform(r, 2, 10)), NeutralOffset: h * Uniform(r, 0.3, 0.7));
+            Solid body;
+            try
+            {
+                body = Feature.Extrude(Profile.Polygon(Polygon(r, convex: true)), Workplane.XY, h, options);
+            }
+            catch (ModelingException)
+            {
+                continue;
+            }
+
+            if (body.Edges.Min(e => (e.End.Point - e.Start.Point).Length) < 4 * rad)
+            {
+                continue;
+            }
+
+            Solid round;
+            try
+            {
+                round = body.Fillet(Edges.All, rad);
+            }
+            catch (ModelingException e)
+            {
+                Assert.Fail($"seed {seed}: {e.Message}");
+                return;
+            }
+
+            List<List<Vec3>> inner = ConvexPolyhedron.Of(Primitives.Box(new Vec3(-9, -9, -9), new Vec3(9, 9, 9)));
+            foreach (Face f in body.Faces)
+            {
+                Vec3 p = f.Loops[0].Coedges[0].StartVertex.Point, n = Outward(f, p);
+                inner = ConvexPolyhedron.Clip(inner, p - (n * rad), n);
+            }
+
+            double volume = ConvexPolyhedron.Volume(inner) + (ConvexPolyhedron.Area(inner) * rad) + (ConvexPolyhedron.MeanCurvature(inner) * rad * rad) + (4.0 / 3 * Math.PI * Math.Pow(rad, 3));
+            Assert.True(round.Validate().IsValid, $"seed {seed}: invalid");
+            Assert.True(Math.Abs(volume - round.MassProperties.Volume) < 1e-9 * volume, $"seed {seed}: {round.MassProperties.Volume} vs {volume}");
+            compared++;
+        }
+
+        output.WriteLine($"{compared} of {count} cases compared.");
+        Assert.True(compared > count / 2, $"only {compared} of {count} cases compared");
+    }
+
+    [Fact]
     public void Fully_rounded_convex_prisms_satisfy_steiners_formula()
     {
         // The prism is the Minkowski sum of an inner prism (outline offset by −r, height h − 2r)
