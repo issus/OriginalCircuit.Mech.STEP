@@ -301,6 +301,149 @@ public class EdgeTreatmentTests
         AssertTangentAcrossBlends(round);
     }
 
+    /// <summary>
+    /// A 4 × 3 moulding with its parting line 0.5 up and 1.2 tall, drafted differently on each side
+    /// above and below the parting line (degrees: X below, Y below, X above, Y above), so the four
+    /// faces at each parting-line corner do not meet in a common offset point.
+    /// </summary>
+    private static (Solid Body, List<List<Vec3>> Poly) Unevenly(double xBelow = 8, double yBelow = 4, double xAbove = 3, double yAbove = 10)
+    {
+        double Tan(double deg) => Math.Tan(deg * Math.PI / 180);
+        (double x, double y, double z)[] levels = [(2 - (0.5 * Tan(xBelow)), 1.5 - (0.5 * Tan(yBelow)), 0), (2, 1.5, 0.5), (2 - (0.7 * Tan(xAbove)), 1.5 - (0.7 * Tan(yAbove)), 1.2)];
+        Vec3[] Ring((double x, double y, double z) l) => [new(-l.x, -l.y, l.z), new(l.x, -l.y, l.z), new(l.x, l.y, l.z), new(-l.x, l.y, l.z)];
+        Vec3[][] rings = [.. levels.Select(Ring)];
+        List<List<Vec3>> poly = [[.. rings[0].Reverse()], [.. rings[2]]];
+        for (int band = 0; band < 2; band++)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                poly.Add([rings[band][i], rings[band][(i + 1) % 4], rings[band + 1][(i + 1) % 4], rings[band + 1][i]]);
+            }
+        }
+
+        return (ConvexPolyhedron.ToSolid(poly, "body"), poly);
+    }
+
+    private static List<List<Vec3>> ChamferCut(Solid body, List<List<Vec3>> poly, IEnumerable<Edge> edges, Func<Face, bool> d1Face, double d1, double d2)
+    {
+        foreach (Edge e in edges)
+        {
+            IReadOnlyList<Face> f = body.FacesOf(e);
+            (Face fa, Face fb) = d1Face(f[0]) || !d1Face(f[1]) ? (f[0], f[1]) : (f[1], f[0]);
+            Vec3 p = e.PointAtFraction(0.5), t = (e.End.Point - e.Start.Point).Normalized();
+            Vec3 na = Outward(fa, p), nb = Outward(fb, p);
+            Vec3 ma = na.Cross(t), mb = nb.Cross(t);
+            ma = ma.Dot(nb) > 0 ? -ma : ma;
+            mb = mb.Dot(na) > 0 ? -mb : mb;
+            Vec3 s0 = p + (ma * d1), s1 = p + (mb * d2);
+            Vec3 normal = (s1 - s0).Cross(t).Normalized();
+            poly = ConvexPolyhedron.Clip(poly, s0, normal.Dot(na + nb) > 0 ? normal : -normal);
+        }
+
+        return poly;
+    }
+
+    private static EdgeQuery Rising => Edges.All.Where(e => Math.Abs(e.Start.Point.Z - e.End.Point.Z) > 1e-6);
+
+    [Fact]
+    public void Chamfers_at_unevenly_drafted_parting_corners_match_the_cut_body()
+    {
+        // Two corner edges at each parting-line corner, the deeper chamfer running on over the
+        // shallower one's face; and all four edges, cut by four planes that meet in a ridge.
+        (Solid body, List<List<Vec3>> poly) = Unevenly();
+        Assert.Equal(4, body.Vertices.Count(v => body.Edges.Count(e => e.Start == v || e.End == v) == 4));
+        static bool Xish(Face f) => f.Surface is PlaneGeom p && Math.Abs(p.Frame.Z.X) > 0.9;
+        foreach ((double d1, double d2) in (ReadOnlySpan<(double, double)>)[(0.25, 0.25), (0.15, 0.35), (0.35, 0.15)])
+        {
+            Solid bevel = Valid(body.Chamfer(Rising, d1, d2, Faces.All.Where(Xish)));
+            List<List<Vec3>> cut = ChamferCut(body, poly, Rising.Select(body), Xish, d1, d2);
+            Assert.Equal(ConvexPolyhedron.Volume(cut), bevel.MassProperties.Volume, 1e-10);
+            Assert.Equal(cut.Count, bevel.Faces.Count);
+        }
+
+        foreach (double d in (ReadOnlySpan<double>)[0.1, 0.2])
+        {
+            Solid bevel = Valid(body.Chamfer(Edges.All, d));
+            List<List<Vec3>> cut = ChamferCut(body, poly, body.Edges, _ => true, d, d);
+            Assert.Equal(ConvexPolyhedron.Volume(cut), bevel.MassProperties.Volume, 1e-10);
+            Assert.Equal(cut.Count, bevel.Faces.Count);
+        }
+
+        // Evenly drafted, the four chamfer planes meet in a point.
+        Solid even = DoubleDrafted(Profile.Rect(4, 3));
+        Solid all = Valid(even.Chamfer(Edges.All, 0.2));
+        List<List<Vec3>> reference = ChamferCut(even, ConvexPolyhedron.Of(even), even.Edges, _ => true, 0.2, 0.2);
+        Assert.Equal(ConvexPolyhedron.Volume(reference), all.MassProperties.Volume, 1e-10);
+        Assert.Equal(reference.Count, all.Faces.Count);
+    }
+
+    [Fact]
+    public void Randomly_drafted_parting_corners_chamfer_and_round_exactly()
+    {
+        // Random drafts on every side: chamfering every edge or the rising ones (unequal
+        // distances) matches the cut polytope; rounding every edge matches Steiner's formula.
+        static bool Xish(Face f) => f.Surface is PlaneGeom p && Math.Abs(p.Frame.Z.X) > 0.9;
+        for (int seed = 0; seed < 24; seed++)
+        {
+            var rng = new Random(91000 + seed);
+            double Deg() => 1 + (rng.NextDouble() * 11);
+            (Solid body, List<List<Vec3>> poly) = Unevenly(Deg(), Deg(), Deg(), Deg());
+            double d1 = 0.05 + (rng.NextDouble() * 0.2), d2 = 0.05 + (rng.NextDouble() * 0.2);
+            bool all = seed % 2 == 0;
+            EdgeQuery edges = all ? Edges.All : Rising;
+            Solid bevel = Valid(body.Chamfer(edges, d1, all ? d1 : d2, all ? null : Faces.All.Where(Xish)));
+            List<List<Vec3>> cut = ChamferCut(body, poly, edges.Select(body), all ? _ => true : Xish, d1, all ? d1 : d2);
+            Assert.True(Math.Abs(ConvexPolyhedron.Volume(cut) - bevel.MassProperties.Volume) < 1e-10, $"seed {seed}: chamfer volume");
+            Assert.True(cut.Count == bevel.Faces.Count, $"seed {seed}: {bevel.Faces.Count} faces vs {cut.Count}");
+
+            double r = d1 * 0.75;
+            Solid round = Valid(body.Fillet(Edges.All, r));
+            List<List<Vec3>> inner = ConvexPolyhedron.Of(Primitives.Box(new Vec3(-9, -9, -9), new Vec3(9, 9, 9)));
+            foreach (Face f in body.Faces)
+            {
+                Vec3 p = f.Loops[0].Coedges[0].StartVertex.Point, n = Outward(f, p);
+                inner = ConvexPolyhedron.Clip(inner, p - (n * r), n);
+            }
+
+            double volume = ConvexPolyhedron.Volume(inner) + (ConvexPolyhedron.Area(inner) * r) + (ConvexPolyhedron.MeanCurvature(inner) * r * r) + (4.0 / 3 * Math.PI * r * r * r);
+            Assert.True(Math.Abs(volume - round.MassProperties.Volume) < 1e-10, $"seed {seed}: round volume {round.MassProperties.Volume} vs {volume}");
+        }
+    }
+
+    [Fact]
+    public void Fillets_at_unevenly_drafted_parting_corners_remove_both_wedges()
+    {
+        const double r = 0.25;
+        (Solid body, _) = Unevenly();
+        Solid round = Valid(body.Fillet(Rising, r));
+        AssertTangentAcrossBlends(round);
+        var wedges = Rising.Select(body).Select(e => EdgeTreatmentFuzzTests.Wedge.Of(body, e, r))
+            .Select(w => ((Func<Vec3, bool>)w.Contains, (Func<Vec3, bool>)w.NearBoundary)).ToList();
+        IEnumerable<Vec3> corners = body.Vertices.Where(v => Math.Abs(v.Point.Z - 0.5) < 1e-12).Select(v => v.Point);
+        AssertRemovesWedges(body, round, corners, r, wedges);
+    }
+
+    [Fact]
+    public void An_unevenly_drafted_body_rounds_fully_by_steiners_formula()
+    {
+        // At each parting-line corner the faces moved in by r meet in two points, not one: the
+        // corner is two sphere patches joined by a cylinder round the ridge of the inner polytope.
+        const double r = 0.15;
+        (Solid body, _) = Unevenly();
+        Solid round = Valid(body.Fillet(Edges.All, r));
+        List<List<Vec3>> inner = ConvexPolyhedron.Of(Primitives.Box(new Vec3(-9, -9, -9), new Vec3(9, 9, 9)));
+        foreach (Face f in body.Faces)
+        {
+            Vec3 p = f.Loops[0].Coedges[0].StartVertex.Point, n = Outward(f, p);
+            inner = ConvexPolyhedron.Clip(inner, p - (n * r), n);
+        }
+
+        double volume = ConvexPolyhedron.Volume(inner) + (ConvexPolyhedron.Area(inner) * r) + (ConvexPolyhedron.MeanCurvature(inner) * r * r) + (4.0 / 3 * Math.PI * r * r * r);
+        Assert.Equal(volume, round.MassProperties.Volume, 1e-10);
+        Assert.Equal(8 + 8, round.Faces.Count(f => f.Surface is SphereGeom));
+        AssertTangentAcrossBlends(round);
+    }
+
     [Fact]
     public void The_parting_line_of_a_rounded_body_rounds_and_bevels_by_pappus()
     {
@@ -443,6 +586,215 @@ public class EdgeTreatmentTests
         Assert.Equal(volume, round.MassProperties.Volume, 1e-10);
         Assert.Equal(8, Faces.Of("fillet").Role(FaceRole.Blend).Select(round).Count);
         AssertTangentAcrossBlends(round);
+    }
+
+    /// <summary>
+    /// What a convex fillet or chamfer on a circular edge removes: in the section (ρ, z) about the
+    /// circle's axis, the part of the corner at (R, h) between the cap (z ≤ h) and the side
+    /// (ρ ≤ R) beyond the blend: outside the tube of radius r about (R − r, h − r), or past the
+    /// chamfer line through (R − d₁, h) and (R, h − d₂). Taken all the way round the axis.
+    /// </summary>
+    private sealed record RimWedge(Vec3 O, Vec3 Axis, double R, double H, double Fillet, double D1, double D2)
+    {
+        private (double Rho, double Z) Section(Vec3 x)
+        {
+            Vec3 d = x - O;
+            double z = d.Dot(Axis);
+            return ((d - (Axis * z)).Length, z);
+        }
+
+        private double Beyond(Vec3 x)
+        {
+            (double rho, double z) = Section(x);
+            if (Fillet > 0)
+            {
+                double a = rho - (R - Fillet), b = z - (H - Fillet);
+                return a > 0 && b > 0 ? Math.Sqrt((a * a) + (b * b)) - Fillet : -1;
+            }
+
+            return 1 - (((R - rho) / D1) + ((H - z) / D2));
+        }
+
+        public bool Contains(Vec3 x)
+        {
+            (double rho, double z) = Section(x);
+            return rho < R && z < H && Beyond(x) > 0;
+        }
+
+        public bool NearBoundary(Vec3 x)
+        {
+            (double rho, double z) = Section(x);
+            return Math.Abs(rho - R) < 1e-4 || Math.Abs(z - H) < 1e-4 || Math.Abs(Beyond(x)) < 1e-4;
+        }
+    }
+
+    /// <summary>The material a convex chamfer removes along a straight edge between planes: past the chamfer plane, inside both faces.</summary>
+    private sealed record ChamferWedge(Vec3 P, Vec3 Na, Vec3 Nb, Vec3 S, Vec3 N)
+    {
+        public static ChamferWedge Of(Solid s, Edge e, double da, double db, Face? aFace = null)
+        {
+            IReadOnlyList<Face> f = s.FacesOf(e);
+            (Face fa, Face fb) = aFace is null || ReferenceEquals(f[0], aFace) ? (f[0], f[1]) : (f[1], f[0]);
+            Vec3 p = e.Start.Point, t = (e.End.Point - e.Start.Point).Normalized(), na = Outward(fa, p), nb = Outward(fb, p);
+            Vec3 ma = na.Cross(t), mb = nb.Cross(t);
+            ma = ma.Dot(nb) > 0 ? -ma : ma;
+            mb = mb.Dot(na) > 0 ? -mb : mb;
+            Vec3 sa = p + (ma * da), sb = p + (mb * db), n = (sb - sa).Cross(t).Normalized();
+            return new ChamferWedge(p, na, nb, sa, n.Dot(na + nb) > 0 ? n : -n);
+        }
+
+        public bool Contains(Vec3 x) => Na.Dot(x - P) < 0 && Nb.Dot(x - P) < 0 && N.Dot(x - S) > 0;
+
+        public bool NearBoundary(Vec3 x) => Math.Abs(Na.Dot(x - P)) < 1e-4 || Math.Abs(Nb.Dot(x - P)) < 1e-4 || Math.Abs(N.Dot(x - S)) < 1e-4;
+    }
+
+    /// <summary>
+    /// Samples points round <paramref name="at"/> and compares the treated body's classification
+    /// with the body less the wedges (points near any surface involved are skipped).
+    /// </summary>
+    private static void AssertRemovesWedges(Solid body, Solid treated, IEnumerable<Vec3> corners, double size,
+        IReadOnlyList<(Func<Vec3, bool> Contains, Func<Vec3, bool> Near)> wedges, int seed = 11)
+    {
+        var inside = new Boolean.SolidClassifier(treated.Faces, treated.Tolerance.Linear);
+        var original = new Boolean.SolidClassifier(body.Faces, body.Tolerance.Linear);
+        var rng = new Random(seed);
+        int compared = 0, removed = 0;
+        foreach (Vec3 at in corners)
+        {
+            for (int i = 0; i < 1500; i++)
+            {
+                Vec3 x = at + (new Vec3(rng.NextDouble() - 0.5, rng.NextDouble() - 0.5, rng.NextDouble() - 0.5) * (3 * size));
+                if (body.Faces.Any(f => f.Surface.DistanceTo(x) < 1e-4) || treated.Faces.Any(f => f.Surface.DistanceTo(x) < 1e-4) || wedges.Any(w => w.Near(x)))
+                {
+                    continue;
+                }
+
+                bool o = original.Contains(x), expected = o && !wedges.Any(w => w.Contains(x));
+                Assert.True(expected == inside.Contains(x), $"{x}: expected {(expected ? "inside" : "outside")}");
+                compared++;
+                removed += o && !expected ? 1 : 0;
+            }
+        }
+
+        Assert.True(compared > 500 && removed > 50, $"{compared} points compared, {removed} removed");
+    }
+
+    [Fact]
+    public void Top_edges_of_a_d_shaped_prism_meet_where_the_torus_crosses_the_cylinder()
+    {
+        // The arc meets the sides at sharp corners, so the torus round the arc and the cylinders
+        // along the sides meet in a curve with no closed form: it is traced and fitted.
+        const double h = 1, r = 0.2;
+        Solid body = Feature.Extrude(DShape(), Workplane.XY, h);
+        EdgeQuery top = Edges.All.Where(e => Math.Abs(e.Start.Point.Z - h) < 1e-9 && Math.Abs(e.End.Point.Z - h) < 1e-9);
+        Solid round = Valid(body.Fillet(top, r));
+        Assert.Equal(2, round.Edges.Count(e => e.Curve is SplineGeom));
+        AssertTangentAcrossBlends(round);
+
+        var wedges = new List<(Func<Vec3, bool>, Func<Vec3, bool>)>();
+        foreach (Edge e in top.Select(body))
+        {
+            if (e.Curve is CircleGeom c)
+            {
+                var w = new RimWedge(c.Frame.Origin - (Vec3.UnitZ * h), Vec3.UnitZ, c.Radius, h, r, 0, 0);
+                wedges.Add((w.Contains, w.NearBoundary));
+            }
+            else
+            {
+                EdgeTreatmentFuzzTests.Wedge w = EdgeTreatmentFuzzTests.Wedge.Of(body, e, r);
+                wedges.Add((w.Contains, w.NearBoundary));
+            }
+        }
+
+        AssertRemovesWedges(body, round, [new(1, 1, h), new(-1, 1, h)], r, wedges);
+
+        // Chamfered, the cone round the arc meets the side planes in hyperbolas, which are traced too.
+        const double d = 0.25;
+        Solid bevel = Valid(body.Chamfer(top, d));
+        var cuts = new List<(Func<Vec3, bool>, Func<Vec3, bool>)>();
+        foreach (Edge e in top.Select(body))
+        {
+            if (e.Curve is CircleGeom c)
+            {
+                var w = new RimWedge(c.Frame.Origin - (Vec3.UnitZ * h), Vec3.UnitZ, c.Radius, h, 0, d, d);
+                cuts.Add((w.Contains, w.NearBoundary));
+            }
+            else
+            {
+                ChamferWedge w = ChamferWedge.Of(body, e, d, d);
+                cuts.Add((w.Contains, w.NearBoundary));
+            }
+        }
+
+        AssertRemovesWedges(body, bevel, [new(1, 1, h), new(-1, 1, h)], d, cuts);
+
+        // Unequal distances, the shorter along the top: the steeper chamfers end first.
+        foreach ((double a, double b) in (ReadOnlySpan<(double, double)>)[(0.15, 0.3), (0.3, 0.15)])
+        {
+            Face cap = body.Faces.Single(f => f.Surface is PlaneGeom p && p.Frame.Origin.Z > h - 1e-9 && Math.Abs(p.Frame.Z.Z) > 0.9);
+            Solid uneven = Valid(body.Chamfer(top, a, b, Faces.All.Where(f => ReferenceEquals(f, cap))));
+            var unequal = new List<(Func<Vec3, bool>, Func<Vec3, bool>)>();
+            foreach (Edge e in top.Select(body))
+            {
+                if (e.Curve is CircleGeom c)
+                {
+                    var w = new RimWedge(c.Frame.Origin - (Vec3.UnitZ * h), Vec3.UnitZ, c.Radius, h, 0, a, b);
+                    unequal.Add((w.Contains, w.NearBoundary));
+                }
+                else
+                {
+                    ChamferWedge w = ChamferWedge.Of(body, e, a, b, cap);
+                    unequal.Add((w.Contains, w.NearBoundary));
+                }
+            }
+
+            AssertRemovesWedges(body, uneven, [new(1, 1, h), new(-1, 1, h)], b, unequal);
+        }
+    }
+
+    [Fact]
+    public void Unequal_chamfers_that_swap_sides_at_a_smooth_corner_step_in_the_section_plane()
+    {
+        // With d₁ along the top on the straight edges but along the wall on the arcs, the chamfers
+        // meet at the seams with their sections mirrored: each ends in the section plane through
+        // the seam and planar steps close the gap, so the waste is each chamfer's own (a prism
+        // along a line, Pappus round an arc) and nothing more.
+        const double h = 1, d1 = 0.15, d2 = 0.3;
+        Solid body = Feature.Extrude(Profile.RoundedRect(4, 3, 0.5), Workplane.XY, h);
+        EdgeQuery top = Edges.All.Where(e => Math.Abs(e.Start.Point.Z - h) < 1e-9 && Math.Abs(e.End.Point.Z - h) < 1e-9);
+        int stepped = 0;
+        foreach (Func<Face, bool> d1Face in (Func<Face, bool>[])[f => f.Surface is PlaneGeom p ? Math.Abs(p.Frame.Z.Z) > 0.9 : f.Surface is CylinderGeom, f => f.Surface is PlaneGeom p && Math.Abs(p.Frame.Z.Z) < 0.1])
+        {
+            Solid bevel = Valid(body.Chamfer(top, d1, d2, Faces.All.Where(d1Face)));
+            double waste = 0;
+            bool lineTop = false, arcTop = false;
+            foreach (Edge e in top.Select(body))
+            {
+                IReadOnlyList<Face> f = body.FacesOf(e);
+                Face first = d1Face(f[1]) && !d1Face(f[0]) ? f[1] : f[0];
+                bool onTop = first.Surface is PlaneGeom p && Math.Abs(p.Frame.Z.Z) > 0.9;
+                double dTop = onTop ? d1 : d2;
+                if (e.Curve is CircleGeom c)
+                {
+                    arcTop = onTop;
+                    waste += d1 * d2 / 2 * (Math.PI / 2) * (c.Radius - (dTop / 3));
+                }
+                else
+                {
+                    lineTop = onTop;
+                    waste += d1 * d2 / 2 * (e.End.Point - e.Start.Point).Length;
+                }
+            }
+
+            Assert.Equal(body.MassProperties.Volume - waste, bevel.MassProperties.Volume, 1e-10);
+            if (lineTop != arcTop)
+            {
+                stepped++;
+                Assert.True(bevel.Faces.Count > body.Faces.Count + 8, $"{bevel.Faces.Count} faces: no steps");
+            }
+        }
+
+        Assert.Equal(1, stepped);
     }
 
     [Fact]
