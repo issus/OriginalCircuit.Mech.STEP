@@ -86,6 +86,62 @@ public sealed class TriangulatorTests
     }
 
     [Fact]
+    public void A_grid_of_holes_sharing_coordinates_triangulates()
+    {
+        // The underside of a pulled-back QFN: 24 terminal pockets round a chamfered pad, the
+        // pockets' sides collinear with each other and level with the pad's. Many vertices share a
+        // V (or U), which once defeated both the bridged ear clip and the CDT fallback.
+        var verts = new List<(double, double)> { (-2, -2), (2, -2), (2, 2), (-2, 2) };
+        var holes = new List<int[]>();
+        void Hole(params (double, double)[] ring)
+        {
+            holes.Add([.. Enumerable.Range(verts.Count, ring.Length)]);
+            verts.AddRange(ring);
+        }
+
+        double area = 16;
+        for (int i = 0; i < 6; i++)
+        {
+            double o = (i - 2.5) * 0.5;
+            Hole((-1.9, o - 0.125), (-1.9, o + 0.125), (-1.5, o + 0.125), (-1.5, o - 0.125));
+            Hole((1.5, o - 0.125), (1.5, o + 0.125), (1.9, o + 0.125), (1.9, o - 0.125));
+            Hole((o - 0.125, -1.9), (o - 0.125, -1.5), (o + 0.125, -1.5), (o + 0.125, -1.9));
+            Hole((o - 0.125, 1.5), (o - 0.125, 1.9), (o + 0.125, 1.9), (o + 0.125, 1.5));
+            area -= 4 * 0.1;
+        }
+
+        Hole((-1.3, -1.3), (-1.3, 1.0), (-1.0, 1.3), (1.3, 1.3), (1.3, -1.3));
+        area -= (2.6 * 2.6) - 0.045;
+        AssertValidTriangulation([.. verts], [0, 1, 2, 3], [.. holes], area);
+        AssertValid([.. verts], ConstrainedDelaunay.Triangulate([.. verts], [0, 1, 2, 3], [.. holes.Select(h => (IReadOnlyList<int>)h)]), area);
+    }
+
+    [Fact]
+    public void A_crack_along_collinear_vertices_is_not_a_valid_triangulation()
+    {
+        // A 2 × 1 rectangle with a vertex M in the middle of its top edge. Triangles (A, B, C) and
+        // (A, C, D) cover its area exactly, but their edge C–D runs past M: the boundary edges
+        // C–M and M–D are never used, so the welded mesh is open there.
+        (double, double)[] verts = [(0, 0), (2, 0), (2, 1), (1, 1), (0, 1)];
+        int[] outer = [0, 1, 2, 3, 4];
+        Assert.False(Triangulator2D.IsValidTriangulation(verts, [0, 1, 2, 0, 2, 4], outer, []));
+        Assert.True(Triangulator2D.IsValidTriangulation(verts, [0, 1, 2, 0, 2, 3, 0, 3, 4], outer, []));
+    }
+
+    [Fact]
+    public void Zero_area_triangles_are_flipped_with_their_neighbour()
+    {
+        // The rectangle with a vertex M in its top edge, covered by (A, B, C), (A, C, D) and the
+        // zero-area (C, M, D) along the top. A mesh emitter drops (C, M, D) as degenerate, which
+        // would leave C–D unmatched; flipping it with (A, C, D) gives (C, M, A) and (M, D, A).
+        (double, double)[] verts = [(0, 0), (2, 0), (2, 1), (1, 1), (0, 1)];
+        List<int> tris = [0, 1, 2, 0, 2, 4, 2, 3, 4];
+        Triangulator2D.RemoveDegenerate(verts, tris);
+        AssertValid(verts, tris, 2.0);
+        Assert.True(Triangulator2D.IsValidTriangulation(verts, tris, [0, 1, 2, 3, 4], []));
+    }
+
+    [Fact]
     public void Constrained_delaunay_directly_triangulates_a_square_with_a_hole()
     {
         // Exercises the fallback path in isolation. 4x4 outer, 2x2 hole -> net area 12.
