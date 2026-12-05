@@ -1,0 +1,302 @@
+using System.Globalization;
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components;
+
+/// <summary>What a chip passive is, which sets its construction and colours.</summary>
+public enum ChipKind
+{
+    /// <summary>A thick-film resistor: alumina substrate, black overcoat, terminations wrapped round the ends.</summary>
+    Resistor,
+
+    /// <summary>A multilayer ceramic capacitor: a rounded ceramic block with plated ends.</summary>
+    Capacitor,
+
+    /// <summary>A multilayer chip inductor or ferrite bead: as a capacitor, in ferrite.</summary>
+    Inductor,
+}
+
+/// <summary>
+/// Chip resistors, capacitors and inductors (EIA 0201 to 2512): L × W × T with a termination at
+/// each end, pin 1 on the left. Capacitors and inductors are a block rounded on every edge and
+/// split into the body and two end caps; resistors are an alumina substrate under a black
+/// overcoat with C-shaped terminations reaching <see cref="Band"/> along the top and
+/// <see cref="BandBottom"/> along the underside. The default name is the IPC-7351 one
+/// (RESC1608X45, CAPC2012X125, INDC1608X80).
+/// </summary>
+public sealed record ChipPassive : PackageTemplate
+{
+    /// <summary>Resistor, capacitor or inductor.</summary>
+    public ChipKind Kind { get; init; }
+
+    /// <inheritdoc/>
+    public override string Family => Kind switch { ChipKind.Resistor => "RESC", ChipKind.Inductor => "INDC", _ => "CAPC" };
+
+    /// <summary>L: the length over the terminations (X).</summary>
+    public Dim L { get; init; }
+
+    /// <summary>W: the width (Y).</summary>
+    public Dim W { get; init; }
+
+    /// <summary>T: the height.</summary>
+    public Dim T { get; init; }
+
+    /// <summary>The termination length from each end (along the top for a resistor).</summary>
+    public Dim Band { get; init; }
+
+    /// <summary>A resistor's termination length along the underside (default <see cref="Band"/>).</summary>
+    public Dim? BandBottom { get; init; }
+
+    /// <summary>The radius rounding the edges (a capacitor's or inductor's block; a resistor's termination ends).</summary>
+    public Dim? EdgeRound { get; init; }
+
+    /// <summary>The thickness of a resistor's termination and overcoat layers.</summary>
+    public Dim? CoatThickness { get; init; }
+
+    private protected override PackageBuild Construct(BuildContext ctx)
+    {
+        double l = ctx.Positive("L", L), w = ctx.Positive("W", W), t = ctx.Positive("T", T), band = ctx.Positive("band", Band);
+        if (!(band < l / 2))
+        {
+            throw new ArgumentException($"{Family}: the termination length ({band}) must be less than half the length ({l}).");
+        }
+
+        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Family}{Code(l)}{Code(w)}X{Math.Round(t * 100):0}");
+        Part part = Kind == ChipKind.Resistor ? Resistor(ctx, name, l, w, t, band) : Monolithic(ctx, name, l, w, t, band);
+        return new PackageBuild(part, Envelope.Centred(l, w, t), [new("1", "pin1"), new("2", "pin2")]);
+    }
+
+    private static string Code(double v) => Math.Round(v * 10).ToString("00", CultureInfo.InvariantCulture);
+
+    private Part Monolithic(BuildContext ctx, string name, double l, double w, double t, double band)
+    {
+        double round = ctx.Use("edge round", EdgeRound, 0.06 * Math.Min(w, t), "6 % of the smaller section side");
+        Solid block = Primitives.Box(new Vec3(-l / 2, -w / 2, 0), new Vec3(l / 2, w / 2, t), name: "block");
+        block = Shapes.Round(ctx, block, Edges.All, Math.Min(round, 0.45 * band), "edge round");
+        double a = (l / 2) - band;
+        Solid body = block.CutPlane(new Vec3(a, 0, 0), Vec3.UnitX).CutPlane(new Vec3(-a, 0, 0), -Vec3.UnitX);
+        Solid left = block.CutPlane(new Vec3(-a, 0, 0), Vec3.UnitX), right = block.CutPlane(new Vec3(a, 0, 0), -Vec3.UnitX);
+        return new Part(name).Add("body", body, Kind == ChipKind.Inductor ? ctx.Palette.Ferrite : ctx.Palette.Ceramic)
+            .Add("pin1", left, ctx.Palette.Tin).Add("pin2", right, ctx.Palette.Tin);
+    }
+
+    private Part Resistor(BuildContext ctx, string name, double l, double w, double h, double top)
+    {
+        double bottom = ctx.Use("band (underside)", BandBottom, top, "the same as along the top");
+        double coat = ctx.Use("coat thickness", CoatThickness, Math.Min(0.03, 0.1 * h), "typical thick-film layer");
+        double round = ctx.Use("edge round", EdgeRound, 0.6 * coat, "less than the coat, so the round stays on the end");
+        if (!(coat < h / 2) || !(bottom < l / 2) || !(coat < Math.Min(top, bottom)))
+        {
+            throw new ArgumentException($"{Family}: the coat ({coat}) must be thinner than half the height and the terminations ({top}, {bottom}) shorter than half the length.");
+        }
+
+        double half = l / 2, a1 = half - top, a2 = half - bottom, ac = half - coat;
+        Solid Across(Profile section, string feature) =>
+            Feature.Extrude(section, Workplane.XZ, w, new ExtrudeOptions(Name: feature)).Translated(new Vec3(0, w / 2, 0));
+
+        Solid substrate = Across(Profile.Polygon([new(-a2, 0), new(a2, 0), new(a2, coat), new(ac, coat), new(ac, h - coat), new(-ac, h - coat), new(-ac, coat), new(-a2, coat)]), "substrate");
+        Solid overcoat = Primitives.Box(new Vec3(-a1, -w / 2, h - coat), new Vec3(a1, w / 2, h), name: "overcoat");
+        Solid right = Across(Profile.Polygon([new(a2, 0), new(half, 0), new(half, h), new(a1, h), new(a1, h - coat), new(ac, h - coat), new(ac, coat), new(a2, coat)]), "termination");
+        if (round > 0 && round < coat)
+        {
+            right = Shapes.Round(ctx, right, Edges.Of(Faces.Of("termination").Normal(Vec3.UnitX)), round, "end round");
+        }
+
+        Solid left = right.Rotated(Vec3.Zero, Vec3.UnitZ, Angle.Deg(180));
+        return new Part(name).Add("substrate", substrate, ctx.Palette.Alumina).Add("overcoat", overcoat, ctx.Palette.Overcoat)
+            .Add("pin1", left, ctx.Palette.Tin).Add("pin2", right, ctx.Palette.Tin);
+    }
+
+    private static (double L, double W, double Lt, double Wt) Size(string eia) => eia switch
+    {
+        "01005" => (0.40, 0.20, 0.02, 0.02),
+        "0201" => (0.60, 0.30, 0.03, 0.03),
+        "0402" => (1.00, 0.50, 0.05, 0.05),
+        "0603" => (1.60, 0.80, 0.10, 0.10),
+        "0805" => (2.00, 1.25, 0.10, 0.10),
+        "1206" => (3.20, 1.60, 0.15, 0.15),
+        "1210" => (3.20, 2.50, 0.15, 0.20),
+        "1812" => (4.50, 3.20, 0.20, 0.20),
+        "2010" => (5.00, 2.50, 0.15, 0.15),
+        "2220" => (5.70, 5.00, 0.25, 0.25),
+        "2512" => (6.35, 3.20, 0.15, 0.15),
+        _ => throw new ArgumentOutOfRangeException(nameof(eia), eia, "Not an EIA chip size (01005 to 2512)."),
+    };
+
+    private static Dim Tol(double v, double t) => Dim.Range(v - t, v + t, v);
+
+    /// <summary>
+    /// A thick-film chip resistor of EIA size <paramref name="eia"/> ("0402", "0603", …) with
+    /// typical heights and termination lengths.
+    /// </summary>
+    public static ChipPassive Resistor(string eia)
+    {
+        (double l, double w, double lt, double wt) = Size(eia);
+        (double t, double top, double bottom) = eia switch
+        {
+            "01005" => (0.13, 0.10, 0.10),
+            "0201" => (0.23, 0.10, 0.15),
+            "0402" => (0.35, 0.20, 0.25),
+            "0603" => (0.45, 0.30, 0.30),
+            "0805" => (0.50, 0.35, 0.35),
+            "1206" => (0.55, 0.45, 0.45),
+            "1210" => (0.55, 0.50, 0.50),
+            "1812" => (0.55, 0.50, 0.50),
+            "2010" => (0.55, 0.60, 0.60),
+            "2220" => (0.55, 0.60, 0.60),
+            _ => (0.55, 0.60, 0.60),
+        };
+        return new ChipPassive { Kind = ChipKind.Resistor, L = Tol(l, lt), W = Tol(w, wt), T = Tol(t, 0.05), Band = top, BandBottom = bottom };
+    }
+
+    /// <summary>
+    /// A multilayer ceramic capacitor of EIA size <paramref name="eia"/>, <paramref name="height"/>
+    /// tall (by default the size's usual thickness: the width, up to 1.25 below 1206, 1.6 for
+    /// 1206 and 2.0 above).
+    /// </summary>
+    public static ChipPassive Capacitor(string eia, double? height = null)
+    {
+        (double l, double w, double lt, double wt) = Size(eia);
+        double t = height ?? Math.Min(w, l >= 4.5 ? 2.0 : l >= 3.2 ? 1.6 : 1.25);
+        return new ChipPassive { Kind = ChipKind.Capacitor, L = Tol(l, lt), W = Tol(w, wt), T = Tol(t, Math.Max(0.03, 0.1 * t)), Band = Math.Round(0.22 * l * 20) / 20 };
+    }
+
+    /// <summary>A multilayer chip inductor or ferrite bead of EIA size <paramref name="eia"/>, <paramref name="height"/> tall (default the width).</summary>
+    public static ChipPassive Inductor(string eia, double? height = null) =>
+        Capacitor(eia, height ?? Size(eia).W) with { Kind = ChipKind.Inductor };
+}
+
+/// <summary>How a chip array's terminations are formed.</summary>
+public enum ChipArrayStyle
+{
+    /// <summary>Terminations wrapped flat round the substrate's straight edges.</summary>
+    Convex,
+
+    /// <summary>Terminations plated into half-round notches in the substrate's edges.</summary>
+    Concave,
+}
+
+/// <summary>
+/// Chip resistor (or capacitor) arrays: an alumina substrate E × D × A with
+/// <see cref="PinsPerSide"/> terminations along each long side at <see cref="Pitch"/>, under a
+/// black overcoat. IPC orientation: the rows run along Y, pin 1 at the top of the left side.
+/// Convex terminations wrap the straight edge; concave ones line half-round notches in it.
+/// </summary>
+public sealed record ChipArray : PackageTemplate
+{
+    /// <summary>Convex or concave terminations.</summary>
+    public ChipArrayStyle Style { get; init; } = ChipArrayStyle.Convex;
+
+    /// <inheritdoc/>
+    public override string Family => Style == ChipArrayStyle.Concave ? "RESCAV" : "RESCAXE";
+
+    /// <summary>D: the length along the rows (Y).</summary>
+    public Dim D { get; init; }
+
+    /// <summary>E: the width across the rows (X).</summary>
+    public Dim E { get; init; }
+
+    /// <summary>A: the height.</summary>
+    public Dim A { get; init; }
+
+    /// <summary>e: the termination pitch.</summary>
+    public Dim Pitch { get; init; }
+
+    /// <summary>Terminations per side.</summary>
+    public int PinsPerSide { get; init; }
+
+    /// <summary>b: the termination width.</summary>
+    public Dim LeadWidth { get; init; }
+
+    /// <summary>L: how far the terminations reach in from the edge, along the top and the underside.</summary>
+    public Dim L { get; init; }
+
+    /// <summary>The thickness of the termination and overcoat layers.</summary>
+    public Dim? CoatThickness { get; init; }
+
+    /// <summary>The radius of a concave termination's notch.</summary>
+    public Dim? NotchRadius { get; init; }
+
+    private protected override PackageBuild Construct(BuildContext ctx)
+    {
+        if (PinsPerSide < 1)
+        {
+            throw new ArgumentException($"{Family}: give PinsPerSide.");
+        }
+
+        double d = ctx.Positive("D", D), e = ctx.Positive("E", E), a = ctx.Positive("A", A), pitch = ctx.Positive("e", Pitch);
+        double b = ctx.Positive("b", LeadWidth), l = ctx.Positive("L", L);
+        double coat = ctx.Use("coat thickness", CoatThickness, Math.Min(0.03, 0.1 * a), "typical thick-film layer");
+        bool concave = Style == ChipArrayStyle.Concave;
+        double r = concave ? ctx.Use("notch radius", NotchRadius, 0.3 * b, "30 % of the termination width") : 0;
+        if (!(l < e / 2) || !(coat < a / 2) || !(b < pitch) || (concave && !(r + coat < Math.Min(b / 2, l))))
+        {
+            throw new ArgumentException($"{Family}: the terminations (b {b}, L {l}, coat {coat}, notch {r}) do not fit the substrate and pitch.");
+        }
+
+        double half = e / 2, inner = half - l;
+        Solid Slab(Profile p, double z0, double z1, string feature) =>
+            Feature.Extrude(p, Workplane.XY.Offset(z0), z1 - z0, new ExtrudeOptions(Name: feature));
+
+        // The right-hand termination at y = 0: pads on the top and underside joined down the edge,
+        // either by a strip on the straight edge or by the lining of a half-round notch.
+        Profile pad = Profile.Rect(l, b, new Vec2(half - (l / 2), 0));
+        Profile edge = concave ? Profile.Circle(r + coat, new Vec2(half, 0)) : Profile.Rect(coat, b, new Vec2(half - (coat / 2), 0));
+        Solid termination;
+        Solid substrate = Primitives.Box(new Vec3(-half, -d / 2, 0), new Vec3(half, d / 2, a), name: "substrate");
+        if (concave)
+        {
+            Profile notch = Profile.Circle(r, new Vec2(half, 0));
+            termination = Slab(pad.Subtract(notch), 0, a, "termination").Subtract(Slab(pad.Subtract(Profile.Circle(r + coat, new Vec2(half, 0))), coat, a - coat, "termination"));
+            pad = pad.Union(notch);
+        }
+        else
+        {
+            termination = Slab(pad, 0, a, "termination").Subtract(Slab(Profile.Rect(l - coat, b, new Vec2(inner + ((l - coat) / 2), 0)), coat, a - coat, "termination"));
+        }
+
+        List<(PackageSide Side, double Offset)> places = Shapes.DualPlaces(PinsPerSide, pitch);
+        var pins = new List<Solid>();
+        foreach ((PackageSide side, double offset) in places)
+        {
+            Solid Placed(Solid s) => Shapes.Place(s, side, offset);
+            pins.Add(Placed(termination));
+            substrate = substrate.Subtract(Placed(Slab(pad, 0, coat, "pad"))).Subtract(Placed(Slab(pad, a - coat, a, "pad")))
+                .Subtract(Placed(Slab(edge, 0, a, "edge")));
+        }
+
+        // The overcoat between the rows, clear of the terminations.
+        double gap = Math.Min(0.05, 0.1 * l), oy = (d / 2) - gap;
+        Solid overcoat = Primitives.Box(new Vec3(-inner + gap, -oy, a - coat), new Vec3(inner - gap, oy, a), name: "overcoat");
+        substrate = substrate.Subtract(overcoat);
+
+        var terminals = new List<TerminalSpec>();
+        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Family}{Math.Round(pitch * 100):0}P{Math.Round(d * 100):0}X{Math.Round(e * 100):0}X{Math.Round(a * 100):0}-{2 * PinsPerSide}");
+        Part part = Shapes.AddPins(new Part(name).Add("substrate", substrate, ctx.Palette.Alumina).Add("overcoat", overcoat, ctx.Palette.Overcoat),
+            pins, ctx.Palette.Tin, terminals);
+        return new PackageBuild(part, Envelope.Centred(e, d, a), terminals);
+    }
+
+    /// <summary>
+    /// A four-element array: "0402" (2.00 × 1.00, 0.50 pitch, 0.35 tall) or "0603" (3.20 × 1.60,
+    /// 0.80 pitch, 0.50 tall), convex or concave.
+    /// </summary>
+    public static ChipArray Quad(string size, ChipArrayStyle style = ChipArrayStyle.Convex) => size switch
+    {
+        "0402" => new() { Style = style, PinsPerSide = 4, D = Dim.Range(1.90, 2.10, 2.00), E = Dim.Range(0.90, 1.10, 1.00), A = Dim.Range(0.30, 0.40, 0.35), Pitch = 0.50, LeadWidth = Dim.Range(0.25, 0.35, 0.30), L = Dim.Range(0.15, 0.35, 0.25) },
+        "0603" => new() { Style = style, PinsPerSide = 4, D = Dim.Range(3.00, 3.40, 3.20), E = Dim.Range(1.45, 1.75, 1.60), A = Dim.Range(0.40, 0.60, 0.50), Pitch = 0.80, LeadWidth = Dim.Range(0.40, 0.60, 0.50), L = Dim.Range(0.20, 0.50, 0.35) },
+        _ => throw new ArgumentOutOfRangeException(nameof(size), size, "Four-element arrays come in 0402 and 0603."),
+    };
+
+    /// <summary>
+    /// A two-element array: "0402" (1.00 × 1.00, 0.65 pitch, 0.35 tall) or "0603" (1.60 × 1.60,
+    /// 0.80 pitch, 0.50 tall), convex or concave.
+    /// </summary>
+    public static ChipArray Dual(string size, ChipArrayStyle style = ChipArrayStyle.Convex) => size switch
+    {
+        "0402" => new() { Style = style, PinsPerSide = 2, D = Dim.Range(0.90, 1.10, 1.00), E = Dim.Range(0.90, 1.10, 1.00), A = Dim.Range(0.30, 0.40, 0.35), Pitch = 0.65, LeadWidth = Dim.Range(0.25, 0.40, 0.35), L = Dim.Range(0.15, 0.35, 0.25) },
+        "0603" => new() { Style = style, PinsPerSide = 2, D = Dim.Range(1.45, 1.75, 1.60), E = Dim.Range(1.45, 1.75, 1.60), A = Dim.Range(0.40, 0.60, 0.50), Pitch = 0.80, LeadWidth = Dim.Range(0.40, 0.60, 0.50), L = Dim.Range(0.20, 0.50, 0.35) },
+        _ => throw new ArgumentOutOfRangeException(nameof(size), size, "Two-element arrays come in 0402 and 0603."),
+    };
+}
