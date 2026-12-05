@@ -1,0 +1,628 @@
+namespace OriginalCircuit.Mech.STEP.Components.Tests;
+
+/// <summary>
+/// The full-parameter examples quoted in documentation/templates. Each region between an
+/// <c>// example: Name</c> and <c>// end example</c> marker appears word for word in a
+/// document (checked by <see cref="DocumentationTests"/>), and each example must build clean
+/// with nothing assumed: every dimension the template can use is given.
+/// </summary>
+internal static class DocumentationExamples
+{
+    public static ComponentModel ChipResistor()
+    {
+        // example: ChipResistor
+        var resistor = new ChipPassive
+        {
+            Name = "RESC1608X50N",
+            Kind = ChipKind.Resistor,
+            L = Dim.Range(1.50, 1.70, 1.60),
+            W = Dim.Range(0.70, 0.90, 0.80),
+            T = Dim.Range(0.40, 0.60, 0.50),
+            Band = Dim.Range(0.20, 0.40, 0.30),
+            BandBottom = Dim.Range(0.20, 0.40, 0.30),
+            CoatThickness = 0.03,
+            EdgeRound = 0.02,
+        };
+        ComponentModel model = resistor.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipCapacitor()
+    {
+        // example: ChipCapacitor
+        var capacitor = new ChipPassive
+        {
+            Name = "CAPC2012X125N",
+            Kind = ChipKind.Capacitor,
+            L = Dim.Range(1.80, 2.20, 2.00),
+            W = Dim.Range(1.05, 1.45, 1.25),
+            T = Dim.Range(1.15, 1.35, 1.25),
+            Band = Dim.Range(0.25, 0.75, 0.50),
+            EdgeRound = 0.08,
+        };
+        ComponentModel model = capacitor.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipArrayConcave()
+    {
+        // example: ChipArrayConcave
+        var array = new ChipArray
+        {
+            Name = "RESCAV80P320X160X50-8N",
+            Style = ChipArrayStyle.Concave,
+            PinsPerSide = 4,
+            D = Dim.Range(3.00, 3.40, 3.20),
+            E = Dim.Range(1.45, 1.75, 1.60),
+            A = Dim.Range(0.40, 0.60, 0.50),
+            Pitch = 0.80,
+            LeadWidth = Dim.Range(0.40, 0.60, 0.50),
+            L = Dim.Range(0.20, 0.50, 0.35),
+            CoatThickness = 0.03,
+            NotchRadius = 0.15,
+        };
+        ComponentModel model = array.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel TantalumCapacitor()
+    {
+        // example: TantalumCapacitor
+        var tantalum = new MouldedCapacitor
+        {
+            Name = "CAPMP3528X210N",
+            CaseCode = "3528-21",
+            Dielectric = CapacitorDielectric.Tantalum,
+            L = Dim.Range(3.30, 3.70, 3.50),
+            W = Dim.Range(2.60, 3.00, 2.80),
+            H = Dim.Range(1.70, 2.10, 1.90),
+            F = Dim.Range(2.10, 2.30, 2.20),
+            S = Dim.Range(0.50, 1.10, 0.80),
+            TerminationThickness = 0.10,
+            ExitHeight = 0.75,
+            BandWidth = 0.50,
+            TopRound = 0.10,
+        };
+        ComponentModel model = tantalum.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Electrolytic()
+    {
+        // example: Electrolytic
+        var electrolytic = new AluminiumElectrolytic
+        {
+            Name = "CAPAE660X540N",
+            D = Dim.Range(5.80, 6.80, 6.30),
+            H = Dim.Range(5.10, 5.70, 5.40),
+            A = Dim.Range(6.40, 6.80, 6.60),
+            C = Dim.Range(7.20, 7.60, 7.40),
+            W = Dim.Range(0.50, 0.80, 0.65),
+            P = 1.80,
+            TerminalThickness = 0.15,
+            PlateHeight = 0.65,
+            PlateChamfer = 0.80,
+            TopRound = 0.38,
+            GrooveRadius = 0.25,
+        };
+        ComponentModel model = electrolytic.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ShieldedInductor()
+    {
+        // example: ShieldedInductor
+        var inductor = new WireWoundInductor
+        {
+            Name = "INDM4040X190N",
+            Style = InductorStyle.Shielded,
+            L = Dim.Range(3.80, 4.20, 4.00),
+            W = Dim.Range(3.80, 4.20, 4.00),
+            H = Dim.Range(1.80, 2.00, 1.90),
+            TerminalWidth = 1.50,
+            TerminalLength = 0.90,
+            TerminalThickness = 0.10,
+            TerminalHeight = 0.70,
+            CornerChamfer = 0.40,
+            TopRound = 0.08,
+        };
+        ComponentModel model = inductor.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel UnshieldedInductor()
+    {
+        // example: UnshieldedInductor
+        var drum = new WireWoundInductor
+        {
+            Name = "INDM5852X450N",
+            Style = InductorStyle.Unshielded,
+            L = Dim.Range(5.50, 6.10, 5.80),
+            W = Dim.Range(4.90, 5.50, 5.20),
+            H = Dim.Range(4.20, 4.50, 4.35),
+            TerminalWidth = 2.00,
+            TerminalLength = 1.40,
+            TerminalThickness = 0.10,
+            CornerChamfer = 0.50,
+            BaseHeight = 0.90,
+            FlangeDiameter = 4.90,
+            WindingDiameter = 4.00,
+            TopRound = 0.15,
+        };
+        ComponentModel model = drum.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Sod123()
+    {
+        // example: Sod123
+        var diode = new Sod
+        {
+            Name = "SOD-123",
+            Kind = "SOD-123",
+            Form = LeadForm.GullWing,
+            E1 = Dim.Range(2.55, 2.85, 2.70),
+            D = Dim.Range(1.40, 1.80, 1.60),
+            E = Dim.Range(3.55, 3.85, 3.70),
+            A = Dim.Range(0.95, 1.35, 1.15),
+            A1 = Dim.Range(0.00, 0.10, 0.05),
+            LeadWidth = Dim.Range(0.45, 0.65, 0.55),
+            LeadThickness = Dim.Range(0.10, 0.20, 0.15),
+            L = Dim.Range(0.25, 0.50, 0.35),
+            Draft = 8,
+            ExitHeight = 0.50,
+            TopRound = 0.08,
+            BandWidth = 0.40,
+        };
+        ComponentModel model = diode.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Smb()
+    {
+        // example: Smb
+        var diode = new Sod
+        {
+            Name = "SMB",
+            Kind = "SMB",
+            Form = LeadForm.JBend,
+            E1 = Dim.Range(4.06, 4.57, 4.30),
+            D = Dim.Range(3.30, 3.94, 3.60),
+            E = Dim.Range(5.21, 5.59, 5.40),
+            A = Dim.Range(1.96, 2.44, 2.30),
+            A1 = 0.20,
+            LeadWidth = Dim.Range(1.96, 2.21, 2.00),
+            LeadThickness = Dim.Range(0.15, 0.31, 0.20),
+            L = Dim.Range(0.76, 1.52, 1.00),
+            Draft = 8,
+            ExitHeight = 0.95,
+            TopRound = 0.10,
+            BandWidth = 0.65,
+        };
+        ComponentModel model = diode.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Soic8()
+    {
+        // example: Soic8
+        var soic = new Soic
+        {
+            Name = "SOIC-8",
+            PinsPerSide = 4,
+            D = Dim.Range(4.80, 5.00, 4.90),
+            E1 = Dim.Range(3.80, 4.00, 3.90),
+            E = Dim.Range(5.80, 6.20, 6.00),
+            A = Dim.Range(1.35, 1.75, 1.65),
+            A1 = Dim.Range(0.10, 0.25, 0.175),
+            Pitch = 1.27,
+            LeadWidth = Dim.Range(0.31, 0.51, 0.41),
+            LeadThickness = Dim.Range(0.17, 0.25, 0.20),
+            L = Dim.Range(0.40, 1.27, 0.635),
+            Form = LeadForm.GullWing,
+            Draft = 7,
+            ExitHeight = 0.78,
+            TopRound = 0.10,
+            BottomRound = 0.05,
+            CornerRadius = 0,
+            BendRadius = 0.20,
+            Pin1 = Pin1Mark.Dimple,
+            Pin1Diameter = 0.70,
+        };
+        ComponentModel model = soic.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Tssop20()
+    {
+        // example: Tssop20
+        var tssop = new Sop
+        {
+            Name = "TSSOP-20",
+            Kind = "TSSOP",
+            PinsPerSide = 10,
+            D = Dim.Range(6.40, 6.60, 6.50),
+            E1 = Dim.Range(4.30, 4.50, 4.40),
+            E = Dim.Range(6.20, 6.60, 6.40),
+            A = Dim.Range(1.00, 1.20, 1.10),
+            A1 = Dim.Range(0.05, 0.15, 0.10),
+            Pitch = 0.65,
+            LeadWidth = Dim.Range(0.19, 0.30, 0.245),
+            LeadThickness = Dim.Range(0.09, 0.20, 0.15),
+            L = Dim.Range(0.45, 0.75, 0.60),
+            Form = LeadForm.GullWing,
+            Draft = 12,
+            ExitHeight = 0.50,
+            TopRound = 0.08,
+            BottomRound = 0.04,
+            CornerRadius = 0,
+            BendRadius = 0.15,
+            Pin1 = Pin1Mark.Dimple,
+            Pin1Diameter = 0.60,
+        };
+        ComponentModel model = tssop.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Sot23Six()
+    {
+        // example: Sot23Six
+        var sot = new Sot23
+        {
+            Name = "SOT-23-6",
+            Kind = "SOT-23",
+            PinsPerSide = 3,
+            D = Dim.Range(2.75, 3.05, 2.90),
+            E1 = Dim.Range(1.45, 1.75, 1.60),
+            E = Dim.Range(2.60, 3.00, 2.80),
+            A = Dim.Range(0.90, 1.45, 1.10),
+            A1 = Dim.Range(0.00, 0.15, 0.05),
+            Pitch = 0.95,
+            LeadWidth = Dim.Range(0.30, 0.50, 0.40),
+            LeadThickness = Dim.Range(0.08, 0.22, 0.15),
+            L = Dim.Range(0.30, 0.60, 0.45),
+            Form = LeadForm.GullWing,
+            Draft = 10,
+            ExitHeight = 0.45,
+            TopRound = 0.06,
+            BottomRound = 0.03,
+            CornerRadius = 0,
+            BendRadius = 0.12,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.30,
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Sot563()
+    {
+        // example: Sot563
+        var sot = new SotFlatLead
+        {
+            Name = "SOT-563",
+            Kind = "SOT-563",
+            PinsPerSide = 3,
+            D = Dim.Range(1.50, 1.70, 1.60),
+            E1 = Dim.Range(1.10, 1.30, 1.20),
+            E = Dim.Range(1.50, 1.70, 1.60),
+            A = Dim.Range(0.50, 0.60, 0.55),
+            A1 = 0,
+            Pitch = 0.50,
+            LeadWidth = Dim.Range(0.17, 0.27, 0.22),
+            LeadThickness = Dim.Range(0.08, 0.18, 0.12),
+            L = Dim.Range(0.10, 0.30, 0.20),
+            Draft = 8,
+            TopRound = 0.03,
+            BottomRound = 0,
+            CornerRadius = 0,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.25,
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Sot143B()
+    {
+        // example: Sot143B
+        var sot = new Sot143
+        {
+            Name = "SOT-143B",
+            Kind = "SOT-143",
+            D = Dim.Range(2.80, 3.00, 2.90),
+            E1 = Dim.Range(1.20, 1.40, 1.30),
+            E = Dim.Range(2.10, 2.64, 2.40),
+            A = Dim.Range(0.90, 1.10, 1.00),
+            A1 = Dim.Range(0.01, 0.10, 0.05),
+            Pitch = 1.90,
+            Pitch1 = 1.70,
+            LeadWidth = Dim.Range(0.38, 0.48, 0.43),
+            LeadWidth1 = Dim.Range(0.78, 0.89, 0.835),
+            LeadThickness = Dim.Range(0.09, 0.15, 0.12),
+            L = Dim.Range(0.25, 0.55, 0.40),
+            Draft = 10,
+            ExitHeight = 0.42,
+            TopRound = 0.06,
+            BottomRound = 0.03,
+            CornerRadius = 0,
+            BendRadius = 0.12,
+            Pin1 = Pin1Mark.None,
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Sot223()
+    {
+        // example: Sot223
+        var sot = new Sot223
+        {
+            Name = "SOT-223",
+            PinsPerSide = 3,
+            D = Dim.Range(6.30, 6.70, 6.50),
+            E1 = Dim.Range(3.30, 3.70, 3.50),
+            E = Dim.Range(6.70, 7.30, 7.00),
+            A = Dim.Range(1.50, 1.80, 1.65),
+            A1 = Dim.Range(0.02, 0.10, 0.06),
+            Pitch = 2.30,
+            LeadWidth = Dim.Range(0.60, 0.84, 0.72),
+            TabWidth = Dim.Range(2.90, 3.10, 3.00),
+            LeadThickness = Dim.Range(0.24, 0.32, 0.28),
+            L = Dim.Range(0.75, 1.10, 0.90),
+            Draft = 10,
+            ExitHeight = 0.70,
+            TopRound = 0.10,
+            BottomRound = 0.05,
+            CornerRadius = 0,
+            BendRadius = 0.28,
+            Pin1 = Pin1Mark.None,
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Sot89()
+    {
+        // example: Sot89
+        var sot = new Sot89
+        {
+            Name = "SOT-89",
+            Leads = 3,
+            D = Dim.Range(4.40, 4.60, 4.50),
+            E1 = Dim.Range(2.40, 2.60, 2.50),
+            E = Dim.Range(3.94, 4.25, 4.10),
+            A = Dim.Range(1.40, 1.60, 1.50),
+            Pitch = 1.50,
+            LeadWidth = Dim.Range(0.36, 0.48, 0.42),
+            CentreLeadWidth = Dim.Range(0.44, 0.56, 0.50),
+            TabWidth = Dim.Range(1.62, 1.83, 1.73),
+            LeadThickness = Dim.Range(0.35, 0.44, 0.40),
+            L = Dim.Range(0.89, 1.20, 1.00),
+            LeadDepth = 0.65,
+            Draft = 8,
+            TopRound = 0.07,
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Dpak()
+    {
+        // example: Dpak
+        var dpak = new PowerTabPackage
+        {
+            Name = "TO-252-3",
+            Kind = "TO-252",
+            Leads = 3,
+            CutLead = 2,
+            TabPin = "2",
+            D = Dim.Range(5.97, 6.22, 6.10),
+            E = Dim.Range(6.35, 6.73, 6.54),
+            H = Dim.Range(9.40, 10.41, 9.91),
+            A = Dim.Range(2.18, 2.39, 2.29),
+            Pitch = 2.29,
+            LeadWidth = Dim.Range(0.64, 0.89, 0.76),
+            LeadThickness = Dim.Range(0.46, 0.61, 0.51),
+            L = Dim.Range(1.40, 1.78, 1.59),
+            TabWidth = Dim.Range(4.95, 5.46, 5.21),
+            TabThickness = Dim.Range(0.46, 0.61, 0.51),
+            TabProtrusion = Dim.Range(0.89, 1.27, 1.02),
+            TabLength = 5.30,
+            StubLength = 0.80,
+            ExitHeight = 1.02,
+            BendRadius = 0.51,
+            Draft = 7,
+            TopRound = 0.11,
+        };
+        ComponentModel model = dpak.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Lqfp48()
+    {
+        // example: Lqfp48
+        var qfp = new QuadFlatPack
+        {
+            Name = "LQFP-48-EP",
+            Kind = "LQFP",
+            ND = 12,
+            NE = 12,
+            D = Dim.Range(8.80, 9.20, 9.00),
+            D1 = Dim.Range(6.90, 7.10, 7.00),
+            E = Dim.Range(8.80, 9.20, 9.00),
+            E1 = Dim.Range(6.90, 7.10, 7.00),
+            A = Dim.Range(1.40, 1.60, 1.50),
+            A1 = Dim.Range(0.05, 0.15, 0.10),
+            Pitch = 0.50,
+            LeadWidth = Dim.Range(0.17, 0.27, 0.22),
+            LeadThickness = Dim.Range(0.09, 0.20, 0.15),
+            L = Dim.Range(0.45, 0.75, 0.60),
+            D2 = Dim.Range(4.35, 4.65, 4.50),
+            E2 = Dim.Range(4.35, 4.65, 4.50),
+            IndexChamfer = 0.30,
+            ExitHeight = 0.65,
+            BendRadius = 0.15,
+            Draft = 12,
+            TopRound = 0.08,
+            Pin1 = Pin1Mark.Dimple,
+            Pin1Diameter = 0.60,
+        };
+        ComponentModel model = qfp.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Qfn32()
+    {
+        // example: Qfn32
+        var qfn = new FlatNoLead
+        {
+            Name = "QFN-32-EP",
+            Kind = "QFN",
+            ND = 8,
+            NE = 8,
+            D = Dim.Range(4.90, 5.10, 5.00),
+            E = Dim.Range(4.90, 5.10, 5.00),
+            A = Dim.Range(0.80, 1.00, 0.90),
+            A1 = Dim.Range(0.00, 0.05, 0.02),
+            A3 = 0.20,
+            Pitch = 0.50,
+            LeadWidth = Dim.Range(0.18, 0.30, 0.25),
+            L = Dim.Range(0.30, 0.50, 0.40),
+            D2 = Dim.Range(3.30, 3.60, 3.45),
+            E2 = Dim.Range(3.30, 3.60, 3.45),
+            PadChamfer = 0.30,
+            PullBack = 0,
+            RoundedTerminals = false,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.50,
+        };
+        ComponentModel model = qfn.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Dfn8()
+    {
+        // example: Dfn8
+        var dfn = new FlatNoLead
+        {
+            Name = "DFN-8-EP",
+            Kind = "DFN",
+            ND = 4,
+            NE = 0,
+            D = Dim.Range(2.90, 3.10, 3.00),
+            E = Dim.Range(2.90, 3.10, 3.00),
+            A = Dim.Range(0.70, 0.80, 0.75),
+            A1 = Dim.Range(0.00, 0.05, 0.02),
+            A3 = 0.20,
+            Pitch = 0.65,
+            LeadWidth = Dim.Range(0.25, 0.35, 0.30),
+            L = Dim.Range(0.30, 0.50, 0.40),
+            D2 = Dim.Range(2.25, 2.55, 2.40),
+            E2 = Dim.Range(1.45, 1.75, 1.60),
+            PadChamfer = 0.20,
+            PullBack = 0.05,
+            RoundedTerminals = true,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.40,
+        };
+        ComponentModel model = dfn.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel LgaGrid()
+    {
+        // example: LgaGrid
+        var lga = new Lga
+        {
+            Name = "LGA-35",
+            D = Dim.Range(4.90, 5.10, 5.00),
+            E = Dim.Range(4.90, 5.10, 5.00),
+            A = Dim.Range(0.80, 1.00, 0.90),
+            A1 = 0.02,
+            SubstrateThickness = 0.30,
+            Pitch = 0.80,
+            Rows = 6,
+            Columns = 6,
+            Rings = 3,
+            Omit = ["A1"],
+            LandSize = 0.40,
+            RoundLands = true,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.50,
+        };
+        ComponentModel model = lga.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel LgaPerimeter()
+    {
+        // example: LgaPerimeter
+        var lga = new Lga
+        {
+            Name = "LGA-16",
+            D = Dim.Range(2.90, 3.10, 3.00),
+            E = Dim.Range(2.90, 3.10, 3.00),
+            A = Dim.Range(0.90, 1.10, 1.00),
+            A1 = 0.02,
+            Pitch = 0.50,
+            ND = 4,
+            NE = 4,
+            LeadWidth = 0.25,
+            L = 0.35,
+            EdgeInset = 0.10,
+            D2 = 1.20,
+            E2 = 1.20,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.30,
+        };
+        ComponentModel model = lga.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel LgaExplicit()
+    {
+        // example: LgaExplicit
+        var lga = new Lga
+        {
+            Name = "LGA-3",
+            D = Dim.Range(1.90, 2.10, 2.00),
+            E = Dim.Range(2.40, 2.60, 2.50),
+            A = Dim.Range(0.70, 0.90, 0.80),
+            A1 = 0.02,
+            Lands =
+            [
+                new LgaLand("1", -0.60, 0.50, 0.40, 0.60),
+                new LgaLand("2", 0.60, 0.50, 0.40, 0.60),
+                new LgaLand("GND", 0, -0.45, 0.70, 0.70, Round: true),
+            ],
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.25,
+        };
+        ComponentModel model = lga.Build();
+        // end example
+        return model;
+    }
+}

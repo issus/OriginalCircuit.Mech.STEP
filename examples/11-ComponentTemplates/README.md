@@ -54,5 +54,7 @@ be built, the report records it and the part is still made.
 
 ## Next
 
+- [Component template reference](../../documentation/templates/README.md) — every template's
+  parameters, with an example that sets them all.
 - [02 · Creating STEP models](../02-CreatingStepModels) — model a body of your own with the
   kernel the templates are built on.
