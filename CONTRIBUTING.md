@@ -88,16 +88,31 @@ the ball of a sphere, or ranges of radius and height about an axis) are skipped 
 
 Fillets and chamfers on existing edges (`Features/EdgeBlender.cs`) do not use booleans: a fillet
 tool would touch both faces tangentially along its whole length, the most fragile case a
-boolean has. Instead the B-rep is rebuilt locally. Every section across a treated edge (a
-straight edge between two planes, or a circle between coaxial planes, cylinders and cones) is two
-lines meeting at a point, so the blend circle and its spring points come from one formula, and
-the blend surface is that section swept along the edge (cylinder or torus; plane, cylinder or
-cone for a chamfer). The two faces are trimmed back to the spring curves, and each corner is one
-of three exact constructions: a run-out onto a third face, a mitre between two blends, or a
-sphere patch closing three fillets. Anything else throws `UnsupportedGeometryException`, and
-each candidate construction is checked (the blends must meet in one curve) before the solid is
-built and validated. The fuzz tests compare treated caps of random drafted prisms with the
-extruder's own cap treatments, and fully rounded convex prisms with Steiner's formula.
+boolean has. Instead the B-rep is rebuilt locally. Across a straight edge between two planes, or
+a circle between coaxial planes, cylinders and cones, every section is two lines meeting at a
+point, so the blend circle and its spring points come from one formula. A straight edge along
+the rulings of a cylinder has a section of a line and a circle, or two circles; the blend centre
+is where the faces' offset curves cross. The blend surface is the section swept along the edge
+(cylinder or torus; plane, cylinder or cone for a chamfer). The faces are trimmed back to the
+spring curves, and each corner is one of a few exact constructions:
+
+- a run-out onto a third face;
+- a mitre between two blends, symmetric or, when the treatments differ, with one blend running
+  on past the other into its outer face;
+- a sphere patch closing three or four fillets (the ball's centre solved from the offset faces);
+- the point where three chamfer planes meet;
+- the mitre between two treated edges at a four-edge corner where they share no face.
+
+Selecting one edge of a smooth chain treats every edge tangent to it (`followTangents`), so a
+blend never stops part way round. Anything else throws `UnsupportedGeometryException`: mitres
+between curved blends with no analytic intersection curve, unequal treatments meeting at a
+smooth or four-edge corner, four chamfers at one corner. Each candidate construction is checked
+(the blends must meet in one curve), and every rebuilt planar face is checked for a boundary
+that crosses itself (a radius wider than the wall it runs along), before the solid is built and
+validated. The tests compare chamfered bodies with the convex polyhedron cut by the chamfer
+planes, filleted ones with the body less sampled wedges and balls, and fully rounded convex or
+double-drafted bodies with Steiner's formula; the fuzz tests do the same on random polyhedra and
+drafted prisms.
 
 ### Generated code (the typed Schema layer)
 

@@ -258,6 +258,32 @@ Directory.CreateDirectory(outDir);
 }
 
 // ---------------------------------------------------------------------------
+// 1d. Edge treatments on a finished body: an 0805 MLCC
+// ---------------------------------------------------------------------------
+// Fillet and Chamfer work on the edges of any finished body. Rounding every edge of a block
+// closes each corner with a sphere patch; edges along cylinders, three- and four-edge corners
+// and corners where the treated edges are unequal are handled too, and selecting one edge of a
+// smooth chain treats the whole chain (pass followTangents: false to stop at the edge). A
+// radius the body cannot take throws UnsupportedGeometryException rather than building a bad
+// solid. Here the rounded block of a Yageo 0805 capacitor (2.00 × 1.25, 1.25 thick, 0.50
+// bands) is split by CutPlane into the ceramic and two tin terminations that tile it exactly.
+{
+    Appearance ceramic = Appearance.FromHex("#B9A47E", "X7R ceramic");
+    Appearance tin = Appearance.FromHex("#C8CACC", "matte tin");
+    Solid chip = Primitives.Box(new Vec3(-1.0, -0.625, 0), new Vec3(1.0, 0.625, 1.25), name: "block")
+        .Fillet(Edges.All, 0.08, "round");
+    Solid dielectric = chip.CutPlane(new Vec3(0.5, 0, 0), Vec3.UnitX).CutPlane(new Vec3(-0.5, 0, 0), -Vec3.UnitX);
+    Part mlcc = new Part("MLCC-0805")
+        .Add("body", dielectric, ceramic)
+        .Add("pin1", chip.CutPlane(new Vec3(-0.5, 0, 0), Vec3.UnitX), tin)
+        .Add("pin2", chip.CutPlane(new Vec3(0.5, 0, 0), -Vec3.UnitX), tin);
+
+    string path = Path.Combine(outDir, "mlcc-0805.step");
+    StepExporter.Export(mlcc).Save(path);
+    Console.WriteLine($"Wrote {path}: {mlcc.Bodies.Count} bodies, {chip.Faces.Count} faces on the rounded block, volume {chip.MassProperties.Volume:F4} mm³");
+}
+
+// ---------------------------------------------------------------------------
 // 2. StepBuilder: one box solid
 // ---------------------------------------------------------------------------
 // StepBuilder is the low-level route: it appends entities to a STEP file you control, with no
