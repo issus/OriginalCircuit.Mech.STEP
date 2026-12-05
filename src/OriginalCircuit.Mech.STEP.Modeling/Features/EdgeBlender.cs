@@ -47,9 +47,9 @@ namespace OriginalCircuit.Mech.STEP.Modeling;
 /// meet smoothly (a straight top edge running into a rounded corner) the mitre is the section plane
 /// at the vertex; at a sharp corner between planes it is the plane through the meeting point of the
 /// two fillet axes that bisects their directions, since two cylinders of equal radius whose axes
-/// meet intersect in the planes (x − O)·(d₁ ± d₂) = 0. The construction is accepted only when both
-/// blends' spring curves on the outer faces reach the third edge at one point, which holds for
-/// the symmetric corners of drafted moulded bodies.</item>
+/// meet intersect in the planes (x − O)·(d₁ ± d₂) = 0. Where the two blends do not reach the
+/// third edge together (outer faces at different angles, unequal chamfers), the one that reaches
+/// its outer spring first ends there and the other runs on over that blend's outer face.</item>
 /// <item>Three filleted edges between planes and cylinders: a sphere about the point at distance r
 /// from all three faces, bounded by the three fillets' end circles. Three chamfers
 /// meet at the common point of their planes, each ending in two segments from it to the points
@@ -605,13 +605,10 @@ internal sealed class EdgeBlender
             throw new UnsupportedGeometryException($"{Op}: a convex and a concave edge meet at {v.Point}.");
         }
 
-        // p: where both blends reach the third edge.
+        // p: where both blends reach the third edge (if they reach it together).
         Vec3 p = TrimPoint(e2, v, s0b.Cutter);
         double scale = SMath.Max(_r, SMath.Max(_d1, _d2));
-        if (SMath.Abs(s1b.Cutter(p)) > 1e-7 * SMath.Max(1, scale))
-        {
-            throw new UnsupportedGeometryException($"{Op}: the treatments of the two edges at {v.Point} do not meet on the edge between their other faces (an asymmetric corner).");
-        }
+        bool symmetric = SMath.Abs(s1b.Cutter(p)) <= 1e-7 * SMath.Max(1, scale);
 
         // q: where the two spring curves on the shared face meet. At a smooth corner they touch
         // (the straight spring is tangent to the circular one), so the crossing is not a sign
@@ -623,6 +620,12 @@ internal sealed class EdgeBlender
         if (SMath.Abs(s1a.Cutter(q)) > 1e-7 * SMath.Max(1, scale))
         {
             throw new UnsupportedGeometryException($"{Op}: the spring curves at {v.Point} do not meet.");
+        }
+
+        if (!symmetric)
+        {
+            AsymmetricMitre(v, b0, b1, e2, a, s0b, s1b, q, smooth, scale);
+            return;
         }
 
         var vq = new Vertex(q);
@@ -670,6 +673,96 @@ internal sealed class EdgeBlender
         _springEnd[(v, b1.Edge, s1b.Face)] = vp;
         _endEdge[(v, b0.Edge)] = [meet];
         _endEdge[(v, b1.Edge)] = [meet];
+    }
+
+    /// <summary>
+    /// Two treated edges sharing face <paramref name="a"/> whose blends do not reach the third edge
+    /// together (the outer faces meet the shared face at different angles, or the chamfers set
+    /// back by different distances). The blends meet from the crossing q of their springs on
+    /// <paramref name="a"/> along their intersection (a line for two chamfer planes; for two
+    /// fillet cylinders of one radius, whose axes meet at O, the ellipse in the plane through O
+    /// bisecting the axes). The blend whose outer spring that curve reaches first ends there, at
+    /// p₁; the other runs on over the first one's outer face, which it cuts in a curve from p₁ to
+    /// p₀, where its own spring reaches the third edge.
+    /// </summary>
+    private void AsymmetricMitre(Vertex v, Blend b0, Blend b1, Edge e2, Face a, Side s0b, Side s1b, Vec3 q, bool smooth, double scale)
+    {
+        if (smooth)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the treatments of the two edges at {v.Point} do not meet on the edge between their other faces.");
+        }
+
+        if (b0.Edge.Curve is not LineGeom || b1.Edge.Curve is not LineGeom || s0b.Curve is not LineGeom l0 || s1b.Curve is not LineGeom l1)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the treatments of the two edges at {v.Point} meet asymmetrically between curved faces.");
+        }
+
+        // The mitre: for chamfers the line where their planes cross; for fillets the ellipse in
+        // the plane through q bisecting the axes. Each blend's outer spring line meets it where
+        // the line crosses the other chamfer's plane, or the mitre plane.
+        CurveGeom mitre;
+        Func<LineGeom, Blend, Vec3?> reach;
+        if (!_fillet)
+        {
+            Vec3 n0 = ((PlaneGeom)b0.Surface).Frame.Z, n1 = ((PlaneGeom)b1.Surface).Frame.Z;
+            Vec3 dir = n0.Cross(n1);
+            if (dir.Length < 1e-9)
+            {
+                throw new UnsupportedGeometryException($"{Op}: the chamfers at {v.Point} are parallel.");
+            }
+
+            mitre = new LineGeom(q, dir.Normalized());
+            reach = (line, other) => LinePlane(line, ((PlaneGeom)other.Surface).Frame.Origin, ((PlaneGeom)other.Surface).Frame.Z);
+        }
+        else
+        {
+            Vec3 normal = (AwayFrom(b0.Edge, v) - AwayFrom(b1.Edge, v)).Normalized();
+            var plane = new PlaneGeom(Placements.BuildFrame(q, normal, Vec3.UnitX));
+            mitre = SurfaceIntersect.Intersect(b0.Surface, plane, _tol)?.Curves.Where(c => c.DistanceTo(q) < 1e-7 * SMath.Max(1, scale)).MinBy(c => c.DistanceTo(q))
+                ?? throw new UnsupportedGeometryException($"{Op}: no mitre curve for the corner at {v.Point}.");
+            reach = (line, _) => LinePlane(line, q, normal);
+        }
+
+        if (reach(l0, b1) is not Vec3 x0 || reach(l1, b0) is not Vec3 x1)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the treatments at {v.Point} do not meet.");
+        }
+
+        // The blend whose outer spring the mitre reaches first ends there: blend 1 does if, where
+        // the mitre reaches its spring, blend 0 has not yet reached its own (blend 0's cutter has
+        // the sign it has at q, on the shared face).
+        bool oneEnds = SMath.Sign(s0b.Cutter(x1)) == SMath.Sign(s0b.Cutter(q));
+        (Blend ends, Side endsB, Blend runs, Side runsB, Vec3 p1) = oneEnds ? (b1, s1b, b0, s0b, x1) : (b0, s0b, b1, s1b, x0);
+        Vec3 p0 = TrimPoint(e2, v, runsB.Cutter);
+        if ((p1 - p0).Length <= _tol || (p1 - q).Length <= _tol)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the treatments at {v.Point} meet in a degenerate corner.");
+        }
+
+        Vertex vq = new(q), vp1 = new(p1), vp0 = new(p0);
+        Edge meet = ShortEdge(mitre, vq, vp1);
+        Face beyond = endsB.Face;
+        Edge run = runs.Surface is PlaneGeom && beyond.Surface is PlaneGeom
+            ? ShortEdge(new LineGeom(p1, p0 - p1), vp1, vp0)
+            : ShortEdge(CurveThrough(runs.Surface, beyond.Surface, p1, p0)
+                ?? throw new UnsupportedGeometryException($"{Op}: the blend of {runs.Edge} cannot end on {Kind(beyond)} at {v.Point}."), vp1, vp0);
+
+        double tol = 1e-7 * SMath.Max(1, scale);
+        Vec3 mm = meet.PointAtFraction(0.5), rm = run.PointAtFraction(0.5);
+        if (b0.Surface.DistanceTo(mm) > tol || b1.Surface.DistanceTo(mm) > tol || runs.Surface.DistanceTo(rm) > tol || beyond.Surface.DistanceTo(rm) > tol
+            || mitre.DistanceTo(p1) > tol || beyond.Surface.DistanceTo(p1) > tol || SMath.Abs(runsB.Cutter(p1)) < tol)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the treatments at {v.Point} do not meet in a single curve.");
+        }
+
+        _trim[(v, e2)] = vp0;
+        _springEnd[(v, b0.Edge, a)] = vq;
+        _springEnd[(v, b1.Edge, a)] = vq;
+        _springEnd[(v, ends.Edge, beyond)] = vp1;
+        _springEnd[(v, runs.Edge, runsB.Face)] = vp0;
+        _endEdge[(v, ends.Edge)] = [meet];
+        _endEdge[(v, runs.Edge)] = [meet, run];
+        _inserted[(v, beyond)] = run;
     }
 
     /// <summary>Three filleted edges between planes and cylinders: a sphere patch.</summary>
@@ -965,6 +1058,13 @@ internal sealed class EdgeBlender
         Appearance? look = Equals(fa.Appearance, fb.Appearance) ? fa.Appearance : null;
         var lineage = new Lineage(_name, _fillet ? FaceRole.Fillet : FaceRole.Chamfer, Index: b.Index);
         return new Face(b.Surface, b.SameSense, [new Loop(loop, true)], look, lineage);
+    }
+
+    /// <summary>Where a line crosses the plane through <paramref name="o"/> with normal <paramref name="n"/>, or null if parallel.</summary>
+    private static Vec3? LinePlane(LineGeom line, Vec3 o, Vec3 n)
+    {
+        double dn = line.Direction.Dot(n);
+        return SMath.Abs(dn) < 1e-12 ? null : line.Origin + (line.Direction * ((o - line.Origin).Dot(n) / dn));
     }
 
     /// <summary>Appends the coedges of an end chain, walked from whichever of its ends is <paramref name="from"/>.</summary>
