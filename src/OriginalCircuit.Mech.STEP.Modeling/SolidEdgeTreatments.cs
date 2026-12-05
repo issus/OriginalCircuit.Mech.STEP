@@ -5,8 +5,9 @@ public sealed partial class Solid
 {
     /// <summary>
     /// Rounds the selected edges with a constant-radius fillet: a cylinder along a straight edge
-    /// between two planes, a torus along a circular edge between a plane and a coaxial cylinder or
-    /// cone (or two such surfaces). Convex edges lose material, concave edges gain it.
+    /// between two planes, or between a plane or cylinder and a cylinder it runs along; a torus
+    /// along a circular edge between a plane and a coaxial cylinder or cone (or two such surfaces).
+    /// Convex edges lose material, concave edges gain it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -48,10 +49,11 @@ public sealed partial class Solid
     public Solid Chamfer(EdgeQuery edges, double distance, string? name = null) => Chamfer(edges, distance, distance, null, name);
 
     /// <summary>
-    /// Bevels the selected edges: a plane along a straight edge between two planes; along a
+    /// Bevels the selected edges: a plane along a straight edge between planes or cylinders it runs
+    /// along (the setback on a cylinder measured as arc length); along a
     /// circular edge between coaxial surfaces of revolution, a cone (or a plane or cylinder). Corners
-    /// are resolved as for <see cref="Fillet"/>, except that three chamfered edges meeting at a
-    /// corner are not supported.
+    /// are resolved as for <see cref="Fillet"/>, except that where three chamfered edges between
+    /// planes meet, the three chamfer planes close the corner in a point.
     /// </summary>
     /// <param name="edges">The edges to bevel.</param>
     /// <param name="d1">How far the chamfer reaches along the first face, measured from the edge.</param>

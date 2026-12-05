@@ -25,6 +25,12 @@ namespace OriginalCircuit.Mech.STEP.Modeling;
 /// for a circular edge a plane, cylinder or cone.
 /// </para>
 /// <para>
+/// A straight edge may also run along a ruling of a cylinder (where an arc of an extruded outline
+/// meets a side at a corner). The section is then a line and a circle, or two circles: the fillet's
+/// centre is where the curves offset by r meet, its springs are the centre's feet on the faces,
+/// and a chamfer's setback on the cylinder is measured as arc length round it.
+/// </para>
+/// <para>
 /// <b>Trimming.</b> A face keeps its surface and loses a strip along the treated edge: the edge is
 /// replaced by the spring curve (a line, or a circle about the axis), and the neighbouring edges of
 /// the face are cut where the spring curve crosses them. Each spring curve is the zero set on its
@@ -44,8 +50,10 @@ namespace OriginalCircuit.Mech.STEP.Modeling;
 /// meet intersect in the planes (x − O)·(d₁ ± d₂) = 0. The construction is accepted only when both
 /// blends' spring curves on the outer faces reach the third edge at one point, which holds for
 /// the symmetric corners of drafted moulded bodies.</item>
-/// <item>Three treated edges between planes, fillets of one radius: a sphere about the point at
-/// distance r from all three planes, bounded by the three fillets' end circles.</item>
+/// <item>Three filleted edges between planes and cylinders: a sphere about the point at distance r
+/// from all three faces, bounded by the three fillets' end circles. Three chamfers
+/// meet at the common point of their planes, each ending in two segments from it to the points
+/// where its spring lines cross the neighbouring chamfers' on each face.</item>
 /// </list>
 /// Any other configuration raises <see cref="UnsupportedGeometryException"/> rather than producing
 /// an approximate result; the solid is always validated before it is returned.
@@ -65,11 +73,12 @@ internal sealed class EdgeBlender
     private readonly Dictionary<Vertex, List<Edge>> _edgesAt = new(ReferenceEqualityComparer.Instance);
 
     // Vertex resolutions: where unselected edges are cut back, where spring curves end, curves
-    // inserted into a run-out face's loop, and the end curve of each blend.
+    // inserted into a run-out face's loop, and the chain of curves that closes each blend's end
+    // (from its spring end on face A to its spring end on face B, or the reverse).
     private readonly Dictionary<(Vertex, Edge), Vertex> _trim = [];
     private readonly Dictionary<(Vertex, Edge, Face), Vertex> _springEnd = [];
     private readonly Dictionary<(Vertex, Face), Edge> _inserted = [];
-    private readonly Dictionary<(Vertex, Edge), Edge> _endEdge = [];
+    private readonly Dictionary<(Vertex, Edge), List<Edge>> _endEdge = [];
     private readonly Dictionary<(Edge, Face), Edge> _springs = [];
     private readonly Dictionary<Edge, Edge> _trimmed = new(ReferenceEqualityComparer.Instance);
     private readonly List<Face> _cornerFaces = [];
@@ -246,9 +255,12 @@ internal sealed class EdgeBlender
         switch (e.Curve)
         {
             case LineGeom:
-                if (fa.Surface is not PlaneGeom || fb.Surface is not PlaneGeom)
+                foreach (Face f in (ReadOnlySpan<Face>)[fa, fb])
                 {
-                    throw Unsupported(e, $"a straight edge between {Kind(fa)} and {Kind(fb)} (only two planes are supported)");
+                    if (f.Surface is not PlaneGeom && !(f.Surface is CylinderGeom cyl && cyl.Frame.Z.Cross(t).Length < 1e-9))
+                    {
+                        throw Unsupported(e, $"a straight edge on {Kind(f)} (only planes, and cylinders along their rulings, are supported)");
+                    }
                 }
 
                 section = q => q;
@@ -285,6 +297,7 @@ internal sealed class EdgeBlender
         Vec3 mb = nb.Cross(t * (Traverses(fb, e) ? 1 : -1)).Normalized();
         Vec3 nn = (na + nb).Normalized();
 
+        bool ruled = e.Curve is LineGeom && (fa.Surface is CylinderGeom || fb.Surface is CylinderGeom);
         Vec3 sa, sb, mid;
         Vec3 centre = Vec3.Zero;
         if (_fillet)
@@ -297,14 +310,27 @@ internal sealed class EdgeBlender
 
             double sigma = convex ? -1 : 1;
             centre = p + ((na + nb) * (sigma * _r / denom));
-            sa = centre - (na * (sigma * _r));
-            sb = centre - (nb * (sigma * _r));
+            if (ruled)
+            {
+                // Along a cylinder's ruling the section is a circle, not a line: the centre is
+                // where the two curves offset by r meet, and the springs are its feet on them.
+                centre = RulingCentre(e, p, t, fa, fb, sigma, centre);
+                sa = Foot(fa.Surface, centre);
+                sb = Foot(fb.Surface, centre);
+                nn = (Normal(fa, sa) + Normal(fb, sb)).Normalized();
+            }
+            else
+            {
+                sa = centre - (na * (sigma * _r));
+                sb = centre - (nb * (sigma * _r));
+            }
+
             mid = centre - (nn * (sigma * _r));
         }
         else
         {
-            sa = p + (ma * _d1);
-            sb = p + (mb * _d2);
+            sa = ChamferSpring(e, fa, p, ma, _d1);
+            sb = ChamferSpring(e, fb, p, mb, _d2);
             mid = (sa + sb) * 0.5;
         }
 
@@ -361,9 +387,11 @@ internal sealed class EdgeBlender
         (double u, double v) = surface.Project(mid);
         bool sameSense = surface.Normal(u, v).Dot(nn) > 0;
 
-        Side MakeSide(Face f, Vec3 s, Vec3 m, Vec3 n, CurveGeom curve)
+        Side MakeSide(Face f, Vec3 s, Vec3 n, CurveGeom curve)
         {
-            // The in-section direction m, expressed in section coordinates.
+            // The in-section direction at the spring point (on a cylinder it turns with the face),
+            // expressed in section coordinates.
+            Vec3 m = Normal(f, s).Cross(t * (Traverses(f, e) ? 1 : -1)).Normalized();
             Vec3 ms = e.Curve is LineGeom ? m : new Vec3(m.Dot(radial), m.Dot(axis), 0);
             Vec3 ss = section(s);
             return new Side { Face = f, Spring = s, Cutter = q => (section(q) - ss).Dot(ms), Curve = curve, Normal = n };
@@ -372,13 +400,145 @@ internal sealed class EdgeBlender
         return new Blend
         {
             Edge = e,
-            A = MakeSide(fa, sa, ma, na, curveA),
-            B = MakeSide(fb, sb, mb, nb, curveB),
+            A = MakeSide(fa, sa, na, curveA),
+            B = MakeSide(fb, sb, nb, curveB),
             Convex = convex,
             Surface = surface,
             SameSense = sameSense,
             Index = index,
         };
+    }
+
+    /// <summary>
+    /// The fillet centre for a straight edge with a cylinder (along a ruling) on one side or both.
+    /// In the section through P perpendicular to the edge each face is a line or a circle; offset
+    /// by r towards the centre (into the material for a convex edge, σ = −1) they become a line
+    /// n·(x − P) = σr, or a circle about the axis of radius R + ςσr, where ς = +1 if the face's
+    /// outward normal points away from its axis (a boss) and −1 if towards it (a hole). Of their
+    /// intersections the one nearest <paramref name="guess"/> (the centre for the tangent planes at
+    /// P) is the fillet's.
+    /// </summary>
+    private Vec3 RulingCentre(Edge e, Vec3 p, Vec3 t, Face fa, Face fb, double sigma, Vec3 guess)
+    {
+        Frame frame = Placements.BuildFrame(p, t, Normal(fa, p));
+        Vec3 e1 = frame.X, e2 = frame.Y;
+
+        // Each offset curve in section coordinates (x, y) about P: a line N·x = h or a circle.
+        (bool Line, double Nx, double Ny, double H, double Cx, double Cy, double Rad) Offset(Face f)
+        {
+            Vec3 n = Normal(f, p);
+            if (f.Surface is CylinderGeom cyl)
+            {
+                Vec3 a = cyl.Frame.Origin - p;
+                double cx = a.Dot(e1), cy = a.Dot(e2);
+                Vec3 axisPoint = p + (e1 * cx) + (e2 * cy);
+                double away = n.Dot(p - axisPoint) > 0 ? 1 : -1;
+                double rad = cyl.Radius + (away * sigma * _r);
+                if (!(rad > _tol))
+                {
+                    throw Unsupported(e, $"an edge on a cylinder of radius {cyl.Radius} too tight for the radius");
+                }
+
+                return (false, 0, 0, 0, cx, cy, rad);
+            }
+
+            return (true, n.Dot(e1), n.Dot(e2), sigma * _r, 0, 0, 0);
+        }
+
+        var o1 = Offset(fa);
+        var o2 = Offset(fb);
+        if (o1.Line && !o2.Line)
+        {
+            (o1, o2) = (o2, o1);
+        }
+
+        var candidates = new List<(double X, double Y)>();
+        if (o1.Line)
+        {
+            double det = (o1.Nx * o2.Ny) - (o1.Ny * o2.Nx);
+            if (SMath.Abs(det) > 1e-12)
+            {
+                candidates.Add((((o1.H * o2.Ny) - (o2.H * o1.Ny)) / det, ((o1.Nx * o2.H) - (o2.Nx * o1.H)) / det));
+            }
+        }
+        else if (o2.Line)
+        {
+            // The foot of the circle's centre on the line, then half a chord either way along it.
+            double off = o2.H - ((o2.Nx * o1.Cx) + (o2.Ny * o1.Cy));
+            double fx = o1.Cx + (o2.Nx * off), fy = o1.Cy + (o2.Ny * off);
+            double h2 = (o1.Rad * o1.Rad) - (off * off);
+            if (h2 >= 0)
+            {
+                double h = SMath.Sqrt(h2);
+                candidates.Add((fx - (o2.Ny * h), fy + (o2.Nx * h)));
+                candidates.Add((fx + (o2.Ny * h), fy - (o2.Nx * h)));
+            }
+        }
+        else
+        {
+            // Two circles: the radical line at a from the first centre, half chord h across it.
+            double dx = o2.Cx - o1.Cx, dy = o2.Cy - o1.Cy, d = SMath.Sqrt((dx * dx) + (dy * dy));
+            if (d > 1e-12)
+            {
+                double a = ((o1.Rad * o1.Rad) - (o2.Rad * o2.Rad) + (d * d)) / (2 * d);
+                double h2 = (o1.Rad * o1.Rad) - (a * a);
+                if (h2 >= 0)
+                {
+                    double h = SMath.Sqrt(h2), mx = o1.Cx + (dx * a / d), my = o1.Cy + (dy * a / d);
+                    candidates.Add((mx - (dy * h / d), my + (dx * h / d)));
+                    candidates.Add((mx + (dy * h / d), my - (dx * h / d)));
+                }
+            }
+        }
+
+        Vec3 g = guess - p;
+        double gx = g.Dot(e1), gy = g.Dot(e2);
+        if (candidates.Count == 0)
+        {
+            throw Unsupported(e, "an edge whose faces leave no room for the radius");
+        }
+
+        (double x, double y) = candidates.MinBy(c => ((c.X - gx) * (c.X - gx)) + ((c.Y - gy) * (c.Y - gy)));
+        Vec3 centre = p + (e1 * x) + (e2 * y);
+        foreach (Face f in (ReadOnlySpan<Face>)[fa, fb])
+        {
+            if (SMath.Abs((centre - Foot(f.Surface, centre)).Length - _r) > 1e-9 * SMath.Max(1, _r))
+            {
+                throw Unsupported(e, "an edge whose faces leave no room for the radius");
+            }
+        }
+
+        return centre;
+    }
+
+    /// <summary>
+    /// The chamfer's spring point on a face, <paramref name="d"/> from P along it: straight along
+    /// a plane (and along the coaxial faces of a circular edge), round the circle on a cylinder
+    /// crossed by a straight edge (arc length d, as profile chamfers measure along arcs).
+    /// </summary>
+    private Vec3 ChamferSpring(Edge e, Face f, Vec3 p, Vec3 m, double d)
+    {
+        if (e.Curve is LineGeom && f.Surface is CylinderGeom cyl)
+        {
+            Vec3 axisPoint = cyl.Frame.Origin + (cyl.Frame.Z * (p - cyl.Frame.Origin).Dot(cyl.Frame.Z));
+            Vec3 u = (p - axisPoint).Normalized();
+            double phi = d / cyl.Radius;
+            if (phi > SMath.PI / 2)
+            {
+                throw Unsupported(e, $"an edge on a cylinder of radius {cyl.Radius} too tight for the distance {d}");
+            }
+
+            return axisPoint + (((u * SMath.Cos(phi)) + (m * SMath.Sin(phi))) * cyl.Radius);
+        }
+
+        return p + (m * d);
+    }
+
+    /// <summary>The point of a surface nearest <paramref name="x"/> (exact for planes and cylinders).</summary>
+    private static Vec3 Foot(SurfaceGeom s, Vec3 x)
+    {
+        (double u, double v) = s.Project(x);
+        return s.Evaluate(u, v);
     }
 
     // ---------------------------------------------------------------- corners
@@ -431,7 +591,7 @@ internal sealed class EdgeBlender
         }
 
         _inserted[(v, c)] = end;
-        _endEdge[(v, b.Edge)] = end;
+        _endEdge[(v, b.Edge)] = [end];
     }
 
     /// <summary>Two treated edges sharing a face: the blends meet along one curve.</summary>
@@ -508,27 +668,36 @@ internal sealed class EdgeBlender
         _springEnd[(v, b1.Edge, a)] = vq;
         _springEnd[(v, b0.Edge, s0b.Face)] = vp;
         _springEnd[(v, b1.Edge, s1b.Face)] = vp;
-        _endEdge[(v, b0.Edge)] = meet;
-        _endEdge[(v, b1.Edge)] = meet;
+        _endEdge[(v, b0.Edge)] = [meet];
+        _endEdge[(v, b1.Edge)] = [meet];
     }
 
-    /// <summary>Three filleted edges between planes: a sphere patch.</summary>
+    /// <summary>Three filleted edges between planes and cylinders: a sphere patch.</summary>
     private void Ball(Vertex v, Blend[] bs)
     {
         if (!_fillet)
         {
-            throw new UnsupportedGeometryException($"{Op}: chamfering all three edges at the corner {v.Point} is not supported.");
+            ChamferCorner(v, bs);
+            return;
         }
 
-        if (bs.Any(b => b.Edge.Curve is not LineGeom) || bs.Any(b => b.Convex != bs[0].Convex))
+        if (bs.Any(b => b.Convex != bs[0].Convex))
         {
-            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs three straight edges of one kind (all convex or all concave).");
+            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs three edges of one kind (all convex or all concave).");
         }
 
         var faces = bs.SelectMany(b => (Face[])[b.A.Face, b.B.Face]).Distinct(ReferenceEqualityComparer.Instance).Cast<Face>().ToArray();
+        if (faces.Length != 3 || faces.Any(f => f.Surface is not (PlaneGeom or CylinderGeom)))
+        {
+            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs three faces, each a plane or a cylinder.");
+        }
+
         Vec3[] n = [.. faces.Select(f => Normal(f, v.Point))];
 
-        // The centre is at distance r from each plane on the same side: n_i·(O − V) = σr.
+        // The centre is at distance r from each face on the same side: dᵢ(O) = σr, with dᵢ the
+        // signed distance along the outward normal. For planes this is linear, nᵢ·(O − V) = σr,
+        // solved by Cramer's rule; a cylinder's distance is refined by Newton's method, the
+        // gradient of dᵢ being the outward normal at the foot of O.
         double sigma = bs[0].Convex ? -1 : 1;
         double det = n[0].Dot(n[1].Cross(n[2]));
         if (SMath.Abs(det) < 1e-9)
@@ -538,10 +707,41 @@ internal sealed class EdgeBlender
 
         double k = sigma * _r;
         Vec3 o = v.Point + (((n[1].Cross(n[2]) * k) + (n[2].Cross(n[0]) * k) + (n[0].Cross(n[1]) * k)) * (1 / det));
+        for (int iter = 0; iter < 50 && faces.Any(f => f.Surface is CylinderGeom); iter++)
+        {
+            var g = new Vec3[3];
+            var res = new double[3];
+            for (int i = 0; i < 3; i++)
+            {
+                Vec3 foot = Foot(faces[i].Surface, o);
+                g[i] = Normal(faces[i], foot);
+                res[i] = k - (o - foot).Dot(g[i]);
+            }
+
+            double dj = g[0].Dot(g[1].Cross(g[2]));
+            if (SMath.Abs(dj) < 1e-12)
+            {
+                throw new UnsupportedGeometryException($"{Op}: the three faces at {v.Point} do not make a corner.");
+            }
+
+            Vec3 step = ((g[1].Cross(g[2]) * res[0]) + (g[2].Cross(g[0]) * res[1]) + (g[0].Cross(g[1]) * res[2])) * (1 / dj);
+            o += step;
+            if (step.Length < 1e-15 * SMath.Max(1, _r))
+            {
+                break;
+            }
+        }
+
         var feet = new Dictionary<Face, Vertex>(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < 3; i++)
         {
-            feet[faces[i]] = new Vertex(o - (n[i] * k));
+            Vec3 foot = Foot(faces[i].Surface, o);
+            if (SMath.Abs((o - foot).Length - _r) > 1e-9 * SMath.Max(1, _r))
+            {
+                throw new UnsupportedGeometryException($"{Op}: the fillets at {v.Point} do not meet in a ball.");
+            }
+
+            feet[faces[i]] = new Vertex(foot);
         }
 
         Vec3 nn = (n[0] + n[1] + n[2]).Normalized();
@@ -554,11 +754,23 @@ internal sealed class EdgeBlender
                 throw new UnsupportedGeometryException($"{Op}: the fillets at {v.Point} do not meet in a ball.");
             }
 
-            Vec3 t = b.Edge.Curve.Derivative(b.Edge.T0).Normalized();
+            // The end arc lies in the plane through O across the fillet's spine (its axis, or the
+            // torus's centre circle).
+            Vec3 t = b.Surface switch
+            {
+                CylinderGeom c => c.Frame.Z,
+                TorusGeom tor => tor.Frame.Z.Cross(o - tor.Frame.Origin).Normalized(),
+                _ => throw new UnsupportedGeometryException($"{Op}: the fillets at {v.Point} do not meet in a ball."),
+            };
+            if (SMath.Abs((fa.Point - o).Dot(t)) > 1e-9 * SMath.Max(1, _r) || SMath.Abs((fb.Point - o).Dot(t)) > 1e-9 * SMath.Max(1, _r))
+            {
+                throw new UnsupportedGeometryException($"{Op}: the fillets at {v.Point} do not meet in a ball.");
+            }
+
             Edge arc = ShortEdge(new CircleGeom(Placements.BuildFrame(o, t, fa.Point - o), _r), fa, fb);
             _springEnd[(v, b.Edge, b.A.Face)] = fa;
             _springEnd[(v, b.Edge, b.B.Face)] = fb;
-            _endEdge[(v, b.Edge)] = arc;
+            _endEdge[(v, b.Edge)] = [arc];
             arcs.Add((fa, fb, arc));
         }
 
@@ -583,6 +795,70 @@ internal sealed class EdgeBlender
         bool sameSense = sphere.Normal(su, sv).Dot(nn) > 0;
         Appearance? look = faces.Select(f => f.Appearance).Distinct().Count() == 1 ? faces[0].Appearance : null;
         _cornerFaces.Add(new Face(sphere, sameSense, [new Loop(loop, true)], look, new Lineage(_name, FaceRole.Blend, Index: _cornerFaces.Count)));
+    }
+
+    /// <summary>
+    /// Three chamfered edges between planes: on each face the two spring lines cross at a point
+    /// q, and the three chamfer planes meet at a point m. Each chamfer ends in the two segments
+    /// from m to the crossings on its faces, and each segment is shared by the two chamfers that
+    /// cross on that face; no corner face is needed.
+    /// </summary>
+    private void ChamferCorner(Vertex v, Blend[] bs)
+    {
+        if (bs.Any(b => b.Edge.Curve is not LineGeom || b.Surface is not PlaneGeom) || bs.Any(b => b.Convex != bs[0].Convex))
+        {
+            throw new UnsupportedGeometryException($"{Op}: the corner at {v.Point} needs three straight edges between planes, all convex or all concave.");
+        }
+
+        var faces = bs.SelectMany(b => (Face[])[b.A.Face, b.B.Face]).Distinct(ReferenceEqualityComparer.Instance).Cast<Face>().ToArray();
+        if (faces.Length != 3)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the three chamfers at {v.Point} do not join three faces.");
+        }
+
+        // m: the common point of the three chamfer planes, nᵢ·x = nᵢ·oᵢ (Cramer's rule).
+        Frame[] fr = [.. bs.Select(b => ((PlaneGeom)b.Surface).Frame)];
+        Vec3 n0 = fr[0].Z, n1 = fr[1].Z, n2 = fr[2].Z;
+        double det = n0.Dot(n1.Cross(n2));
+        if (SMath.Abs(det) < 1e-9)
+        {
+            throw new UnsupportedGeometryException($"{Op}: the chamfer planes at {v.Point} do not meet in a point.");
+        }
+
+        Vec3 m = ((n1.Cross(n2) * n0.Dot(fr[0].Origin)) + (n2.Cross(n0) * n1.Dot(fr[1].Origin)) + (n0.Cross(n1) * n2.Dot(fr[2].Origin))) * (1 / det);
+        double sigma = bs[0].Convex ? -1 : 1;
+        double scale = SMath.Max(_d1, _d2);
+        var vm = new Vertex(m);
+        var segment = new Dictionary<Face, Edge>(ReferenceEqualityComparer.Instance);
+        var crossing = new Dictionary<Face, Vertex>(ReferenceEqualityComparer.Instance);
+        foreach (Face f in faces)
+        {
+            // m must lie off every face on the side the chamfers cut into (material for convex
+            // corners, air for concave ones), or the chamfers would fold through each other.
+            if (!(sigma * Normal(f, v.Point).Dot(m - v.Point) > _tol))
+            {
+                throw new UnsupportedGeometryException($"{Op}: the chamfers at {v.Point} do not meet in a point beyond the faces.");
+            }
+
+            Blend[] on = [.. bs.Where(b => ReferenceEquals(b.A.Face, f) || ReferenceEquals(b.B.Face, f))];
+            Vec3 q = RootOnCurve(on[0].SideOf(f).Curve, v.Point, on[1].SideOf(f).Cutter)
+                ?? throw new UnsupportedGeometryException($"{Op}: the chamfer edges at {v.Point} do not cross on {Kind(f)}.");
+            if (SMath.Abs(on[0].SideOf(f).Cutter(q)) > 1e-9 * SMath.Max(1, scale) || (q - m).Length <= _tol)
+            {
+                throw new UnsupportedGeometryException($"{Op}: the chamfer edges at {v.Point} do not cross on {Kind(f)}.");
+            }
+
+            var vq = new Vertex(q);
+            crossing[f] = vq;
+            segment[f] = new Edge(new LineGeom(q, m - q), vq, vm, null);
+        }
+
+        foreach (Blend b in bs)
+        {
+            _springEnd[(v, b.Edge, b.A.Face)] = crossing[b.A.Face];
+            _springEnd[(v, b.Edge, b.B.Face)] = crossing[b.B.Face];
+            _endEdge[(v, b.Edge)] = [segment[b.A.Face], segment[b.B.Face]];
+        }
     }
 
     // ---------------------------------------------------------------- rebuilding faces
@@ -665,17 +941,44 @@ internal sealed class EdgeBlender
         Edge e = b.Edge;
         Face fa = b.A.Face, fb = b.B.Face;
         Edge sa = Spring(e, fa), sb = Spring(e, fb);
-        Edge end0 = _endEdge[(e.Start, e)], end1 = _endEdge[(e.End, e)];
+        List<Edge> end0 = _endEdge[(e.Start, e)], end1 = _endEdge[(e.End, e)];
         Vertex a0 = _springEnd[(e.Start, e, fa)], a1 = _springEnd[(e.End, e, fa)];
         Vertex b0 = _springEnd[(e.Start, e, fb)], b1 = _springEnd[(e.End, e, fb)];
 
         // The blend face runs each spring curve the opposite way to the face it shares it with.
-        List<Coedge> loop = Traverses(fa, e)
-            ? [new(sa, false), new(end0, ReferenceEquals(end0.Start, a0)), new(sb, true), new(end1, ReferenceEquals(end1.Start, b1))]
-            : [new(sa, true), new(end1, ReferenceEquals(end1.Start, a1)), new(sb, false), new(end0, ReferenceEquals(end0.Start, b0))];
+        var loop = new List<Coedge>();
+        if (Traverses(fa, e))
+        {
+            loop.Add(new(sa, false));
+            Walk(loop, end0, a0);
+            loop.Add(new(sb, true));
+            Walk(loop, end1, b1);
+        }
+        else
+        {
+            loop.Add(new(sa, true));
+            Walk(loop, end1, a1);
+            loop.Add(new(sb, false));
+            Walk(loop, end0, b0);
+        }
+
         Appearance? look = Equals(fa.Appearance, fb.Appearance) ? fa.Appearance : null;
         var lineage = new Lineage(_name, _fillet ? FaceRole.Fillet : FaceRole.Chamfer, Index: b.Index);
         return new Face(b.Surface, b.SameSense, [new Loop(loop, true)], look, lineage);
+    }
+
+    /// <summary>Appends the coedges of an end chain, walked from whichever of its ends is <paramref name="from"/>.</summary>
+    private static void Walk(List<Coedge> loop, List<Edge> chain, Vertex from)
+    {
+        bool forward = ReferenceEquals(chain[0].Start, from) || ReferenceEquals(chain[0].End, from);
+        Vertex at = from;
+        for (int i = 0; i < chain.Count; i++)
+        {
+            Edge c = chain[forward ? i : chain.Count - 1 - i];
+            bool same = ReferenceEquals(c.Start, at);
+            loop.Add(new Coedge(c, same));
+            at = same ? c.End : c.Start;
+        }
     }
 
     // ---------------------------------------------------------------- geometry helpers
