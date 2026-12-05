@@ -15,9 +15,15 @@ public sealed partial class Solid
     /// sharp the fillet runs out on the third face; where one of them is filleted too the two
     /// fillets meet in a mitre (a circle where the edges continue smoothly into each other, as
     /// around a rounded corner, or a planar ellipse at a symmetric sharp corner such as the top of
-    /// a drafted box); where all three are filleted a sphere patch closes the corner. Select every
-    /// edge of a smooth chain (for example with <see cref="Edges.Of"/> on a cap face): a fillet
-    /// cannot stop part way round a rounded corner.
+    /// a drafted box); where all three are filleted a sphere patch closes the corner. At the parting
+    /// line of a body drafted both ways, where four edges meet, the corner edges above and below it
+    /// meet in the parting plane, and four fillets close in a four-sided sphere patch.
+    /// </para>
+    /// <para>
+    /// With <paramref name="followTangents"/> (the default) the selection grows along every edge
+    /// that continues a selected one smoothly (its tangent carrying on through the shared vertex)
+    /// with the same convexity, so selecting one straight edge of a rounded outline rounds the
+    /// whole perimeter, as CAD systems do. A fillet cannot stop part way round such a chain.
     /// </para>
     /// <para>
     /// The fillet faces take role <see cref="FaceRole.Fillet"/>, sphere corners
@@ -28,10 +34,11 @@ public sealed partial class Solid
     /// <param name="edges">The edges to round.</param>
     /// <param name="radius">The fillet radius.</param>
     /// <param name="name">The feature name recorded in the new faces' lineage (default "fillet").</param>
+    /// <param name="followTangents">Whether to extend the selection along tangent-continuous edges of the same convexity.</param>
     /// <exception cref="ArgumentOutOfRangeException">The radius is not positive.</exception>
     /// <exception cref="UnsupportedGeometryException">An edge, corner or face configuration outside the supported set, or a radius too large for the edges it touches.</exception>
     /// <exception cref="ModelingException">A smooth edge was selected, or the result failed validation.</exception>
-    public Solid Fillet(EdgeQuery edges, double radius, string? name = null)
+    public Solid Fillet(EdgeQuery edges, double radius, string? name = null, bool followTangents = true)
     {
         ArgumentNullException.ThrowIfNull(edges);
         if (!(radius > Tolerance.Linear) || !double.IsFinite(radius))
@@ -39,14 +46,16 @@ public sealed partial class Solid
             throw new ArgumentOutOfRangeException(nameof(radius), radius, "A fillet radius must be positive.");
         }
 
-        return EdgeBlender.Fillet(this, edges.Select(this), radius, name ?? "fillet");
+        return EdgeBlender.Fillet(this, Chains(edges.Select(this), followTangents), radius, name ?? "fillet");
     }
 
-    /// <summary>Bevels the selected edges with an equal-distance chamfer (see <see cref="Chamfer(EdgeQuery, double, double, FaceQuery?, string?)"/>).</summary>
+    /// <summary>Bevels the selected edges with an equal-distance chamfer (see <see cref="Chamfer(EdgeQuery, double, double, FaceQuery?, string?, bool)"/>).</summary>
     /// <param name="edges">The edges to bevel.</param>
     /// <param name="distance">How far the chamfer reaches along each face, measured from the edge.</param>
     /// <param name="name">The feature name recorded in the new faces' lineage (default "chamfer").</param>
-    public Solid Chamfer(EdgeQuery edges, double distance, string? name = null) => Chamfer(edges, distance, distance, null, name);
+    /// <param name="followTangents">Whether to extend the selection along tangent-continuous edges of the same convexity.</param>
+    public Solid Chamfer(EdgeQuery edges, double distance, string? name = null, bool followTangents = true) =>
+        Chamfer(edges, distance, distance, null, name, followTangents);
 
     /// <summary>
     /// Bevels the selected edges: a plane along a straight edge between planes or cylinders it runs
@@ -60,10 +69,11 @@ public sealed partial class Solid
     /// <param name="d2">How far it reaches along the other face.</param>
     /// <param name="d1Face">Faces along which <paramref name="d1"/> is measured; by default, each edge's first face in the solid's face order.</param>
     /// <param name="name">The feature name recorded in the new faces' lineage (default "chamfer").</param>
+    /// <param name="followTangents">Whether to extend the selection along tangent-continuous edges of the same convexity (see <see cref="Fillet"/>).</param>
     /// <exception cref="ArgumentOutOfRangeException">A distance is not positive.</exception>
     /// <exception cref="UnsupportedGeometryException">An edge, corner or face configuration outside the supported set, or distances too large for the edges.</exception>
     /// <exception cref="ModelingException">A smooth edge was selected, or the result failed validation.</exception>
-    public Solid Chamfer(EdgeQuery edges, double d1, double d2, FaceQuery? d1Face = null, string? name = null)
+    public Solid Chamfer(EdgeQuery edges, double d1, double d2, FaceQuery? d1Face = null, string? name = null, bool followTangents = true)
     {
         ArgumentNullException.ThrowIfNull(edges);
         foreach ((double d, string param) in (ReadOnlySpan<(double, string)>)[(d1, nameof(d1)), (d2, nameof(d2))])
@@ -74,8 +84,10 @@ public sealed partial class Solid
             }
         }
 
-        return EdgeBlender.Chamfer(this, edges.Select(this), d1, d2, d1Face?.Select(this), name ?? "chamfer");
+        return EdgeBlender.Chamfer(this, Chains(edges.Select(this), followTangents), d1, d2, d1Face?.Select(this), name ?? "chamfer");
     }
+
+    private IReadOnlyList<Edge> Chains(IReadOnlyList<Edge> edges, bool follow) => follow ? EdgeBlender.TangentChains(this, edges) : edges;
 
     /// <summary>
     /// A cosmetic edge round that degrades softly: the fillet if it can be built, else a chamfer of
@@ -86,10 +98,11 @@ public sealed partial class Solid
     /// <param name="size">The fillet radius, and the chamfer distance if the fillet fails.</param>
     /// <param name="report">Receives a line for each fallback taken (may be null).</param>
     /// <param name="name">The feature name, used in the lineage and the report (default "fillet").</param>
-    public Solid FilletOrChamfer(EdgeQuery edges, double size, ICollection<string>? report = null, string? name = null)
+    /// <param name="followTangents">Whether to extend the selection along tangent-continuous edges of the same convexity.</param>
+    public Solid FilletOrChamfer(EdgeQuery edges, double size, ICollection<string>? report = null, string? name = null, bool followTangents = true)
     {
         string n = name ?? "fillet";
-        return Cosmetic.Apply(this, n, report, s => s.Fillet(edges, size, n), s => s.Chamfer(edges, size, n));
+        return Cosmetic.Apply(this, n, report, s => s.Fillet(edges, size, n, followTangents), s => s.Chamfer(edges, size, n, followTangents));
     }
 }
 

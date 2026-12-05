@@ -107,6 +107,67 @@ internal sealed class EdgeBlender
     public static Solid Chamfer(Solid solid, IReadOnlyList<Edge> edges, double d1, double d2, IEnumerable<Face>? d1Faces, string name) =>
         new EdgeBlender(solid, false, 0, d1, d2, d1Faces, name).Run(edges);
 
+    /// <summary>
+    /// The selection grown along tangent chains: an edge joins when, at a vertex it shares with a
+    /// selected edge, its tangent carries straight on from that edge's (the unit tangents pointing
+    /// away from the vertex are opposite) and its dihedral has the same sign (both convex or both
+    /// concave). Smooth edges never join. The selected edges keep their order; added ones follow.
+    /// </summary>
+    public static IReadOnlyList<Edge> TangentChains(Solid solid, IReadOnlyList<Edge> edges)
+    {
+        var edgesAt = new Dictionary<Vertex, List<Edge>>(ReferenceEqualityComparer.Instance);
+        foreach (Edge e in solid.Edges)
+        {
+            foreach (Vertex v in (ReadOnlySpan<Vertex>)[e.Start, e.End])
+            {
+                if (!edgesAt.TryGetValue(v, out List<Edge>? list))
+                {
+                    edgesAt[v] = list = [];
+                }
+
+                list.Add(e);
+            }
+        }
+
+        var result = new List<Edge>();
+        var seen = new HashSet<Edge>(ReferenceEqualityComparer.Instance);
+        var queue = new Queue<Edge>();
+        foreach (Edge e in edges)
+        {
+            if (seen.Add(e))
+            {
+                result.Add(e);
+                queue.Enqueue(e);
+            }
+        }
+
+        while (queue.Count > 0)
+        {
+            Edge e = queue.Dequeue();
+            double sign = SMath.Sign(EdgeQuery.Dihedral(solid, e));
+            if (sign == 0)
+            {
+                continue;
+            }
+
+            foreach (Vertex v in (ReadOnlySpan<Vertex>)[e.Start, e.End])
+            {
+                Vec3 out0 = AwayFrom(e, v);
+                foreach (Edge next in edgesAt[v])
+                {
+                    if (!seen.Contains(next) && out0.Dot(AwayFrom(next, v)) < -1 + 1e-9 && SMath.Sign(EdgeQuery.Dihedral(solid, next)) == sign)
+                    {
+                        seen.Add(next);
+                        result.Add(next);
+                        queue.Enqueue(next);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
     private Solid Run(IReadOnlyList<Edge> edges)
     {
         if (edges.Count == 0)

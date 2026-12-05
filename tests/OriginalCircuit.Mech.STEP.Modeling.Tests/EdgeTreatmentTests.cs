@@ -330,6 +330,28 @@ public class EdgeTreatmentTests
     }
 
     [Fact]
+    public void One_edge_of_a_smooth_chain_treats_the_whole_chain()
+    {
+        // One straight top edge of a rounded block: the treatment follows the tangent chain round
+        // the corners, so the result is the extruder's own cap treatment.
+        Profile outline = Profile.RoundedRect(4, 3, 0.5);
+        Solid block = Feature.Extrude(outline, Workplane.XY, 1, new ExtrudeOptions(Name: "box"));
+        EdgeQuery one = Edges.Nearest(new Vec3(0, -1.5, 1)).Single();
+        Solid capped = Feature.Extrude(outline, Workplane.XY, 1, new ExtrudeOptions(EndEdges: EdgeTreatment.Fillet(0.2)));
+        AssertSameBody(capped, Valid(block.Fillet(one, 0.2)));
+        Solid bevelled = Feature.Extrude(outline, Workplane.XY, 1, new ExtrudeOptions(EndEdges: EdgeTreatment.Chamfer(0.2)));
+        AssertSameBody(bevelled, Valid(block.Chamfer(one, 0.2)));
+
+        // Without propagation the fillet would have to stop where the corner starts, which it cannot.
+        Assert.Throws<UnsupportedGeometryException>(() => block.Fillet(one, 0.2, followTangents: false));
+
+        // A chain does not cross a sharp corner, nor join an edge of the other convexity.
+        Solid box = Box(0, 0, 0, 4, 3, 2);
+        Solid single = Valid(box.Fillet(Edges.Nearest(new Vec3(2, 0, 2)).Single(), 0.3));
+        Assert.Single(Faces.Of("fillet").Role(FaceRole.Fillet).Select(single));
+    }
+
+    [Fact]
     public void Vertical_then_top_edges_round_like_a_capped_rounded_rectangle()
     {
         const double r = 0.15;
