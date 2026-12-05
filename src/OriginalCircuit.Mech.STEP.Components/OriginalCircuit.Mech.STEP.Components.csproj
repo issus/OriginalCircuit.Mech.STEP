@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Components: parametric templates for standard electronic component packages (chip
+    passives, SOT/SOD, SOIC/TSSOP, QFP, QFN/DFN, LGA, DPAK, capacitors, inductors). Each
+    template takes the package drawing's dimensions under their JEDEC/IPC names, builds an exact
+    multi-body part in the component convention (origin at the body centre, Z = 0 on the
+    seating plane, IPC-7351 zero orientation), checks it against its envelope, and reports the
+    terminals' seating contacts and every value it had to assume.
+  -->
+  <PropertyGroup>
+    <PackageId>OriginalCircuit.Mech.STEP.Components</PackageId>
+    <Description>Parametric 3D body templates for standard electronic component packages, exported as AP214 STEP through OriginalCircuit.Mech.STEP.Build.</Description>
+    <RootNamespace>OriginalCircuit.Mech.STEP.Components</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Geometry\OriginalCircuit.Mech.STEP.Geometry.csproj" />
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Modeling\OriginalCircuit.Mech.STEP.Modeling.csproj" />
+    <ProjectReference Include="..\OriginalCircuit.Mech.STEP.Build\OriginalCircuit.Mech.STEP.Build.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,489 @@
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components;
+
+/// <summary>
+/// A moulded body with leads along its left and right sides (IPC-7351 zero orientation: the
+/// rows run along Y, pin 1 at the top of the left side, numbered down the left and up the
+/// right). The leads are gull-wing or flat. Places follow <see cref="PinsPerSide"/> at
+/// <see cref="Pitch"/>, less any <see cref="Omit"/>ted; or every lead is placed explicitly with
+/// <see cref="Leads"/>, for packages with irregular rows.
+/// </summary>
+public abstract record DualRowPackage : PackageTemplate
+{
+    /// <summary>D: the body length along the rows (Y).</summary>
+    public Dim D { get; init; }
+
+    /// <summary>E1: the body width across the rows (X), at the parting line.</summary>
+    public Dim E1 { get; init; }
+
+    /// <summary>E: the overall span from lead tip to lead tip (X).</summary>
+    public Dim E { get; init; }
+
+    /// <summary>A: the seated height (top of the body above the seating plane).</summary>
+    public Dim A { get; init; }
+
+    /// <summary>A1: the standoff, from the seating plane to the body's underside (default 0.1 for gull-wing leads, 0 for flat).</summary>
+    public Dim? A1 { get; init; }
+
+    /// <summary>e: the lead pitch.</summary>
+    public Dim Pitch { get; init; }
+
+    /// <summary>b: the lead width.</summary>
+    public Dim LeadWidth { get; init; }
+
+    /// <summary>c: the lead thickness.</summary>
+    public Dim LeadThickness { get; init; }
+
+    /// <summary>L: the length of the lead's foot on the seating plane, measured in from the tip.</summary>
+    public Dim L { get; init; }
+
+    /// <summary>Lead places per side (when <see cref="Leads"/> is not given).</summary>
+    public int PinsPerSide { get; init; }
+
+    /// <summary>
+    /// Places left empty, numbered as if every place were filled (1 at the top of the left side,
+    /// down the left, up the right); the remaining leads are numbered in order.
+    /// </summary>
+    public IReadOnlyList<int>? Omit { get; init; }
+
+    /// <summary>Lead widths that differ from <see cref="LeadWidth"/>, by pin number (after omission).</summary>
+    public IReadOnlyDictionary<int, Dim>? PinWidths { get; init; }
+
+    /// <summary>Every lead's place, in pin order; overrides <see cref="PinsPerSide"/> and <see cref="Omit"/>.</summary>
+    public IReadOnlyList<LeadPlacement>? Leads { get; init; }
+
+    /// <summary>How the leads are formed.</summary>
+    public LeadForm Form { get; init; } = LeadForm.GullWing;
+
+    /// <summary>The draft of the body's sides, degrees, both ways from the parting line (default per family).</summary>
+    public Dim? Draft { get; init; }
+
+    /// <summary>The height of the parting line, where gull-wing leads leave the body (their centre line).</summary>
+    public Dim? ExitHeight { get; init; }
+
+    /// <summary>The radius rounding the body's top perimeter.</summary>
+    public Dim? TopRound { get; init; }
+
+    /// <summary>The radius rounding the body's bottom perimeter.</summary>
+    public Dim? BottomRound { get; init; }
+
+    /// <summary>The radius of the body's corners seen from above (default 0, square).</summary>
+    public Dim? CornerRadius { get; init; }
+
+    /// <summary>The bend radius of gull-wing leads (to the lead's centre line).</summary>
+    public Dim? BendRadius { get; init; }
+
+    /// <summary>How pin 1 is marked (default per family).</summary>
+    public Pin1Mark? Pin1 { get; init; }
+
+    /// <summary>The diameter of the pin-1 mark.</summary>
+    public Dim? Pin1Diameter { get; init; }
+
+    private protected virtual double DefaultDraft => 8;
+
+    private protected virtual Pin1Mark DefaultPin1 => Pin1Mark.None;
+
+    /// <summary>The name used when <see cref="PackageTemplate.Name"/> is not given.</summary>
+    private protected virtual string DefaultName(int pins) => $"{Family}-{pins}";
+
+    private protected override PackageBuild Construct(BuildContext ctx)
+    {
+        double d = ctx.Positive("D", D), e1 = ctx.Positive("E1", E1), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
+        bool flat = Form == LeadForm.Flat;
+        if (Form == LeadForm.JBend)
+        {
+            throw new ArgumentException($"{Family}: J-bend leads are not supported on a dual-row package.");
+        }
+
+        double a1 = ctx.Use("A1", A1, flat ? 0 : 0.1, flat ? "flat leads: the body sits on the seating plane" : "typical standoff");
+        double c = ctx.Positive("c", LeadThickness), l = ctx.Positive("L", L), b = ctx.Positive("b", LeadWidth);
+        if (!(e > e1))
+        {
+            throw new ArgumentException($"{Family}: the lead span E ({e}) must exceed the body width E1 ({e1}).");
+        }
+
+        List<(PackageSide Side, double Offset, double Width)> places = Places(ctx, b);
+        double draft = ctx.Use("draft", Draft, DefaultDraft, "typical mould draft");
+        double exit = flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + (0.4 * (a - a1)), "parting line 40 % up the body");
+        double roundLimit = 0.05 * Math.Min(Math.Min(e1, d), 2 * (a - a1));
+        double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, roundLimit), "proportional to the body");
+        double bottomRound = ctx.Use("bottom round", BottomRound, flat ? 0 : topRound / 2, flat ? "flat leads: square underside" : "half the top round");
+        double corner = ctx.Use("corner radius", CornerRadius, 0, "square corners");
+
+        Profile outline = corner > 0 ? Profile.RoundedRect(e1, d, corner) : Profile.Rect(e1, d);
+        Solid body = Shapes.Moulded(ctx, outline, a1, a, exit, draft, topRound, bottomRound);
+
+        // One lead per distinct width, built on the right at y = 0 and placed round the body.
+        var leadCache = new Dictionary<double, Solid>();
+        Solid Lead(double width)
+        {
+            if (!leadCache.TryGetValue(width, out Solid? lead))
+            {
+                lead = flat
+                    ? Shapes.FlatLead((e1 / 2) - Math.Min(l, e1 / 4), e / 2, c, width)
+                    : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), exit, e / 2, c, width,
+                        ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness"), l);
+                leadCache[width] = lead;
+            }
+
+            return lead;
+        }
+
+        List<Solid> pins = [.. places.Select(p => Shapes.Place(Lead(p.Width), p.Side, p.Offset))];
+        if (flat && a1 < c)
+        {
+            foreach (Solid pin in pins)
+            {
+                body = body.Subtract(pin);
+            }
+        }
+
+        Pin1Mark mark = Pin1 ?? DefaultPin1;
+        if (mark != Pin1Mark.None)
+        {
+            double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.8, 0.3 * Math.Min(e1, d)), "proportional to the body");
+            double inset = dia / 2 + Math.Max(topRound, 0.1 * dia) + (Math.Max(0, a - exit) * Math.Tan(draft * Math.PI / 180)) + 0.05;
+            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2((-e1 / 2) + inset, (d / 2) - inset), dia, Math.Min(0.05, 0.25 * (a - exit)));
+        }
+
+        var terminals = new List<TerminalSpec>();
+        string name = Name ?? DefaultName(pins.Count);
+        Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
+
+        double halfY = Math.Max(d / 2, places.Max(p => p.Side is PackageSide.Left or PackageSide.Right ? Math.Abs(p.Offset) + (p.Width / 2) : 0));
+        var envelope = new Envelope(new Box3(new Vec3(-e / 2, -halfY, 0), new Vec3(e / 2, halfY, a)));
+        return new PackageBuild(part, envelope, terminals);
+    }
+
+    private List<(PackageSide Side, double Offset, double Width)> Places(BuildContext ctx, double b)
+    {
+        if (Leads is { Count: > 0 } leads)
+        {
+            if (leads.Any(p => p.Side is PackageSide.Top or PackageSide.Bottom))
+            {
+                throw new ArgumentException($"{Family}: a dual-row package has leads on its left and right sides only.");
+            }
+
+            return [.. leads.Select((p, i) => (p.Side, p.Offset, p.Width is Dim w ? ctx.Positive($"b (pin {i + 1})", w) : b))];
+        }
+
+        if (PinsPerSide < 1)
+        {
+            throw new ArgumentException($"{Family}: give PinsPerSide or Leads.");
+        }
+
+        double pitch = ctx.Positive("e", Pitch);
+        HashSet<int> omit = [.. Omit ?? []];
+        var places = new List<(PackageSide, double, double)>();
+        int pin = 0, place = 0;
+        foreach ((PackageSide side, double offset) in Shapes.DualPlaces(PinsPerSide, pitch))
+        {
+            if (omit.Contains(++place))
+            {
+                continue;
+            }
+
+            pin++;
+            double width = PinWidths is not null && PinWidths.TryGetValue(pin, out Dim w) ? ctx.Positive($"b (pin {pin})", w) : b;
+            places.Add((side, offset, width));
+        }
+
+        return places;
+    }
+}
+
+/// <summary>SOIC (JEDEC MS-012/MS-013): gull-wing leads at 1.27 pitch, a pin-1 dimple.</summary>
+public sealed record Soic : DualRowPackage
+{
+    /// <inheritdoc/>
+    public override string Family => "SOIC";
+
+    private protected override double DefaultDraft => 7;
+
+    private protected override Pin1Mark DefaultPin1 => Pin1Mark.Dimple;
+
+    /// <summary>
+    /// JEDEC MS-012 (3.90 wide) with <paramref name="pins"/> leads (8, 14 or 16): D 4.90/8.65/9.90,
+    /// E 6.00, A 1.75 maximum (1.65 nominal over a 0.175 standoff), b 0.41, c 0.20, L 0.635.
+    /// </summary>
+    public static Soic Narrow(int pins) => new()
+    {
+        PinsPerSide = pins / 2,
+        D = pins switch { 8 => Dim.Range(4.80, 5.00), 14 => Dim.Range(8.55, 8.75), 16 => Dim.Range(9.80, 10.00), _ => throw new ArgumentOutOfRangeException(nameof(pins), pins, "MS-012 has 8, 14 or 16 leads.") },
+        E1 = Dim.Range(3.80, 4.00), E = Dim.Range(5.80, 6.20), A = Dim.Range(1.35, 1.75, 1.65), A1 = Dim.Range(0.10, 0.25, 0.175),
+        Pitch = 1.27, LeadWidth = Dim.Range(0.31, 0.51, 0.41), LeadThickness = Dim.Range(0.17, 0.25, 0.20), L = Dim.Range(0.40, 1.27, 0.635),
+    };
+
+    /// <summary>JEDEC MS-013 (7.50 wide) with <paramref name="pins"/> leads (16, 18, 20, 24 or 28): E 10.30, A 2.65 maximum.</summary>
+    public static Soic Wide(int pins) => new()
+    {
+        PinsPerSide = pins / 2,
+        D = pins switch { 16 => 10.30, 18 => 11.55, 20 => 12.80, 24 => 15.40, 28 => 17.90, _ => throw new ArgumentOutOfRangeException(nameof(pins), pins, "MS-013 has 16 to 28 leads.") },
+        E1 = Dim.Range(7.40, 7.60), E = Dim.Range(10.00, 10.65, 10.30), A = Dim.Range(2.35, 2.65, 2.50), A1 = Dim.Range(0.10, 0.30, 0.20),
+        Pitch = 1.27, LeadWidth = Dim.Range(0.31, 0.51, 0.41), LeadThickness = Dim.Range(0.20, 0.33, 0.25), L = Dim.Range(0.40, 1.27, 0.835),
+    };
+}
+
+/// <summary>Shrink and thin small-outline packages (SOP, SSOP, TSOP, TSSOP, MSOP): gull-wing leads, steeper draft, a pin-1 dimple.</summary>
+public sealed record Sop : DualRowPackage
+{
+    /// <summary>The family name ("TSSOP", "SSOP", "MSOP", "TSOP", "SOP").</summary>
+    public string Kind { get; init; } = "SOP";
+
+    /// <inheritdoc/>
+    public override string Family => Kind;
+
+    private protected override double DefaultDraft => 12;
+
+    private protected override Pin1Mark DefaultPin1 => Pin1Mark.Dimple;
+
+    /// <summary>
+    /// TSSOP (JEDEC MO-153, 4.40 body, 0.65 pitch) with <paramref name="pins"/> leads (8 to 28):
+    /// E 6.40, A 1.20 maximum (1.10 nominal over a 0.10 standoff), b 0.245, c 0.15, L 0.60.
+    /// </summary>
+    public static Sop Tssop(int pins) => new()
+    {
+        Kind = "TSSOP",
+        PinsPerSide = pins / 2,
+        D = pins switch { 8 => 3.00, 14 or 16 => 5.00, 20 => 6.50, 24 => 7.80, 28 => 9.70, _ => throw new ArgumentOutOfRangeException(nameof(pins), pins, "MO-153 at 0.65 pitch has 8 to 28 leads.") },
+        E1 = Dim.Range(4.30, 4.50), E = Dim.Range(6.20, 6.60), A = Dim.Range(1.00, 1.20, 1.10), A1 = Dim.Range(0.05, 0.15, 0.10),
+        Pitch = 0.65, LeadWidth = Dim.Range(0.19, 0.30, 0.245), LeadThickness = Dim.Range(0.09, 0.20, 0.15), L = Dim.Range(0.45, 0.75, 0.60),
+    };
+
+    /// <summary>MSOP (JEDEC MO-187, 3.00 × 3.00 body) with 8 leads at 0.65 or 10 at 0.50: E 4.90, A 1.10 maximum.</summary>
+    public static Sop Msop(int pins) => new()
+    {
+        Kind = "MSOP",
+        PinsPerSide = pins / 2,
+        D = 3.00, E1 = 3.00, E = Dim.Range(4.75, 5.05, 4.90), A = Dim.Range(0.95, 1.10, 1.02), A1 = Dim.Range(0.05, 0.15, 0.10),
+        Pitch = pins switch { 8 => 0.65, 10 => 0.50, _ => throw new ArgumentOutOfRangeException(nameof(pins), pins, "MSOP has 8 or 10 leads.") },
+        LeadWidth = pins == 8 ? Dim.Range(0.22, 0.38, 0.30) : Dim.Range(0.17, 0.27, 0.22),
+        LeadThickness = Dim.Range(0.08, 0.23, 0.15), L = Dim.Range(0.40, 0.70, 0.55),
+    };
+
+    /// <summary>SSOP (JEDEC MO-150, 5.30 body, 0.65 pitch) with <paramref name="pins"/> leads (14 to 30): E 7.80, A 2.00 maximum.</summary>
+    public static Sop Ssop(int pins) => new()
+    {
+        Kind = "SSOP",
+        PinsPerSide = pins / 2,
+        D = pins switch { 14 or 16 => 6.20, 20 => 7.20, 24 => 8.20, 28 => 10.20, 30 => 10.20, _ => throw new ArgumentOutOfRangeException(nameof(pins), pins, "MO-150 has 14 to 30 leads.") },
+        E1 = Dim.Range(5.00, 5.60, 5.30), E = Dim.Range(7.40, 8.20, 7.80), A = Dim.Range(1.65, 2.00, 1.85), A1 = Dim.Range(0.05, 0.25, 0.10),
+        Pitch = 0.65, LeadWidth = Dim.Range(0.22, 0.38, 0.30), LeadThickness = Dim.Range(0.09, 0.25, 0.15), L = Dim.Range(0.55, 0.95, 0.75),
+    };
+
+    /// <summary>
+    /// TSOP type II (JEDEC MS-024, leads on the long sides) with <paramref name="pins"/> leads at
+    /// <paramref name="pitch"/> on a 10.16 wide body <paramref name="length"/> long: E 11.76, A 1.20 maximum.
+    /// </summary>
+    public static Sop TsopII(int pins, double pitch, double length) => new()
+    {
+        Kind = "TSOP",
+        PinsPerSide = pins / 2,
+        D = length, E1 = Dim.Range(10.03, 10.29, 10.16), E = Dim.Range(11.56, 11.96, 11.76), A = Dim.Range(1.00, 1.20, 1.10), A1 = Dim.Range(0.05, 0.15, 0.10),
+        Pitch = pitch, LeadWidth = pitch >= 0.8 ? 0.35 : 0.22, LeadThickness = Dim.Range(0.12, 0.21, 0.15), L = Dim.Range(0.40, 0.60, 0.50),
+    };
+}
+
+/// <summary>
+/// SOT-23 and its smaller relatives (SC-70, SC-88) with gull-wing leads: 3, 5, 6, 8 or any
+/// arrangement of leads on a small moulded body (set <see cref="DualRowPackage.Omit"/> or
+/// <see cref="DualRowPackage.Leads"/>).
+/// </summary>
+public sealed record Sot23 : DualRowPackage
+{
+    /// <summary>The family name ("SOT-23", "SC-70").</summary>
+    public string Kind { get; init; } = "SOT-23";
+
+    /// <inheritdoc/>
+    public override string Family => Kind;
+
+    private protected override double DefaultDraft => 10;
+
+    /// <summary>
+    /// SOT-23 with <paramref name="leads"/> leads: 3 (JEDEC TO-236AB: pins 1 and 2 on the left,
+    /// 3 on the right; 1.30 body, 2.40 span), 5 or 6 (MO-178: 1.60 body, 2.80 span; with 5, the
+    /// middle place on the right is empty) or 8 (MO-178 BA, 0.65 pitch).
+    /// </summary>
+    public static Sot23 Standard(int leads) => leads switch
+    {
+        3 => new()
+        {
+            PinsPerSide = 3, Omit = [2, 4, 6],
+            D = Dim.Range(2.80, 3.04, 2.92), E1 = Dim.Range(1.20, 1.40, 1.30), E = Dim.Range(2.10, 2.64, 2.40), A = Dim.Range(0.89, 1.12, 1.00), A1 = Dim.Range(0.01, 0.10, 0.05),
+            Pitch = 0.95, LeadWidth = Dim.Range(0.30, 0.50, 0.40), LeadThickness = Dim.Range(0.08, 0.20, 0.12), L = Dim.Range(0.30, 0.60, 0.45),
+        },
+        5 or 6 => new()
+        {
+            PinsPerSide = 3, Omit = leads == 5 ? [5] : null,
+            D = Dim.Range(2.75, 3.05, 2.90), E1 = Dim.Range(1.45, 1.75, 1.60), E = Dim.Range(2.60, 3.00, 2.80), A = Dim.Range(0.90, 1.45, 1.175), A1 = Dim.Range(0.00, 0.15, 0.075),
+            Pitch = 0.95, LeadWidth = Dim.Range(0.30, 0.50, 0.40), LeadThickness = Dim.Range(0.08, 0.22, 0.15), L = Dim.Range(0.30, 0.60, 0.45),
+        },
+        8 => new()
+        {
+            PinsPerSide = 4,
+            D = Dim.Range(2.75, 3.05, 2.90), E1 = Dim.Range(1.45, 1.75, 1.60), E = Dim.Range(2.60, 3.00, 2.80), A = Dim.Range(0.90, 1.45, 1.175), A1 = Dim.Range(0.00, 0.15, 0.075),
+            Pitch = 0.65, LeadWidth = Dim.Range(0.22, 0.38, 0.30), LeadThickness = Dim.Range(0.08, 0.22, 0.15), L = Dim.Range(0.30, 0.60, 0.45),
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(leads), leads, "SOT-23 has 3, 5, 6 or 8 leads; use Omit or Leads for others."),
+    };
+
+    /// <summary>
+    /// SC-70 (JEDEC MO-203) with 3, 5 or 6 leads at 0.65 pitch: 1.25 × 2.00 body, 2.10 span, A 1.10
+    /// maximum. With 3 leads, pins 1 and 2 are on the left and 3 on the right; with 5, the middle
+    /// place on the right is empty.
+    /// </summary>
+    public static Sot23 Sc70(int leads) => new()
+    {
+        Kind = "SC-70",
+        PinsPerSide = 3,
+        Omit = leads switch { 3 => [2, 4, 6], 5 => [5], 6 => null, _ => throw new ArgumentOutOfRangeException(nameof(leads), leads, "SC-70 has 3, 5 or 6 leads.") },
+        D = Dim.Range(1.80, 2.20, 2.00), E1 = Dim.Range(1.15, 1.35, 1.25), E = Dim.Range(1.80, 2.40, 2.10), A = Dim.Range(0.80, 1.10, 0.95), A1 = Dim.Range(0.00, 0.10, 0.05),
+        Pitch = 0.65, LeadWidth = Dim.Range(0.15, 0.30, 0.22), LeadThickness = Dim.Range(0.08, 0.22, 0.12), L = Dim.Range(0.26, 0.46, 0.36),
+    };
+}
+
+/// <summary>
+/// Small-outline transistors with flat leads lying on the seating plane (SOT-23F, SOT-563,
+/// SOT-666, SOT-723, SC-89 and the like): 3, 5, 6 or any arrangement of leads.
+/// </summary>
+public sealed record SotFlatLead : DualRowPackage
+{
+    /// <summary>Creates the template with flat leads.</summary>
+    public SotFlatLead()
+    {
+        Form = LeadForm.Flat;
+    }
+
+    /// <summary>The family name ("SOT-563", "SOT-23F", …).</summary>
+    public string Kind { get; init; } = "SOT-FL";
+
+    /// <inheritdoc/>
+    public override string Family => Kind;
+
+    private protected override double DefaultDraft => 8;
+
+    /// <summary>SOT-563 (six flat leads at 0.50 pitch, 1.60 × 1.20 body, 1.60 span, 0.55 tall).</summary>
+    public static SotFlatLead Sot563() => new()
+    {
+        Kind = "SOT-563",
+        PinsPerSide = 3,
+        D = Dim.Range(1.50, 1.70, 1.60), E1 = Dim.Range(1.10, 1.30, 1.20), E = Dim.Range(1.50, 1.70, 1.60), A = Dim.Range(0.50, 0.60, 0.55),
+        Pitch = 0.50, LeadWidth = Dim.Range(0.17, 0.27, 0.22), LeadThickness = Dim.Range(0.08, 0.18, 0.12), L = Dim.Range(0.10, 0.30, 0.20),
+    };
+
+    /// <summary>SOT-723 (three flat leads: pins 1 and 2 on the left at 0.80 pitch, pin 3 opposite; 1.20 × 0.80 body, 1.20 span, 0.50 tall).</summary>
+    public static SotFlatLead Sot723() => new()
+    {
+        Kind = "SOT-723",
+        Leads = [new(PackageSide.Left, 0.40), new(PackageSide.Left, -0.40), new(PackageSide.Right, 0, 0.32)],
+        D = Dim.Range(1.15, 1.25, 1.20), E1 = Dim.Range(0.75, 0.85, 0.80), E = Dim.Range(1.15, 1.25, 1.20), A = Dim.Range(0.45, 0.55, 0.50),
+        Pitch = 0.80, LeadWidth = Dim.Range(0.15, 0.27, 0.22), LeadThickness = Dim.Range(0.08, 0.15, 0.12), L = Dim.Range(0.15, 0.25, 0.20),
+    };
+
+    /// <summary>SOT-23F (three flat leads on a SOT-23 footprint: 2.90 × 1.60 body, 2.80 span, 0.80 tall).</summary>
+    public static SotFlatLead Sot23F() => new()
+    {
+        Kind = "SOT-23F",
+        PinsPerSide = 3, Omit = [2, 4, 6],
+        D = Dim.Range(2.80, 3.00, 2.90), E1 = Dim.Range(1.50, 1.70, 1.60), E = Dim.Range(2.60, 3.00, 2.80), A = Dim.Range(0.70, 0.90, 0.80),
+        Pitch = 0.95, LeadWidth = Dim.Range(0.30, 0.50, 0.40), LeadThickness = Dim.Range(0.10, 0.20, 0.15), L = Dim.Range(0.40, 0.70, 0.55),
+    };
+}
+
+/// <summary>
+/// SOT-143 and SOT-343: four gull-wing leads, pin 1 wider than the rest. Pins 1 and 2 are on
+/// the left (pin 1 at the top), 3 and 4 on the right (4 at the top, opposite pin 1); pins 2, 3
+/// and 4 sit at ±<see cref="DualRowPackage.Pitch"/>/2 and pin 1 is <see cref="Pitch1"/> above pin 2.
+/// </summary>
+public sealed record Sot143 : DualRowPackage
+{
+    /// <summary>The family name ("SOT-143", "SOT-343").</summary>
+    public string Kind { get; init; } = "SOT-143";
+
+    /// <inheritdoc/>
+    public override string Family => Kind;
+
+    /// <summary>e1: the pitch from pin 2 to the wide pin 1.</summary>
+    public Dim Pitch1 { get; init; }
+
+    /// <summary>b1: the width of pin 1.</summary>
+    public Dim LeadWidth1 { get; init; }
+
+    private protected override double DefaultDraft => 10;
+
+    private protected override PackageBuild Construct(BuildContext ctx)
+    {
+        double e = ctx.Positive("e", Pitch), e1 = ctx.Positive("e1", Pitch1);
+        return (this with
+        {
+            Leads = Leads ?? [new(PackageSide.Left, (-e / 2) + e1, LeadWidth1), new(PackageSide.Left, -e / 2), new(PackageSide.Right, -e / 2), new(PackageSide.Right, e / 2)],
+        }).ConstructBase(ctx);
+    }
+
+    private PackageBuild ConstructBase(BuildContext ctx) => base.Construct(ctx);
+
+    private protected override string DefaultName(int pins) => Kind;
+
+    /// <summary>SOT-143B (TO-253): 2.90 × 1.30 body, 2.40 span, pitch 1.90, pin 1 0.85 wide at 1.70 from pin 2.</summary>
+    public static Sot143 Sot143B() => new()
+    {
+        D = Dim.Range(2.80, 3.00, 2.90), E1 = Dim.Range(1.20, 1.40, 1.30), E = Dim.Range(2.10, 2.64, 2.40), A = Dim.Range(0.90, 1.10, 1.00), A1 = Dim.Range(0.01, 0.10, 0.05),
+        Pitch = 1.90, Pitch1 = 1.70, LeadWidth = Dim.Range(0.38, 0.48, 0.43), LeadWidth1 = Dim.Range(0.78, 0.89, 0.835),
+        LeadThickness = Dim.Range(0.09, 0.15, 0.12), L = Dim.Range(0.25, 0.55, 0.40),
+    };
+
+    /// <summary>SOT-343 (SC-70-4): 2.00 × 1.25 body, 2.10 span, pitch 1.30, pin 1 0.60 wide at 1.15 from pin 2.</summary>
+    public static Sot143 Sot343() => new()
+    {
+        Kind = "SOT-343",
+        D = Dim.Range(1.80, 2.20, 2.00), E1 = Dim.Range(1.15, 1.35, 1.25), E = Dim.Range(1.80, 2.40, 2.10), A = Dim.Range(0.80, 1.10, 0.95), A1 = Dim.Range(0.00, 0.10, 0.05),
+        Pitch = 1.30, Pitch1 = 1.15, LeadWidth = Dim.Range(0.25, 0.40, 0.30), LeadWidth1 = Dim.Range(0.55, 0.70, 0.60),
+        LeadThickness = Dim.Range(0.08, 0.22, 0.12), L = Dim.Range(0.26, 0.46, 0.36),
+    };
+}
+
+/// <summary>
+/// SOT-223-style packages: gull-wing leads on the left and a wide gull-wing tab lead on the right
+/// (pin <c>PinsPerSide + 1</c>, <see cref="TabWidth"/> wide, centred).
+/// </summary>
+public sealed record Sot223 : DualRowPackage
+{
+    /// <summary>b2: the width of the tab lead.</summary>
+    public Dim TabWidth { get; init; }
+
+    /// <inheritdoc/>
+    public override string Family => "SOT-223";
+
+    private protected override double DefaultDraft => 10;
+
+    private protected override PackageBuild Construct(BuildContext ctx)
+    {
+        if (PinsPerSide < 1)
+        {
+            throw new ArgumentException("SOT-223: give the number of leads on the left (PinsPerSide).");
+        }
+
+        double e = ctx.Positive("e", Pitch);
+        List<LeadPlacement> leads = [.. Shapes.Offsets(PackageSide.Left, PinsPerSide, e).Select(o => new LeadPlacement(PackageSide.Left, o)), new(PackageSide.Right, 0, TabWidth)];
+        return (this with { Leads = Leads ?? leads }).ConstructBase(ctx);
+    }
+
+    private PackageBuild ConstructBase(BuildContext ctx) => base.Construct(ctx);
+
+    private protected override string DefaultName(int pins) => pins == 4 ? "SOT-223" : $"SOT-223-{pins}";
+
+    /// <summary>
+    /// SOT-223 (JEDEC TO-261AA) with three leads, or five (TO-261BA: 1.27 pitch): 6.50 × 3.50 body,
+    /// 7.00 span, A 1.80 maximum, the 3.00 tab opposite.
+    /// </summary>
+    public static Sot223 Standard(int leads = 3) => new()
+    {
+        PinsPerSide = leads,
+        D = Dim.Range(6.30, 6.70, 6.50), E1 = Dim.Range(3.30, 3.70, 3.50), E = Dim.Range(6.70, 7.30, 7.00), A = Dim.Range(1.50, 1.80, 1.65), A1 = Dim.Range(0.02, 0.10, 0.06),
+        Pitch = leads switch { 3 => 2.30, 5 => 1.27, _ => throw new ArgumentOutOfRangeException(nameof(leads), leads, "SOT-223 has 3 or 5 leads.") },
+        LeadWidth = leads == 3 ? Dim.Range(0.60, 0.84, 0.72) : Dim.Range(0.50, 0.70, 0.60), TabWidth = Dim.Range(2.90, 3.10, 3.00),
+        LeadThickness = Dim.Range(0.24, 0.32, 0.28), L = Dim.Range(0.75, 1.10, 0.90),
+    };
+}
