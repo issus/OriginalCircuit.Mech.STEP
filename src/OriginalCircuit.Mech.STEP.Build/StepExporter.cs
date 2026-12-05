@@ -316,8 +316,23 @@ internal static class BrepWriter
         ParabolaGeom p => w.Add("PARABOLA", StepExporter.Text(string.Empty), StepValue.Ref(w.Placement(p.Frame)), StepExporter.Real(p.FocalDistance)),
         HyperbolaGeom h => w.Add("HYPERBOLA", StepExporter.Text(string.Empty), StepValue.Ref(w.Placement(h.Frame)),
             StepExporter.Real(h.SemiAxis), StepExporter.Real(h.SemiImagAxis)),
+        SplineGeom sp => Spline(w, sp),
         _ => throw new NotSupportedException($"Cannot write curve type {curve.GetType().Name}."),
     };
+
+    /// <summary>
+    /// A cubic spline in Bézier form as a B_SPLINE_CURVE_WITH_KNOTS: the breaks are the knots,
+    /// with multiplicity 4 at the ends and 3 between spans.
+    /// </summary>
+    private static long Spline(EntityWriter w, SplineGeom sp)
+    {
+        var points = sp.Points.Select(p => (StepValue)StepValue.Ref(w.Point(p))).ToList();
+        var multiplicities = sp.Breaks.Select((_, i) => (StepValue)StepValue.Int(i == 0 || i == sp.Breaks.Count - 1 ? 4 : 3)).ToList();
+        var knots = sp.Breaks.Select(t => (StepValue)StepExporter.Real(t)).ToList();
+        return w.Add("B_SPLINE_CURVE_WITH_KNOTS", StepExporter.Text(string.Empty), StepValue.Int(3), StepValue.List(points),
+            StepValue.Enum("UNSPECIFIED"), StepValue.Enum("F"), StepValue.Enum("F"), StepValue.List(multiplicities), StepValue.List(knots),
+            StepValue.Enum("UNSPECIFIED"));
+    }
 
     private static long Surface(EntityWriter w, SurfaceGeom surface) => surface switch
     {
