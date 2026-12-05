@@ -121,8 +121,10 @@ ComponentModel model = FlatNoLead.Qfn(32, 5, 0.5).Build(options);
   Z up.
 - **Orientation.** Pin 1 is at the top left (IPC-7351 zero orientation). Dual-row packages have
   their rows along Y. Tab packages (SOT-89, DPAK) have their leads on the left and the tab on
-  the right. Crystals and oscillators are the exception: they follow their drawings, with
-  pin 1 at the bottom left (see [their document](crystal.md)).
+  the right.
+- **Rotation.** Every template has a `Rotation` property: degrees anticlockwise (seen from
+  above) from the IPC orientation, in multiples of 90. Use it to match the part's orientation in
+  its carrier tape. The envelope and terminals turn with the part.
 - **Pin numbering.** Pins are numbered from the top of the left side, down the left, along the
   bottom (quad packages), up the right, and back along the top. An exposed pad is numbered one
   past the last pin, with function `"pad"`.

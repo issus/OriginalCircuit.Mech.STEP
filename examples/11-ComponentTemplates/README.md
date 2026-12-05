@@ -48,9 +48,10 @@ Terminal pin1 = sot.Pin("1");   // contact area and centre on the seating plane
 ```
 
 Every part uses one convention: the origin at the body centre, Z = 0 on the seating plane and
-pin 1 at the top left (IPC-7351 zero orientation). Crystals and oscillators are the exception:
-they follow their drawings, with pin 1 at the bottom left. A build checks the part against its
-envelope. It fails if the part exceeds the envelope, and records a warning if it falls short.
+pin 1 at the top left (IPC-7351 zero orientation). `Rotation` turns a part from there in
+quarter turns, for example to match its orientation in the carrier tape. A build checks the
+part against its envelope. It fails if the part exceeds the envelope, and records a warning if
+it falls short.
 Cosmetic details such as rounds, dimples and printed bands are applied softly: if one cannot
 be built, the report records it and the part is still made.
 

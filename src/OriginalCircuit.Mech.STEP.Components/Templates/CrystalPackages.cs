@@ -20,10 +20,12 @@ public sealed record Castellation(PackageSide Side, double Offset, double Width,
 /// </summary>
 /// <remarks>
 /// <para>
-/// Unlike the other templates, the part is in the orientation of the drawings' top views, which is
-/// also the usual footprint orientation: the length <see cref="L"/> along X, pin 1 at the bottom
-/// left and the pads numbered anticlockwise (1 bottom left, 2 bottom right, 3 top right, 4 top
-/// left). A two-pad part has pin 1 on the left and pin 2 on the right.
+/// Dimensions are entered as the drawing's top view shows them: the length <see cref="L"/> along
+/// its X, pins 1 and 2 along its bottom edge, pin 1 at the bottom left and the pads numbered
+/// anticlockwise. Side castellations name their side in that view too. The part is then built in
+/// IPC-7351 zero orientation: a four-pad part is turned a quarter turn clockwise, so that pin 1 is
+/// at the top left, pins 1 and 2 run down the left and L runs along Y; a two-pad part keeps pin 1
+/// on the left and L along X. <see cref="PackageTemplate.Rotation"/> turns it from there.
 /// </para>
 /// <para>
 /// Drawings dimension the pads by size and the gaps between them; the template takes their size and
@@ -41,10 +43,10 @@ public sealed record CrystalPackage : PackageTemplate
     /// <summary>The number of pads: 2 or 4 (default 4).</summary>
     public int Pads { get; init; } = 4;
 
-    /// <summary>L: the body length (X).</summary>
+    /// <summary>L: the body length, along the drawing's X (the side with pins 1 and 2).</summary>
     public Dim L { get; init; }
 
-    /// <summary>W: the body width (Y).</summary>
+    /// <summary>W: the body width, along the drawing's Y.</summary>
     public Dim W { get; init; }
 
     /// <summary>A: the height, from the pads' undersides to the top of the lid.</summary>
@@ -53,16 +55,16 @@ public sealed record CrystalPackage : PackageTemplate
     /// <summary>A1: how far the pads stand proud of the ceramic's underside (default 0.02).</summary>
     public Dim? A1 { get; init; }
 
-    /// <summary>The pad size along X.</summary>
+    /// <summary>The pad size along the drawing's X (along L).</summary>
     public Dim PadLength { get; init; }
 
-    /// <summary>The pad size along Y.</summary>
+    /// <summary>The pad size along the drawing's Y (along W).</summary>
     public Dim PadWidth { get; init; }
 
-    /// <summary>The pads' centre distance along X.</summary>
+    /// <summary>The pads' centre distance along the drawing's X (along L).</summary>
     public Dim PitchX { get; init; }
 
-    /// <summary>The pads' centre distance along Y (four pads only).</summary>
+    /// <summary>The pads' centre distance along the drawing's Y (four pads only).</summary>
     public Dim? PitchY { get; init; }
 
     /// <summary>The chamfer on pad 1's inner corner, the index seen from below (default: a quarter of the smaller pad side with four pads, none with two).</summary>
@@ -71,7 +73,7 @@ public sealed record CrystalPackage : PackageTemplate
     /// <summary>The radius of the plated quarter-round castellations in the base's four corners (default proportional; 0 for none).</summary>
     public Dim? CornerCastellation { get; init; }
 
-    /// <summary>Further castellations in the base's sides (default none).</summary>
+    /// <summary>Further castellations in the base's sides, named as the drawing's top view shows them (default none).</summary>
     public IReadOnlyList<Castellation>? Castellations { get; init; }
 
     /// <summary>How far up from the seating plane the castellations' plating runs (default the full height of the base).</summary>
@@ -357,7 +359,11 @@ public sealed record CrystalPackage : PackageTemplate
 
         var terminals = new List<TerminalSpec>();
         part = Shapes.AddPins(part, pins, ctx.Palette.Gold, terminals, PinFunctions is { } f ? i => f[i - 1] : null);
-        return new PackageBuild(part, Envelope.Centred(l, w, a), terminals);
+
+        // Built in the drawing's frame; a four-pad part turns a quarter clockwise into IPC zero
+        // orientation (pin 1 from the bottom left to the top left).
+        var build = new PackageBuild(part, Envelope.Centred(l, w, a), terminals);
+        return Pads == 4 ? build.Turned(-90) : build;
     }
 
     /// <summary>A pad's outline, its corner nearest the body's centre line (+X, +Y side) chamfered by <paramref name="chamfer"/>.</summary>

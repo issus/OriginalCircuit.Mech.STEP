@@ -3,9 +3,8 @@
 // OriginalCircuit.Mech.STEP.Components has a template for each common package family. A template
 // is a record of the drawing's dimensions under their JEDEC/IPC names; Build() makes an exact
 // multi-body part in the component convention (origin at the body centre, Z = 0 on the seating
-// plane, pin 1 at the top left; crystals and oscillators follow their drawings), checks it
-// against its envelope, finds each terminal's contact on the seating plane, and reports every
-// value it had to assume.
+// plane, pin 1 at the top left), checks it against its envelope, finds each terminal's contact
+// on the seating plane, and reports every value it had to assume.
 //
 // This example builds one of each, writes them as STEP files with their build reports, and
 // renders a contact sheet of the lot.

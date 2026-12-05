@@ -9,7 +9,7 @@ public sealed class CrystalPackageTests
 
     [Theory]
     [MemberData(nameof(FourPadSizes))]
-    public void Oscillators_have_four_corner_pads_numbered_anticlockwise_from_the_bottom_left(string size)
+    public void Oscillators_have_four_corner_pads_numbered_anticlockwise_from_the_top_left(string size)
     {
         CrystalPackage p = CrystalPackage.Oscillator(size);
         ComponentModel m = Checks.AssertClean(p.Build());
@@ -17,15 +17,19 @@ public sealed class CrystalPackageTests
         Assert.Equal("OSC", m.Family);
         Assert.Equal(4, m.Terminals.Count);
 
-        // The pads' outer corners are bitten by the corner castellations, so check their extents.
+        // IPC zero orientation: the drawing turned a quarter clockwise, so L runs along Y and
+        // pins 1 and 2 down the left. The pads' outer corners are bitten by the corner
+        // castellations, so check their extents.
+        Assert.Equal(p.W.Nominal, m.Envelope.Length, 12);
+        Assert.Equal(p.L.Nominal, m.Envelope.Width, 12);
         double ex = p.PitchX.Nominal / 2, ey = p.PitchY!.Value.Nominal / 2, hl = p.PadLength.Nominal / 2, hw = p.PadWidth.Nominal / 2;
-        foreach ((string pin, double sx, double sy) in new[] { ("1", -1.0, -1.0), ("2", 1.0, -1.0), ("3", 1.0, 1.0), ("4", -1.0, 1.0) })
+        foreach ((string pin, double sx, double sy) in new[] { ("1", -1.0, 1.0), ("2", -1.0, -1.0), ("3", 1.0, -1.0), ("4", 1.0, 1.0) })
         {
             (Vec2 min, Vec2 max) = m.Pin(pin).ContactBounds;
-            Assert.Equal((sx * ex) - hl, min.X, 9);
-            Assert.Equal((sx * ex) + hl, max.X, 9);
-            Assert.Equal((sy * ey) - hw, min.Y, 9);
-            Assert.Equal((sy * ey) + hw, max.Y, 9);
+            Assert.Equal((sx * ey) - hw, min.X, 9);
+            Assert.Equal((sx * ey) + hw, max.X, 9);
+            Assert.Equal((sy * ex) - hl, min.Y, 9);
+            Assert.Equal((sy * ex) + hl, max.Y, 9);
         }
 
         // Pad 1 is indexed by the chamfer on its inner corner.
@@ -42,8 +46,9 @@ public sealed class CrystalPackageTests
         Assert.Equal(baseBox.Max.Z, ring.Min.Z, 12);
         Assert.Equal(ring.Max.Z, lid.Min.Z, 12);
         Assert.Equal(1.2, lid.Max.Z, 12);
-        Assert.Equal(2.45, ring.Max.X, 12);
-        Assert.Equal(2.31, lid.Max.X, 12); // inset 6 % of the 3.2 width
+        Assert.Equal(2.45, ring.Max.Y, 12); // L along Y
+        Assert.Equal(2.31, lid.Max.Y, 12); // inset 6 % of the 3.2 width
+        Assert.Equal(1.41, lid.Max.X, 12);
 
         Assert.Equal(Palette.Default.CeramicPackage, m.Body("base").Appearance);
         Assert.Equal(Palette.Default.Gold, m.Body("seal ring").Appearance);
@@ -57,12 +62,13 @@ public sealed class CrystalPackageTests
     public void Corner_castellations_are_plated_through_the_base_and_meet_the_pads()
     {
         ComponentModel m = Checks.AssertClean(CrystalPackage.Oscillator("3225").Build());
-        Solid lining = m.Body("castellation corner 3");
+        Solid lining = m.Body("castellation corner 3"); // at pad 3, the bottom right
         double r = 0.18, c = 0.03;
         Assert.Equal(0, lining.Bounds.Min.Z, 12);
         Assert.Equal(m.Body("base").Bounds.Max.Z, lining.Bounds.Max.Z, 12);
-        Assert.Equal(1.6 - r, lining.Bounds.Min.X, 9);
-        Assert.Equal(1.6, lining.Bounds.Max.X, 9);
+        Assert.Equal(-1.6, lining.Bounds.Min.Y, 9);
+        Assert.Equal(-1.6 + r, lining.Bounds.Max.Y, 9);
+        Assert.Equal(1.25 - r, lining.Bounds.Min.X, 9);
         double height = lining.Bounds.Max.Z;
         Assert.Equal(Math.PI / 4 * ((r * r) - ((r - c) * (r - c))) * height, lining.MassProperties.Volume, 9);
         Assert.Contains(lining.Faces, f => f.Surface is CylinderGeom);
@@ -111,14 +117,15 @@ public sealed class CrystalPackageTests
             Castellations = [new(PackageSide.Bottom, -0.3, 0.4, 0.25), new(PackageSide.Bottom, 0.3, 0.4, 0.25), new(PackageSide.Left, 0, 0.4)],
         };
         ComponentModel m = Checks.AssertClean(p.Build());
+        // Sides are named in the drawing's frame: its bottom side (pins 1 and 2) is the left in IPC orientation.
         Solid slot = m.Body("castellation side 1"), round = m.Body("castellation side 3");
-        Assert.Equal(-1.6, slot.Bounds.Min.Y, 9);
-        Assert.Equal(-1.6 + 0.25, slot.Bounds.Max.Y, 9);
-        Assert.Equal(-0.5, slot.Bounds.Min.X, 9);
+        Assert.Equal(-1.6, slot.Bounds.Min.X, 9);
+        Assert.Equal(-1.6 + 0.25, slot.Bounds.Max.X, 9);
+        Assert.Equal(0.1, slot.Bounds.Min.Y, 9);
         double h = slot.Bounds.Max.Z, c = 0.03;
         Assert.Equal(((0.4 * 0.25) - ((0.4 - (2 * c)) * (0.25 - c))) * h, slot.MassProperties.Volume, 9);
         Assert.Equal(Math.PI / 2 * ((0.2 * 0.2) - (0.17 * 0.17)) * h, round.MassProperties.Volume, 9);
-        Assert.Equal(-2.5, round.Bounds.Min.X, 9);
+        Assert.Equal(2.5, round.Bounds.Max.Y, 9);
     }
 
     public static TheoryData<string> Examples => ["Oscillator5032", "Oscillator3225", "Oscillator7050", "CrystalAbs07", "CrystalNx3215", "CrystalSc32s"];
@@ -129,6 +136,29 @@ public sealed class CrystalPackageTests
     {
         var m = (ComponentModel)typeof(DocumentationExamples).GetMethod(example)!.Invoke(null, null)!;
         Checks.AssertClean(m);
+    }
+
+    [Fact]
+    public void A_quarter_turn_back_gives_the_drawing_orientation()
+    {
+        CrystalPackage p = CrystalPackage.Oscillator("3225") with { Rotation = 90 };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(3.2, m.Envelope.Length, 12);
+        (Vec2 min, Vec2 max) = m.Pin("1").ContactBounds;
+        Assert.Equal(-1.05 - 0.45, min.X, 9);
+        Assert.Equal(-0.825 - 0.325, min.Y, 9);
+        Assert.True(m.Pin("2").Position.X > 0 && m.Pin("2").Position.Y < 0);
+    }
+
+    [Fact]
+    public void Two_pad_parts_stay_with_pin_1_on_the_left_unless_turned()
+    {
+        CrystalPackage p = CrystalPackage.Crystal("3215", pads: 2);
+        Assert.True(p.Build().Pin("1").Position.X < 0);
+        ComponentModel turned = (p with { Rotation = 180 }).Build();
+        Assert.True(turned.Pin("1").Position.X > 0);
+        Assert.Equal(-1.6, turned.ActualBounds.Min.X, 12);
     }
 
     [Fact]
