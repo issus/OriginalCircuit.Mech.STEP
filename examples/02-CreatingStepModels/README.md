@@ -8,6 +8,11 @@ Build valid STEP files programmatically — from a coloured component body to ha
   `Cylinder` build exact, validated solids. Faces carry lineage, so `Solid.Paint` can colour a
   chosen face (the LED's phosphor window). `MassProperties` and `Bounds` are exact, computed
   from the B-rep without meshing.
+- **Sketch-based features**: a `Profile` of lines and arcs is extruded (with draft both ways from
+  a parting line and a filleted top edge), revolved, or swept along a `PlanarPath` of straight
+  runs and bends; `Mirrored` and `Pattern.Linear`/`Grid` place copies. The example builds an
+  SOIC-8 with gull-wing leads, an axial resistor whose colour bands are named profile segments
+  painted by lineage, and a BGA with an 8 × 8 ball grid.
 - **`Part` + `StepExporter.Export`**: named bodies with colours become a complete AP214 file
   (product structure, units, one `MANIFOLD_SOLID_BREP` per body, colour styling) that CAD
   tools import directly.
@@ -26,11 +31,14 @@ Build valid STEP files programmatically — from a coloured component body to ha
 dotnet run --project examples/02-CreatingStepModels
 ```
 
-It writes four files into `output/`:
+It writes seven files into `output/`:
 
 | File | Contents |
 | --- | --- |
 | `led-2835.step` | A 2835 LED body: white housing with a phosphor top and two tin pads, as one product |
+| `soic-8.step` | SOIC-8: drafted, rounded body with a filleted top and eight gull-wing leads |
+| `resistor-axial.step` | Axial resistor with brown-black-red-gold bands and bent leads |
+| `bga-64.step` | 7 × 7 BGA: substrate, drafted mould cap and 64 solder balls |
 | `single-box.step` | One 10×6×2 box solid |
 | `board-with-parts.step` | A board plus two chips and a cylindrical capacitor |
 | `hand-built.step` | A placed circle + a custom note entity, built with the raw API |

@@ -56,6 +56,12 @@ needs a using alias (for example `using Face = OriginalCircuit.Mech.STEP.Modelin
 Every solid the kernel produces must pass `Solid.Validate()`; add a validator check before
 adding a construction that could break one.
 
+Features (`Feature.Extrude`, `Revolve`, `Sweep`, `RoundedBox`) build their topology directly,
+with exact surfaces, and never close a face on itself: a periodic surface is always split into
+faces that each span less than a full turn (at most 2π/3 where a face reaches a pole). Keep that
+rule for new features; the tessellator and the UV analysis rely on it. A construction the kernel
+cannot represent exactly throws `UnsupportedGeometryException` rather than approximating.
+
 ### Generated code (the typed Schema layer)
 
 The entity classes, enums, and registry under
