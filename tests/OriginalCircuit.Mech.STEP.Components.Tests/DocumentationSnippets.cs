@@ -128,4 +128,14 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel Led3528()
+    {
+        // example: Led3528
+        // A PLCC-2 3528 with a clear fill: a coloured indicator LED.
+        PlccLed led = PlccLed.Standard("3528") with { Fill = LedFill.Clear };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
 }

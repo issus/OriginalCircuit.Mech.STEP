@@ -1085,4 +1085,79 @@ internal static class DocumentationExamples
         // end example
         return model;
     }
+
+    public static ComponentModel Led2835()
+    {
+        // example: Led2835
+        // A 2835 white LED on two flat pads, from its drawing. The pads are entered as seen from
+        // above (the drawing's bottom view mirrored), pin 1 the cathode on the left.
+        var led = new PlccLed
+        {
+            Name = "LED350X280X70-2",
+            Terminals = LedTerminals.Pads,
+            L = Dim.Range(3.4, 3.6, 3.5),
+            W = Dim.Range(2.7, 2.9, 2.8),
+            A = Dim.Range(0.6, 0.8, 0.7),
+            Housing = LedHousing.White,
+            TopRound = 0.05,
+            Pads =
+            [
+                LedPad.FromCorners(-1.75, -0.95, 0.27, 0.95),  // pin 1, cathode
+                LedPad.FromCorners(0.79, -0.95, 1.75, 0.95),   // pin 2, anode
+            ],
+            PadThickness = 0.20,
+            Cavity = LedCavity.ChamferedRect,
+            CavityLength = 2.85,
+            CavityWidth = 2.33,
+            CavityCorner = 0.46,
+            CavityDepth = 0.40,
+            CavityDraft = 20,
+            Fill = LedFill.Phosphor,
+            FillRecess = 0,
+            Mark = LedMark.Corner,
+            MarkCorner = PackageCorner.TopLeft,
+            MarkSize = 0.70,
+            MarkDepth = 0.20,
+            PinFunctions = ["K", "A"],
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Led5050()
+    {
+        // example: Led5050
+        // A 5050 RGB LED (PLCC-6): three J-leads each end, a black face and a diffused fill.
+        var led = new PlccLed
+        {
+            Name = "LED500X500X160-6",
+            Terminals = LedTerminals.JLeads,
+            L = Dim.Range(4.8, 5.2, 5.0),
+            W = Dim.Range(4.8, 5.2, 5.0),
+            A = Dim.Range(1.4, 1.8, 1.6),
+            Housing = LedHousing.Black,
+            TopRound = 0.05,
+            LeadsPerSide = 3,
+            LeadPitch = 1.60,
+            LeadWidth = Dim.Range(0.8, 1.0, 0.9),
+            LeadThickness = 0.10,
+            LeadExit = 0.50,
+            FootLength = 0.80,
+            Cavity = LedCavity.Round,
+            CavityLength = 4.20,
+            CavityDepth = 0.80,
+            CavityDraft = 20,
+            Fill = LedFill.Diffused,
+            FillRecess = 0.05,
+            Mark = LedMark.Corner,
+            MarkCorner = PackageCorner.TopLeft,
+            MarkSize = 0.60,
+            MarkDepth = 1.00,
+            PinFunctions = ["R-", "G-", "B-", "B+", "G+", "R+"],
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
 }
