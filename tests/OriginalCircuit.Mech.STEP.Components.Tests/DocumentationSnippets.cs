@@ -118,4 +118,14 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel RadialLeft()
+    {
+        // example: RadialLeft
+        // A tall 10 x 20 capacitor laid down to the left of its holes to clear an enclosure lid.
+        RadialCapacitor capacitor = RadialCapacitor.Electrolytic(10, 20, RadialMounting.Left);
+        ComponentModel model = capacitor.Build();
+        // end example
+        return model;
+    }
 }

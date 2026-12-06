@@ -16,6 +16,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Chip arrays](chip-array.md) | `ChipArray` | Resistor and capacitor arrays, convex and concave |
 | [Moulded capacitors](moulded-capacitor.md) | `MouldedCapacitor` | Tantalum, niobium-oxide and polymer chip capacitors (EIA cases) |
 | [Aluminium electrolytics](aluminium-electrolytic.md) | `AluminiumElectrolytic` | V-chip cans on a seat plate |
+| [Radial electrolytics](radial-capacitor.md) | `RadialCapacitor` | Through-hole radial electrolytics, standing or lying left or right of their holes |
 | [Wire-wound inductors](wire-wound-inductor.md) | `WireWoundInductor` | Shielded and unshielded (drum-core) power inductors |
 | [Diodes](sod.md) | `Sod` | SOD-123/323/523, SOD-123F/323F, SMA/SMB/SMC |
 | [Dual-row packages](dual-row-packages.md) | `DualRowPackage` | The parameters and lead placement shared by the six templates below |
@@ -119,7 +120,8 @@ ComponentModel model = FlatNoLead.Qfn(32, 5, 0.5).Build(options);
 ### Conventions every template follows
 
 - **Origin and axes.** The origin is at the body's centre, with Z = 0 on the seating plane and
-  Z up.
+  Z up. Through-hole parts put the origin midway between their holes, Z = 0 on the top of the
+  board, and run their leads on below it.
 - **Orientation.** Pin 1 is at the top left (IPC-7351 zero orientation). Dual-row packages have
   their rows along Y. Tab packages (SOT-89, DPAK) have their leads on the left and the tab on
   the right.
