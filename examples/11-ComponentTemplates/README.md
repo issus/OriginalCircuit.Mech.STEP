@@ -12,7 +12,8 @@ STEP file with its build report, and render a contact sheet of the lot.
   capacitors, aluminium electrolytics (V-chip, and through-hole radial standing and lying
   down), wire-wound inductors, SOD/SMA/SMC diodes, SOT-23, SOT-563,
   SOT-143, SOT-223, SOT-89, DPAK, D²PAK-7, SOIC, TSSOP, MSOP, LQFP, QFN, DFN, a fine-pitch
-  BGA, a WLCSP, and ceramic crystals and oscillators.
+  BGA, a WLCSP, ceramic crystals and oscillators, and top-emitting LEDs (a 2835 on flat pads and
+  a PLCC-6 5050 on J-leads).
 - **Your own dimensions** with `with { … }`: every property is a `Dim`, so a plain number, a
   `Dim.Range(min, max)` or a `Dim.Assumed(value, note)`. The example builds a four-lead SOT-23,
   a QFN with pulled-back rounded terminals, a 6 × 6 land grid array on a substrate, a

@@ -22,7 +22,7 @@ always build against the current source.
 | 08 | [Geometry & NURBS](08-GeometryAndNurbs) | Geometry | Evaluate analytic + B-spline curves/surfaces; placements |
 | 09 | [Multi-view SVG](09-MultiViewSvg) | Render | Front/top/right/isometric SVGs + a combined sheet (headless) |
 | 10 | [Blazor STEP viewer](10-BlazorStepViewer) | Render (web) | Drop a STEP file in the browser → 3-view + isometric, outline **or** realistic |
-| 11 | [Component templates](11-ComponentTemplates) | Components, Render | Build standard packages (chip parts to QFN, LGA, BGA, D²PAK and crystal oscillators) from their drawing dimensions; reports and a gallery |
+| 11 | [Component templates](11-ComponentTemplates) | Components, Render | Build standard packages (chip parts to QFN, LGA, BGA, D²PAK, crystal oscillators and LEDs) from their drawing dimensions; reports and a gallery |
 
 ## Quick start
 

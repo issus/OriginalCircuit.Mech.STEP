@@ -62,6 +62,8 @@ var parts = new List<PackageTemplate>
     Bga.Fbga(8, 8, 0.8, 7, 7),
     Bga.Wlcsp(4, 4, 0.4, 1.9, 1.9),
     CrystalPackage.Oscillator("3225"),
+    PlccLed.Standard("2835"),
+    PlccLed.Standard("5050"),
 };
 
 // ---------------------------------------------------------------------------
@@ -131,6 +133,13 @@ static Image ContactSheet(IReadOnlyList<Image> tiles, int columns)
 {
     int w = tiles[0].Width, h = tiles[0].Height, rows = (tiles.Count + columns - 1) / columns;
     var sheet = new Image(columns * w, rows * h, new Rgba(1, 1, 1));
+
+    // Fill the sheet with the tiles' background (their corner pixel), so a short last row matches.
+    for (int p = 0; p < sheet.Width * sheet.Height; p++)
+    {
+        Array.Copy(tiles[0].Pixels, 0, sheet.Pixels, p * 4, 4);
+    }
+
     for (int i = 0; i < tiles.Count; i++)
     {
         int ox = (i % columns) * w, oy = i / columns * h;
