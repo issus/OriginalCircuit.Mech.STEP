@@ -65,6 +65,15 @@ public sealed record Palette
     /// <summary>The plastic seat plate under an electrolytic can.</summary>
     public Appearance SeatPlate { get; init; } = Appearance.FromHex("#2A2A2A", "seat plate");
 
+    /// <summary>The printed sleeve over a radial electrolytic's can.</summary>
+    public Appearance Sleeve { get; init; } = Appearance.FromHex("#1F2329", "black sleeve");
+
+    /// <summary>The polarity stripe printed on a radial electrolytic's sleeve, on the cathode side.</summary>
+    public Appearance SleeveStripe { get; init; } = Appearance.FromHex("#A9AEB4", "polarity stripe");
+
+    /// <summary>The rubber seal in the base of a radial electrolytic.</summary>
+    public Appearance Rubber { get; init; } = Appearance.FromHex("#2B2B2B", "rubber seal");
+
     /// <summary>The ceramic base of crystal and oscillator packages.</summary>
     public Appearance CeramicPackage { get; init; } = Appearance.FromHex("#242424", "black ceramic");
 
