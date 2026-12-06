@@ -9,7 +9,8 @@ STEP file with its build report, and render a contact sheet of the lot.
 
 - **Presets** for the common sizes, carrying the drawing's tolerances: chip resistors,
   capacitors and inductors, chip arrays (convex and concave), moulded tantalum and polymer
-  capacitors, aluminium electrolytics, wire-wound inductors, SOD/SMA/SMC diodes, SOT-23, SOT-563,
+  capacitors, aluminium electrolytics (V-chip, and through-hole radial standing and lying
+  down), wire-wound inductors, SOD/SMA/SMC diodes, SOT-23, SOT-563,
   SOT-143, SOT-223, SOT-89, DPAK, D²PAK-7, SOIC, TSSOP, MSOP, LQFP, QFN, DFN, a fine-pitch
   BGA, a WLCSP, and ceramic crystals and oscillators.
 - **Your own dimensions** with `with { … }`: every property is a `Dim`, so a plain number, a

@@ -36,6 +36,8 @@ var parts = new List<PackageTemplate>
     MouldedCapacitor.Case("B"),
     AluminiumElectrolytic.Can(6.3, 5.4),
     AluminiumElectrolytic.Can(10, 10.2),
+    RadialCapacitor.Electrolytic(6.3, 11),
+    RadialCapacitor.Electrolytic(8, 11.5, RadialMounting.Right),
     WireWoundInductor.Shielded(6, 3),
     WireWoundInductor.Unshielded(5.8, 5.2, 4.5),
     MouldedCapacitor.Case("D", CapacitorDielectric.Polymer),
