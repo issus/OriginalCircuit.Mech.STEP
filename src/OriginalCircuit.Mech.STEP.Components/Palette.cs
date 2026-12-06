@@ -82,4 +82,19 @@ public sealed record Palette
 
     /// <summary>The pin-1 mark on a metal lid: dark, so it shows against the metal.</summary>
     public Appearance LidMarking { get; init; } = Appearance.FromHex("#3A3A3A", "lid marking");
+
+    /// <summary>The white moulded housing of PLCC and EMC LEDs.</summary>
+    public Appearance LedHousing { get; init; } = Appearance.FromHex("#F4F4F0", "white housing");
+
+    /// <summary>The phosphor-filled silicone in a white LED's reflector cavity.</summary>
+    public Appearance Phosphor { get; init; } = Appearance.FromHex("#F2C14E", "phosphor");
+
+    /// <summary>A clear silicone fill in an LED's reflector cavity.</summary>
+    public Appearance ClearLens { get; init; } = Appearance.FromHex("#D6E2E8", "clear silicone");
+
+    /// <summary>A diffused (milky) silicone fill in an LED's reflector cavity.</summary>
+    public Appearance DiffusedLens { get; init; } = Appearance.FromHex("#E9ECEA", "diffused silicone");
+
+    /// <summary>A printed cathode mark on an LED: green, so it shows on a white housing.</summary>
+    public Appearance CathodeMark { get; init; } = Appearance.FromHex("#2E8B57", "cathode mark");
 }
