@@ -10,12 +10,13 @@ STEP file with its build report, and render a contact sheet of the lot.
 - **Presets** for the common sizes, carrying the drawing's tolerances: chip resistors,
   capacitors and inductors, chip arrays (convex and concave), moulded tantalum and polymer
   capacitors, aluminium electrolytics, wire-wound inductors, SOD/SMA/SMC diodes, SOT-23, SOT-563,
-  SOT-143, SOT-223, SOT-89, DPAK, D²PAK-7, SOIC, TSSOP, MSOP, LQFP, QFN, DFN, and ceramic
-  crystals and oscillators.
+  SOT-143, SOT-223, SOT-89, DPAK, D²PAK-7, SOIC, TSSOP, MSOP, LQFP, QFN, DFN, a fine-pitch
+  BGA, a WLCSP, and ceramic crystals and oscillators.
 - **Your own dimensions** with `with { … }`: every property is a `Dim`, so a plain number, a
   `Dim.Range(min, max)` or a `Dim.Assumed(value, note)`. The example builds a four-lead SOT-23,
   a QFN with pulled-back rounded terminals, a 6 × 6 land grid array on a substrate, a
-  perimeter LGA, and a 5.0 × 3.2 TCXO entered from its drawing.
+  perimeter LGA, a memory-style BGA with its middle columns left out, and a 5.0 × 3.2 TCXO
+  entered from its drawing.
 - The **`ComponentModel`** each build returns: the part, its envelope, its terminals (contact
   polygons on the seating plane), and a **`BuildReport`** listing every dimension used and every
   value assumed.

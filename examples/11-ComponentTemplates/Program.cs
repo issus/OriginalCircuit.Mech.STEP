@@ -57,6 +57,8 @@ var parts = new List<PackageTemplate>
     QuadFlatPack.Lqfp(48, 7, 0.5),
     FlatNoLead.Qfn(32, 5, 0.5),
     FlatNoLead.Dfn(8, 3, 3, 0.65),
+    Bga.Fbga(8, 8, 0.8, 7, 7),
+    Bga.Wlcsp(4, 4, 0.4, 1.9, 1.9),
     CrystalPackage.Oscillator("3225"),
 };
 
@@ -75,6 +77,10 @@ parts.Add(new Lga { D = 5, E = 5, A = 0.9, SubstrateThickness = 0.3, Pitch = 0.8
 
 // A perimeter LGA: QFN-like lands inset from the edge, with a central pad.
 parts.Add(new Lga { Name = "LGA-16-PERIMETER", D = 3, E = 3, A = 1.0, Pitch = 0.5, ND = 4, NE = 4, LeadWidth = 0.25, L = 0.35, D2 = 1.2, E2 = 1.2 });
+
+// A memory-style BGA: 16 rows of 9 balls at 0.8 pitch with the middle three columns left out.
+// Blocks of the grid are named by their corners; rows run A to T, skipping I, O, Q and S.
+parts.Add(Bga.Fbga(16, 9, 0.8, 13, 7.5) with { Omit = ["A4:T6"] });
 
 // A 5.0 x 3.2 TCXO from its drawing: pads 1.1 x 0.7 with gaps of 2.6 and 1.6 (pitch = gap + pad),
 // and a pair of rectangular castellations in the middle of each long side.
