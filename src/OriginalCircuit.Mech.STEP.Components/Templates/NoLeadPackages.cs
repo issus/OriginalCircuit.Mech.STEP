@@ -434,10 +434,5 @@ public sealed record Lga : PackageTemplate
         Feature.Extrude(round ? Profile.Circle(width / 2, new Vec2(x, y)) : Profile.Rect(width, length, new Vec2(x, y)), Workplane.XY, t, new ExtrudeOptions(Name: "land"));
 
     /// <summary>The JEDEC name of the land in grid row <paramref name="row"/> and column <paramref name="column"/> (both from 0): A1, B1, …, Y1, AA1, ….</summary>
-    public static string GridName(int row, int column)
-    {
-        const string letters = "ABCDEFGHJKLMNPRTUVWY";
-        string r = row < letters.Length ? letters[row].ToString() : $"{letters[(row / letters.Length) - 1]}{letters[row % letters.Length]}";
-        return string.Create(CultureInfo.InvariantCulture, $"{r}{column + 1}");
-    }
+    public static string GridName(int row, int column) => Shapes.GridName(row, column);
 }

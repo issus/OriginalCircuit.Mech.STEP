@@ -50,6 +50,9 @@ public sealed record Palette
     /// <summary>Laminate substrate of LGA and BGA packages.</summary>
     public Appearance Substrate { get; init; } = Appearance.FromHex("#3E5B3A", "BT substrate");
 
+    /// <summary>Bare silicon: the exposed die of flip-chip and wafer-level packages.</summary>
+    public Appearance Silicon { get; init; } = Appearance.FromHex("#4A505C", "silicon");
+
     /// <summary>Tantalum capacitor moulding.</summary>
     public Appearance Tantalum { get; init; } = Appearance.FromHex("#D8A31A", "tantalum yellow");
 

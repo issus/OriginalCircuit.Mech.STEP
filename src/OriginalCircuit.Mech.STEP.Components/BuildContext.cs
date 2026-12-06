@@ -101,6 +101,17 @@ public sealed class BuildContext
         Solid solid = part.Bodies.FirstOrDefault(b => b.Name == spec.Body)?.Solid
             ?? throw new ArgumentException($"{part.Name} has no body '{spec.Body}' for terminal {spec.Name}.", nameof(spec));
         var contacts = new List<IReadOnlyList<Vec2>>();
+        if (spec.Contact is { Count: >= 3 } given)
+        {
+            List<Vec2> outline = [.. given];
+            if (Terminal.SignedArea(outline) < 0)
+            {
+                outline.Reverse();
+            }
+
+            contacts.Add(outline);
+            return new Terminal(spec.Name, spec.Function, spec.Body, contacts, Centroid(contacts) ?? new Vec3(solid.Bounds.Center.X, solid.Bounds.Center.Y, 0));
+        }
 
         // Downward planar faces; those on Z = 0 touch the seating plane. A terminal that stands
         // off it by design (an exposed pad under a leaded body) takes its lowest such faces.
@@ -136,31 +147,32 @@ public sealed class BuildContext
             }
         }
 
-        Vec3 position;
+        Vec3 centre = solid.Bounds.Center;
+        return new Terminal(spec.Name, spec.Function, spec.Body, contacts, Centroid(contacts) ?? new Vec3(centre.X, centre.Y, solid.Bounds.Min.Z));
+    }
+
+    /// <summary>The area centroid of the outlines on Z = 0, or null if they enclose no area.</summary>
+    private static Vec3? Centroid(List<IReadOnlyList<Vec2>> contacts)
+    {
         double area = contacts.Sum(Terminal.SignedArea);
-        if (area > 1e-12)
+        if (!(area > 1e-12))
         {
-            double cx = 0, cy = 0;
-            foreach (IReadOnlyList<Vec2> poly in contacts)
+            return null;
+        }
+
+        double cx = 0, cy = 0;
+        foreach (IReadOnlyList<Vec2> poly in contacts)
+        {
+            for (int i = 0; i < poly.Count; i++)
             {
-                for (int i = 0; i < poly.Count; i++)
-                {
-                    Vec2 u = poly[i], v = poly[(i + 1) % poly.Count];
-                    double cross = (u.X * v.Y) - (v.X * u.Y);
-                    cx += (u.X + v.X) * cross;
-                    cy += (u.Y + v.Y) * cross;
-                }
+                Vec2 u = poly[i], v = poly[(i + 1) % poly.Count];
+                double cross = (u.X * v.Y) - (v.X * u.Y);
+                cx += (u.X + v.X) * cross;
+                cy += (u.Y + v.Y) * cross;
             }
-
-            position = new Vec3(cx / (6 * area), cy / (6 * area), 0);
-        }
-        else
-        {
-            Vec3 c = solid.Bounds.Center;
-            position = new Vec3(c.X, c.Y, solid.Bounds.Min.Z);
         }
 
-        return new Terminal(spec.Name, spec.Function, spec.Body, contacts, position);
+        return new Vec3(cx / (6 * area), cy / (6 * area), 0);
     }
 }
 
@@ -172,7 +184,12 @@ public sealed class BuildContext
 /// Whether the terminal is meant to touch the seating plane (false for an exposed pad that
 /// stands off it under a leaded body: its contact is then its lowest downward faces).
 /// </param>
-public sealed record TerminalSpec(string Name, string Body, string? Function = null, bool Seated = true);
+/// <param name="Contact">
+/// The terminal's outline on the seating plane, for a terminal that touches it only at a point
+/// (a solder ball: its outline in plan, the area its land must cover). Default: found from the
+/// body's faces on Z = 0.
+/// </param>
+public sealed record TerminalSpec(string Name, string Body, string? Function = null, bool Seated = true, IReadOnlyList<Vec2>? Contact = null);
 
 /// <summary>Builds components from code, with the same contract as the templates.</summary>
 public static class ComponentBuilder
@@ -257,7 +274,9 @@ internal sealed record PackageBuild(Part Part, Envelope Envelope, IReadOnlyList<
 
         Vec3 a = turn.TransformPoint(Envelope.Bounds.Min), b = turn.TransformPoint(Envelope.Bounds.Max);
         var bounds = new Box3(new Vec3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)), new Vec3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)));
-        return this with { Part = part, Envelope = new Envelope(bounds) };
+        TerminalSpec[] terminals = [.. Terminals.Select(t => t.Contact is null ? t
+            : t with { Contact = [.. t.Contact.Select(p => new Vec2((c * p.X) - (s * p.Y), (s * p.X) + (c * p.Y)))] })];
+        return this with { Part = part, Envelope = new Envelope(bounds), Terminals = terminals };
     }
 }
 

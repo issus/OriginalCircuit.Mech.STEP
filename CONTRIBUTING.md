@@ -136,7 +136,8 @@ does the rest:
 
 - validates every body;
 - checks the envelope: exceeding it is an error, falling short of it a warning;
-- finds each terminal's contact patch on the seating plane.
+- finds each terminal's contact patch on the seating plane (a terminal that touches it only at
+  a point, such as a solder ball, gives its outline in plan through `TerminalSpec.Contact`).
 
 When adding or changing a template:
 
