@@ -1020,4 +1020,69 @@ internal static class DocumentationExamples
         // end example
         return model;
     }
+
+    public static ComponentModel RadialVertical()
+    {
+        // example: RadialVertical
+        // A 10 x 20 radial electrolytic standing on the board, from its drawing.
+        var capacitor = new RadialCapacitor
+        {
+            Name = "CAPPRD500W60D1000H2000",
+            Mounting = RadialMounting.Vertical,
+            D = Dim.Range(10.0, 10.5, 10.0),
+            L = Dim.Range(20.0, 22.0, 20.0),
+            F = 5.0,
+            LeadDiameter = Dim.Range(0.55, 0.65, 0.60),
+            LeadProtrusion = 3.0,
+            Standoff = 0,
+            StripeAngle = 70,
+            TopRound = 0.40,
+            TopRim = 0.80,
+            TopRecess = 0.30,
+            BottomRound = 0.30,
+            BottomRim = 0.60,
+            SealRecess = 0.30,
+            GrooveRadius = 0.30,
+            GrooveHeight = 1.50,
+            Vent = true,
+            VentWidth = 0.30,
+        };
+        ComponentModel model = capacitor.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel RadialRight()
+    {
+        // example: RadialRight
+        // An 8 x 11.5 radial electrolytic lying to the right of its holes, the anode to the north,
+        // its leads bent down 2.0 from the base.
+        var capacitor = new RadialCapacitor
+        {
+            Name = "CAPPRD350W60D800H1150-R",
+            Mounting = RadialMounting.Right,
+            D = Dim.Range(8.0, 8.5, 8.0),
+            L = Dim.Range(11.5, 13.0, 11.5),
+            F = 3.5,
+            LeadDiameter = Dim.Range(0.55, 0.65, 0.60),
+            LeadProtrusion = 3.0,
+            Standoff = 0,
+            BendOffset = 2.0,
+            BendRadius = 0.60,
+            StripeAngle = 70,
+            TopRound = 0.40,
+            TopRim = 0.80,
+            TopRecess = 0.30,
+            BottomRound = 0.30,
+            BottomRim = 0.60,
+            SealRecess = 0.30,
+            GrooveRadius = 0.30,
+            GrooveHeight = 1.50,
+            Vent = true,
+            VentWidth = 0.25,
+        };
+        ComponentModel model = capacitor.Build();
+        // end example
+        return model;
+    }
 }
