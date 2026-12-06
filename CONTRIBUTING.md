@@ -142,7 +142,8 @@ does the rest:
 When adding or changing a template:
 
 - Keep the convention: origin at the body centre, Z = 0 on the seating plane, pin 1 at the top
-  left (IPC-7351 zero orientation), pins counted counter-clockwise. Dual-row packages run their
+  left (IPC-7351 zero orientation), pins counted counter-clockwise. Through-hole parts put the
+  origin midway between their holes, Z = 0 on the top of the board, with the leads below it. Dual-row packages run their
   rows along Y; two-terminal parts put pin 1 on the left; tab packages put their leads on the
   left and the tab on the right.
 - Read every value through `BuildContext` (`Use`, `Positive`, `Derive`) so the report lists it.

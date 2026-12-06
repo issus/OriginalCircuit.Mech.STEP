@@ -1,0 +1,156 @@
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components.Tests;
+
+public sealed class RadialCapacitorTests
+{
+    /// <summary>The area of the 32-sided polygon a lead's seating contact is drawn as: (n/2) r² sin(2π/n).</summary>
+    private static double ContactArea(double radius) => 16 * radius * radius * Math.Sin(Math.PI / 16);
+
+    [Fact]
+    public void Vertical_capacitors_stand_on_the_board_with_the_anode_on_the_left()
+    {
+        RadialCapacitor p = RadialCapacitor.Electrolytic(6.3, 11);
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("CAPPRD250W50D630H1100", m.Part.Name);
+        Assert.Equal(["sleeve", "stripe", "top", "seal", "pin1", "pin2"], m.Part.Bodies.Select(b => b.Name));
+
+        // Holes 2.5 apart on the X axis: the anode (pin 1) left, the cathode right.
+        Checks.AssertPinAt(m, "1", -1.25, 0, 1e-12);
+        Checks.AssertPinAt(m, "2", 1.25, 0, 1e-12);
+        Assert.Equal("+", m.Pin("1").Function);
+        Assert.Equal("-", m.Pin("2").Function);
+        Assert.Equal(ContactArea(0.25), m.Pin("1").ContactArea, 12);
+
+        // The body from the board to L; the leads straight down 3.0 below it, up to the recessed seal.
+        Assert.Equal(0, m.Body("sleeve").Bounds.Min.Z, 9);
+        Assert.Equal(11, m.Body("sleeve").Bounds.Max.Z, 9);
+        Solid lead = m.Body("pin1");
+        Assert.Equal(-3.0, lead.Bounds.Min.Z, 12);
+        Assert.Equal(m.Body("seal").Bounds.Min.Z, lead.Bounds.Max.Z, 12);
+        Assert.Equal(Math.PI * 0.0625 * lead.Bounds.Size.Z, lead.MassProperties.Volume, 9);
+
+        // The stripe is on the cathode side, a 70° sector of the sleeve.
+        Assert.True(m.Body("stripe").Bounds.Min.X > -1e-9 && m.Body("stripe").Bounds.Max.X > 3.1, $"stripe at {m.Body("stripe").Bounds}");
+        double stripe = m.Body("stripe").MassProperties.Volume, sleeve = m.Body("sleeve").MassProperties.Volume;
+        Assert.Equal(70.0 / 360, stripe / (stripe + sleeve), 9);
+        Assert.Equal(Palette.Default.SleeveStripe, m.Body("stripe").Appearance);
+
+        // A ϕ6.3 can has a vent cross pressed into its aluminium top.
+        Assert.Contains(m.Body("top").Faces, f => f.Lineage?.Feature == "vent" && f.Appearance == Palette.Default.CanMarking);
+    }
+
+    [Fact]
+    public void Lying_capacitors_put_their_holes_on_the_y_axis_with_the_anode_north()
+    {
+        ComponentModel right = Checks.AssertClean(RadialCapacitor.Electrolytic(8, 11.5, RadialMounting.Right).Build());
+        Checks.AssertFillsEnvelope(right);
+        Assert.Equal("CAPPRD350W60D800H1150-R", right.Part.Name);
+        Checks.AssertPinAt(right, "1", 0, 1.75, 1e-9);
+        Checks.AssertPinAt(right, "2", 0, -1.75, 1e-9);
+        Assert.Equal("+", right.Pin("1").Function);
+
+        // The body lies along +X from 1.8 (3ϕd) out, resting on the board with its axis at its radius.
+        Box3 body = right.Body("sleeve").Bounds;
+        Assert.Equal(1.8, body.Min.X, 9);
+        Assert.Equal(1.8 + 11.5, body.Max.X, 9);
+        Assert.Equal(0, body.Min.Z, 9);
+        Assert.Equal(8, body.Max.Z, 9);
+
+        // The stripe faces the cathode, to the south.
+        Assert.True(right.Body("stripe").Bounds.Max.Y < 1e-9 && right.Body("stripe").Bounds.Min.Y < -3.9, $"stripe at {right.Body("stripe").Bounds}");
+
+        // Each lead: out of the seal, a 90° bend of radius ϕd onto the hole, down through the board.
+        // Pappus: the section's area times the centre line's length.
+        Solid lead = right.Body("pin1");
+        const double d = 0.6, r = 0.6, recess = 0.3;
+        double path = (1.8 + recess - r) + (Math.PI * r / 2) + (4 - r + 3.0);
+        Assert.Equal(Math.PI * d * d / 4 * path, lead.MassProperties.Volume, 6);
+        Assert.Equal(-d / 2, lead.Bounds.Min.X, 9);
+        Assert.Equal(-3.0, lead.Bounds.Min.Z, 9);
+        Assert.Contains(lead.Faces, f => f.Surface is TorusGeom);
+    }
+
+    [Fact]
+    public void Left_and_right_are_mirror_images()
+    {
+        ComponentModel left = Checks.AssertClean(RadialCapacitor.Electrolytic(5, 11, RadialMounting.Left).Build(), export: false);
+        ComponentModel right = RadialCapacitor.Electrolytic(5, 11, RadialMounting.Right).Build();
+        Checks.AssertFillsEnvelope(left);
+        Assert.Equal("CAPPRD200W50D500H1100-L", left.Part.Name);
+
+        // Every body mirrored across the YZ plane; the anode stays north.
+        foreach (PartBody b in left.Part.Bodies)
+        {
+            Box3 l = b.Solid.Bounds, r = right.Body(b.Name).Bounds;
+            Assert.True(l.Min.ApproximatelyEquals(new Vec3(-r.Max.X, r.Min.Y, r.Min.Z), 1e-9) && l.Max.ApproximatelyEquals(new Vec3(-r.Min.X, r.Max.Y, r.Max.Z), 1e-9),
+                $"{b.Name}: left {l}, right {r}");
+            Assert.Equal(right.Body(b.Name).MassProperties.Volume, b.Solid.MassProperties.Volume, 9);
+        }
+
+        Assert.True(left.Body("sleeve").Bounds.Max.X < 0);
+        Checks.AssertPinAt(left, "1", 0, 1.0, 1e-9);
+        Assert.Equal(-left.Envelope.Bounds.Max.X, right.Envelope.Bounds.Min.X, 12);
+    }
+
+    [Fact]
+    public void Small_cans_have_no_vent_and_any_part_can_stand_off_the_board()
+    {
+        RadialCapacitor p = RadialCapacitor.Electrolytic(4, 7) with { Standoff = 0.5 };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        Checks.AssertFillsEnvelope(m);
+        Assert.DoesNotContain(m.Body("top").Faces, f => f.Lineage?.Feature == "vent");
+        Assert.Equal(0.5, m.Body("sleeve").Bounds.Min.Z, 9);
+        Assert.Equal(7.5, m.Envelope.Height, 12);
+
+        ComponentModel lying = Checks.AssertClean((p with { Mounting = RadialMounting.Right }).Build(), export: false);
+        Assert.Equal(0.5, lying.Body("sleeve").Bounds.Min.Z, 9);
+        Assert.Equal(4.5, lying.Envelope.Height, 12);
+    }
+
+    [Fact]
+    public void Without_a_stripe_or_groove_the_sleeve_is_one_turned_body()
+    {
+        RadialCapacitor p = RadialCapacitor.Electrolytic(10, 12.5) with { StripeAngle = 0, GrooveRadius = 0, Vent = false };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        Assert.DoesNotContain(m.Part.Bodies, b => b.Name == "stripe");
+        Assert.DoesNotContain(m.Report.Dimensions, d => d.Name is "groove height" or "vent width");
+        Assert.Equal(10, m.Body("sleeve").Bounds.Size.X, 9);
+    }
+
+    [Fact]
+    public void Turned_parts_take_their_lead_contacts_with_them()
+    {
+        ComponentModel m = Checks.AssertClean((RadialCapacitor.Electrolytic(6.3, 11, RadialMounting.Right) with { Rotation = 90 }).Build(), export: false);
+
+        // A quarter turn anticlockwise takes the north anode to the west, the body to the north.
+        Checks.AssertPinAt(m, "1", -1.25, 0, 1e-12);
+        Assert.True(m.Body("sleeve").Bounds.Min.Y > 0);
+    }
+
+    [Fact]
+    public void Maximum_material_builds_take_the_largest_can()
+    {
+        ComponentModel m = Checks.AssertClean(RadialCapacitor.Electrolytic(6.3, 11).Build(new ComponentBuildOptions(BuildVariant.MaxMaterial)), export: false);
+        Assert.Equal(6.8, m.ActualBounds.Size.X, 9);
+        Assert.Equal(6.8, m.Body("sleeve").Bounds.Size.Y, 9);
+        Assert.Equal(12.5, m.Envelope.Bounds.Max.Z, 12);
+        Checks.AssertPinAt(m, "2", 1.25, 0, 1e-12); // the pitch is the holes', not a size to grow
+    }
+
+    [Fact]
+    public void Radial_capacitors_reject_parts_that_do_not_fit_together()
+    {
+        RadialCapacitor ok = RadialCapacitor.Electrolytic(5, 11);
+        Assert.Throws<ArgumentException>(() => (ok with { F = 4.5 }).Build());                // leads outside the seal
+        Assert.Throws<ArgumentException>(() => (ok with { LeadDiameter = 2.2 }).Build());     // leads touching
+        Assert.Throws<ArgumentException>(() => (ok with { L = 1.0 }).Build());                // no room for seal and top
+        Assert.Throws<ArgumentException>(() => (ok with { StripeAngle = 180 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { TopRim = 0.1, TopRound = 0.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { Mounting = RadialMounting.Left, BendRadius = 0.2 }).Build());   // tighter than the wire
+        Assert.Throws<ArgumentException>(() => (ok with { Mounting = RadialMounting.Left, BendRadius = 3.0 }).Build());   // wider than the room to the seal
+        Assert.Throws<ArgumentOutOfRangeException>(() => RadialCapacitor.Electrolytic(7, 11));
+    }
+}
