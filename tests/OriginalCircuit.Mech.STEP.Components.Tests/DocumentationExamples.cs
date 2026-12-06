@@ -860,4 +860,164 @@ internal static class DocumentationExamples
         // end example
         return model;
     }
+
+    public static ComponentModel Vfbga169()
+    {
+        // example: Vfbga169
+        // A 169-ball VFBGA, 6 x 6 at 0.4 pitch, from its drawing. The drawing bounds A (at most
+        // 1.00) and A1 (at least 0.11) without nominals: the nominal stack is a 0.20 ball height
+        // under the drawing's 0.62 body. The substrate's thickness is not in its table.
+        var bga = new Bga
+        {
+            Name = "VFBGA-169",
+            Construction = BgaConstruction.Moulded,
+            D = 6.00,
+            E = 6.00,
+            A = new Dim(0.82, Max: 1.00),
+            A1 = new Dim(0.20, Min: 0.11),
+            A2 = 0.62,
+            BallDiameter = Dim.Range(0.22, 0.30, 0.26),
+            Pitch = 0.40,
+            Rows = 13,
+            Columns = 13,
+            D1 = 4.80,
+            E1 = 4.80,
+            SubstrateThickness = 0.21,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.50,
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Tfbga96()
+    {
+        // example: Tfbga96
+        // A x16 DDR3-style memory FBGA: 16 rows of 9 at 0.8 pitch, the middle three columns empty.
+        var bga = new Bga
+        {
+            Name = "TFBGA-96",
+            Construction = BgaConstruction.Moulded,
+            D = Dim.Range(12.90, 13.10, 13.00),
+            E = Dim.Range(7.40, 7.60, 7.50),
+            A = Dim.Range(1.00, 1.20, 1.10),
+            A1 = Dim.Range(0.27, 0.37, 0.32),
+            A2 = 0.78,
+            BallDiameter = Dim.Range(0.40, 0.50, 0.45),
+            Pitch = 0.80,
+            RowPitch = 0.80,
+            Rows = 16,
+            Columns = 9,
+            D1 = 12.00,
+            E1 = 6.40,
+            Omit = ["A4:T6"],
+            SubstrateThickness = 0.26,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.60,
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Pbga272()
+    {
+        // example: Pbga272
+        // A 27 x 27 overmoulded PBGA at 1.27 pitch: four outer rings of a 20 x 20 grid and a 4 x 4
+        // thermal array in the middle, under a drafted cap that stops 1.5 short of the substrate.
+        var bga = new Bga
+        {
+            Name = "PBGA-272",
+            Kind = "PBGA",
+            Construction = BgaConstruction.Moulded,
+            D = Dim.Range(26.80, 27.20, 27.00),
+            E = Dim.Range(26.80, 27.20, 27.00),
+            A = Dim.Range(2.13, 2.53, 2.33),
+            A1 = Dim.Range(0.50, 0.70, 0.60),
+            A2 = 1.73,
+            BallDiameter = Dim.Range(0.60, 0.90, 0.75),
+            Pitch = 1.27,
+            Rows = 20,
+            Columns = 20,
+            D1 = 24.13,
+            E1 = 24.13,
+            Rings = 4,
+            Populate = ["J9:M12"],
+            SubstrateThickness = 0.56,
+            CapD = 24.00,
+            CapE = 24.00,
+            CapDraft = 10,
+            CapCornerRadius = 1.00,
+            CapTopRound = 0.20,
+            CornerChamfer = 1.00,
+            Pin1 = Pin1Mark.Dimple,
+            Pin1Diameter = 1.00,
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Fcbga324()
+    {
+        // example: Fcbga324
+        // A 19 x 19 flip-chip BGA at 1.0 pitch under a 16 x 16 nickel-plated lid.
+        var bga = new Bga
+        {
+            Name = "FCBGA-324",
+            Construction = BgaConstruction.Lidded,
+            D = Dim.Range(18.80, 19.20, 19.00),
+            E = Dim.Range(18.80, 19.20, 19.00),
+            A = Dim.Range(2.70, 3.10, 2.90),
+            A1 = Dim.Range(0.40, 0.60, 0.50),
+            A2 = 2.40,
+            BallDiameter = Dim.Range(0.50, 0.70, 0.60),
+            Pitch = 1.00,
+            Rows = 18,
+            Columns = 18,
+            D1 = 17.00,
+            E1 = 17.00,
+            SubstrateThickness = 1.10,
+            CapD = 16.00,
+            CapE = 16.00,
+            CapCornerRadius = 1.00,
+            CapTopRound = 0.20,
+            CornerChamfer = 1.00,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 1.00,
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Wlcsp13()
+    {
+        // example: Wlcsp13
+        // A 2.1 x 2.1 wafer-level CSP with 13 bumps staggered on a 0.4 grid (0.8 along each row).
+        var bga = new Bga
+        {
+            Name = "WLCSP-13",
+            Construction = BgaConstruction.WaferLevel,
+            D = Dim.Range(2.07, 2.13, 2.10),
+            E = Dim.Range(2.07, 2.13, 2.10),
+            A = Dim.Range(0.475, 0.575, 0.525),
+            A1 = Dim.Range(0.15, 0.21, 0.18),
+            A2 = 0.345,
+            BallDiameter = Dim.Range(0.22, 0.28, 0.25),
+            Pitch = 0.40,
+            Rows = 5,
+            Columns = 5,
+            D1 = 1.60,
+            E1 = 1.60,
+            Staggered = true,
+            CoatingThickness = 0.025,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.20,
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
 }

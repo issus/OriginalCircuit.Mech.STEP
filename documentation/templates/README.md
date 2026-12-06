@@ -30,6 +30,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Quad flat packs](quad-flat-pack.md) | `QuadFlatPack` | QFP, LQFP, TQFP, with or without an exposed pad |
 | [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON |
 | [Land grid arrays](lga.md) | `Lga` | LGA grids, perimeter LGAs, explicit land lists |
+| [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP |
 | [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |
 
 ## Working with a template
@@ -127,9 +128,12 @@ ComponentModel model = FlatNoLead.Qfn(32, 5, 0.5).Build(options);
   its carrier tape. The envelope and terminals turn with the part.
 - **Pin numbering.** Pins are numbered from the top of the left side, down the left, along the
   bottom (quad packages), up the right, and back along the top. An exposed pad is numbered one
-  past the last pin, with function `"pad"`.
+  past the last pin, with function `"pad"`. Grid arrays (LGA, BGA) name their terminals the
+  JEDEC way instead: rows lettered from the top, columns numbered from the left, A1 at the top
+  left.
 - **Bodies.** Each piece is a named body in the part: `body`, `pin1`, `pin2`, …, `pad`, `tab`
-  and so on. Each terminal's seating contact is found from its body's faces on Z = 0.
+  and so on. Each terminal's seating contact is found from its body's faces on Z = 0. A solder
+  ball touches the plane at a point, so its contact is its outline in plan.
 - **Envelope.** The build checks the part against its envelope. It fails if the part reaches
   outside the envelope, and records a warning if the part falls short of it.
 - **Names.** `Name` sets the part name. Without it, the template builds a name from the family

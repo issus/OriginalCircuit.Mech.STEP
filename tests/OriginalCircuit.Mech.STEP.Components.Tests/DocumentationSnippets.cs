@@ -89,4 +89,33 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel BgaBareDie()
+    {
+        // example: BgaBareDie
+        // A flip-chip BGA with its die exposed, from the preset: 18 x 18 balls at 1.0 pitch on a
+        // 19 x 19 substrate, with the die made 8 x 8.
+        Bga bga = Bga.FlipChip(18, 18, 19, lid: false) with { CapD = 8.0, CapE = 8.0 };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel BgaExplicitBalls()
+    {
+        // example: BgaExplicitBalls
+        // A sensor with five balls where its designers put them, named by function.
+        var bga = new Bga
+        {
+            D = 2.0, E = 2.5, A = 0.90, A1 = 0.20, BallDiameter = 0.30,
+            Balls =
+            [
+                new BgaBall("VDD", -0.80, 0.60), new BgaBall("SDA", 0, 0.60), new BgaBall("SCL", 0.80, 0.60),
+                new BgaBall("GND", -0.80, -0.60), new BgaBall("INT", 0.80, -0.60),
+            ],
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
 }
