@@ -19,6 +19,22 @@ public enum PackageSide
     Top,
 }
 
+/// <summary>A corner of a package's top view, in IPC-7351 zero orientation (pin 1 at the top left).</summary>
+public enum PackageCorner
+{
+    /// <summary>The (−X, +Y) corner.</summary>
+    TopLeft,
+
+    /// <summary>The (−X, −Y) corner.</summary>
+    BottomLeft,
+
+    /// <summary>The (+X, −Y) corner.</summary>
+    BottomRight,
+
+    /// <summary>The (+X, +Y) corner.</summary>
+    TopRight,
+}
+
 /// <summary>How a leaded package's leads are formed.</summary>
 public enum LeadForm
 {
