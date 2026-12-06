@@ -295,20 +295,25 @@ internal static class Shapes
 
     /// <summary>
     /// Marks pin 1 on a planar top at <paramref name="top"/>: a dimple or a laser dot, as a cosmetic
-    /// feature, painted in the palette's <see cref="Palette.Marking"/> so it shows in renders.
+    /// feature, painted in <paramref name="colour"/> (default the palette's <see cref="Palette.Marking"/>)
+    /// so it shows in renders.
     /// </summary>
-    public static Solid MarkPin1(BuildContext ctx, Solid body, Pin1Mark mark, double top, Vec2 at, double diameter, double depth) => mark switch
+    public static Solid MarkPin1(BuildContext ctx, Solid body, Pin1Mark mark, double top, Vec2 at, double diameter, double depth, Appearance? colour = null)
     {
-        Pin1Mark.Dimple => ctx.Cosmetic("pin-1 dimple", body,
-            s => s.Dimple(Workplane.XY.Offset(top).MovedTo(at), diameter, depth, "pin1").Paint(Faces.Of("pin1"), ctx.Palette.Marking),
-            s => Dot(ctx, s, top, at, diameter)),
-        Pin1Mark.Dot => ctx.Cosmetic("pin-1 dot", body, s => Dot(ctx, s, top, at, diameter)),
-        _ => body,
-    };
+        Appearance paint = colour ?? ctx.Palette.Marking;
+        return mark switch
+        {
+            Pin1Mark.Dimple => ctx.Cosmetic("pin-1 dimple", body,
+                s => s.Dimple(Workplane.XY.Offset(top).MovedTo(at), diameter, depth, "pin1").Paint(Faces.Of("pin1"), paint),
+                s => Dot(s, top, at, diameter, paint)),
+            Pin1Mark.Dot => ctx.Cosmetic("pin-1 dot", body, s => Dot(s, top, at, diameter, paint)),
+            _ => body,
+        };
+    }
 
-    private static Solid Dot(BuildContext ctx, Solid s, double top, Vec2 at, double diameter) =>
+    private static Solid Dot(Solid s, double top, Vec2 at, double diameter, Appearance colour) =>
         s.Imprint(Profile.Circle(diameter / 2, at), Workplane.XY.Offset(top), "pin1dot")
-            .Paint(Faces.Of("pin1dot").Role(FaceRole.Imprint), ctx.Palette.Marking);
+            .Paint(Faces.Of("pin1dot").Role(FaceRole.Imprint), colour);
 
     /// <summary>A printed band on a planar top: the rectangle imprinted and painted, as a cosmetic feature.</summary>
     public static Solid Band(BuildContext ctx, Solid body, double top, Vec2 min, Vec2 max, Appearance colour, string name = "band") =>
@@ -318,6 +323,43 @@ internal static class Shapes
     /// <summary>The half-size of a drafted top face: the parting-line half-size less the draft over the rise, less the top round.</summary>
     public static double TopHalf(double half, double rise, double draftDegrees, double round) =>
         half - (rise * Math.Tan(draftDegrees * Math.PI / 180)) - round;
+
+    /// <summary>The row letters of grid arrays: JEDEC leaves out I, O, Q, S, X and Z.</summary>
+    private const string GridLetters = "ABCDEFGHJKLMNPRTUVWY";
+
+    /// <summary>The JEDEC name of the place in grid row <paramref name="row"/> and column <paramref name="column"/> (both from 0): A1, B1, …, Y1, AA1, ….</summary>
+    public static string GridName(int row, int column)
+    {
+        string r = row < GridLetters.Length ? GridLetters[row].ToString() : $"{GridLetters[(row / GridLetters.Length) - 1]}{GridLetters[row % GridLetters.Length]}";
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{r}{column + 1}");
+    }
+
+    /// <summary>The grid row and column (from 0) of a JEDEC name such as "A1" or "AB12"; false if it is not one.</summary>
+    public static bool TryParseGridName(string name, out int row, out int column)
+    {
+        row = column = -1;
+        int letters = 0;
+        while (letters < name.Length && char.IsAsciiLetter(name[letters]))
+        {
+            letters++;
+        }
+
+        if (letters is < 1 or > 2 || !int.TryParse(name.AsSpan(letters), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) || number < 1)
+        {
+            return false;
+        }
+
+        int last = GridLetters.IndexOf(char.ToUpperInvariant(name[letters - 1]), StringComparison.Ordinal);
+        int first = letters == 2 ? GridLetters.IndexOf(char.ToUpperInvariant(name[0]), StringComparison.Ordinal) : -1;
+        if (last < 0 || (letters == 2 && first < 0))
+        {
+            return false;
+        }
+
+        row = letters == 2 ? ((first + 1) * GridLetters.Length) + last : last;
+        column = number - 1;
+        return true;
+    }
 
     /// <summary>Adds bodies named pin1, pin2, … and returns their terminal specs.</summary>
     public static Part AddPins(Part part, IReadOnlyList<Solid> pins, Appearance appearance, List<TerminalSpec> terminals, Func<int, string?>? function = null)
