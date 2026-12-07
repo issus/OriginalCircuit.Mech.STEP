@@ -14,7 +14,7 @@ lead shape and the ways of placing leads.
 | `Kind` | The family name: `"SOT-23"`, `"SC-70"`, … | `"SOT-23"` |
 | `Form` | | `LeadForm.GullWing` |
 | `Draft` | | 10° |
-| `Pin1` | | `Pin1Mark.None` |
+| `Pin1` | | `Pin1Mark.Dimple` where the leads alone do not show pin 1 (see below); otherwise `Pin1Mark.None` |
 | `Name` | | `{Kind}-{pins}` |
 
 Every other parameter is as in the [shared table](dual-row-packages.md#shared-parameters).
@@ -30,6 +30,13 @@ Every other parameter is as in the [shared table](dual-row-packages.md#shared-pa
 
 The three-lead SOT-23 is a six-place body with places 2, 4 and 6 omitted. That leaves pins 1
 and 2 on the left and pin 3 opposite, in the middle of the right side.
+
+## Pin-1 mark
+
+A SOT-23-3 or -5 shows which end pin 1 is at by its leads alone. Six or eight leads, or four
+equal ones, look the same turned half a turn, so the moulding carries a pin-1 mark. `Sot23`
+puts a dimple in the pin-1 corner by default wherever every lead has a twin of the same width
+opposite it. Set `Pin1` to choose the mark (a printed `Dot`, say) or to leave it off.
 
 ## Full parameter set
 
