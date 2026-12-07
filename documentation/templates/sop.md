@@ -15,9 +15,11 @@ lead shape and the ways of placing leads.
 | `Form` | | `LeadForm.GullWing` |
 | `Draft` | | 12° |
 | `Pin1` | | `Pin1Mark.Dimple` |
-| `Name` | | `{Kind}-{pins}` |
+| `Name` | | `{Kind}-{pins}`, with `-EP` if there is an exposed pad |
 
 Every other parameter is as in the [shared table](dual-row-packages.md#shared-parameters).
+The exposed pad of an HTSSOP, MSOP-EP or other PowerPAD part is `D2` × `E2`: see
+[exposed pads](dual-row-packages.md#exposed-pads).
 
 ## Presets
 
@@ -61,6 +63,5 @@ ComponentModel model = tssop.Build();
 
 ## Not yet inputtable
 
-- No exposed pad (HTSSOP, MSOP-EP, PowerPAD).
 - No pin-1 edge bevel.
 - Every lead shares one foot length L.

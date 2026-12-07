@@ -75,6 +75,19 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>The bend radius of gull-wing leads (to the lead's centre line).</summary>
     public Dim? BendRadius { get; init; }
 
+    /// <summary>D2: the exposed pad's length along Y, centred on the body (with <see cref="E2"/>; none if not given).</summary>
+    public Dim? D2 { get; init; }
+
+    /// <summary>E2: the exposed pad's width along X.</summary>
+    public Dim? E2 { get; init; }
+
+    /// <summary>
+    /// The height of the exposed pad's underside above the seating plane (default A1: flush with
+    /// the moulding's underside). Less than A1, the pad stands proud of the moulding; 0 puts it
+    /// down on the seating plane.
+    /// </summary>
+    public Dim? PadStandoff { get; init; }
+
     /// <summary>How pin 1 is marked (default per family).</summary>
     public Pin1Mark? Pin1 { get; init; }
 
@@ -140,6 +153,36 @@ public abstract record DualRowPackage : PackageTemplate
             }
         }
 
+        // The exposed pad: the lead frame's paddle showing through the underside, centred.
+        Solid? pad = null;
+        bool padSeated = false;
+        if (D2 is Dim padD && E2 is Dim padE)
+        {
+            double pd = ctx.Positive("D2", padD), pe = ctx.Positive("E2", padE);
+            double z0 = ctx.Use("pad standoff", PadStandoff ?? Dim.Derived(a1, "flush with the moulding's underside"));
+            double inner = flat ? (e1 / 2) - Math.Min(l, e1 / 4) : e1 / 2;
+            if (!(pd < d) || !(pe / 2 < inner))
+            {
+                throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd}) must lie inside the body{(flat ? ", clear of the leads' inner ends" : "")}.");
+            }
+
+            if (z0 < 0 || z0 > a1 + 1e-9)
+            {
+                throw new ArgumentException($"{Family}: the exposed pad's underside ({z0}) must be between the seating plane and the moulding's underside (A1 {a1}).");
+            }
+
+            // Set into the moulding as far as on a quad flat pack: under the leads where they leave the body.
+            double t = Math.Min(0.1, 0.5 * (flat ? a - a1 : exit - (c / 2) - a1));
+            if (!(t > 0))
+            {
+                throw new ArgumentException($"{Family}: the leads leave the body too low (exit {exit}) for an exposed pad under them.");
+            }
+
+            pad = Primitives.Box(new Vec3(-pe / 2, -pd / 2, z0), new Vec3(pe / 2, pd / 2, a1 + t), name: "pad");
+            body = body.Subtract(pad);
+            padSeated = z0 <= 1e-9;
+        }
+
         Pin1Mark mark = Pin1 ?? DefaultPin1;
         if (mark != Pin1Mark.None)
         {
@@ -149,8 +192,13 @@ public abstract record DualRowPackage : PackageTemplate
         }
 
         var terminals = new List<TerminalSpec>();
-        string name = Name ?? DefaultName(pins.Count);
+        string name = Name ?? DefaultName(pins.Count) + (pad is null ? "" : "-EP");
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
+        if (pad is not null)
+        {
+            part = part.Add("pad", pad, ctx.Palette.Tin);
+            terminals.Add(new TerminalSpec((pins.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), "pad", "pad", Seated: padSeated));
+        }
 
         double halfY = Math.Max(d / 2, places.Max(p => p.Side is PackageSide.Left or PackageSide.Right ? Math.Abs(p.Offset) + (p.Width / 2) : 0));
         var envelope = new Envelope(new Box3(new Vec3(-e / 2, -halfY, 0), new Vec3(e / 2, halfY, a)));

@@ -20,7 +20,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Wire-wound inductors](wire-wound-inductor.md) | `WireWoundInductor` | Shielded and unshielded (drum-core) power inductors |
 | [Diodes](sod.md) | `Sod` | SOD-123/323/523, SOD-123F/323F, SMA/SMB/SMC |
 | [Dual-row packages](dual-row-packages.md) | `DualRowPackage` | The parameters and lead placement shared by the six templates below |
-| [SOIC](soic.md) | `Soic` | SOIC narrow (MS-012) and wide (MS-013) |
+| [SOIC](soic.md) | `Soic` | SOIC narrow (MS-012) and wide (MS-013), with or without an exposed pad |
 | [SOP family](sop.md) | `Sop` | TSSOP, MSOP, SSOP, TSOP II, SOP |
 | [SOT-23](sot23.md) | `Sot23` | SOT-23-3/5/6/8, SC-70, SC-88, any gull-wing SOT |
 | [Flat-lead SOT](sot-flat-lead.md) | `SotFlatLead` | SOT-563, SOT-666, SOT-723, SOT-23F, SC-89 |
@@ -29,7 +29,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [SOT-89](sot89.md) | `Sot89` | SOT-89 (TO-243) |
 | [Power tab packages](power-tab-package.md) | `PowerTabPackage` | DPAK (TO-252), D²PAK (TO-263) |
 | [Quad flat packs](quad-flat-pack.md) | `QuadFlatPack` | QFP, LQFP, TQFP, with or without an exposed pad |
-| [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON |
+| [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON, power DFNs with placed terminals and pads |
 | [Land grid arrays](lga.md) | `Lga` | LGA grids, perimeter LGAs, explicit land lists |
 | [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP |
 | [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |

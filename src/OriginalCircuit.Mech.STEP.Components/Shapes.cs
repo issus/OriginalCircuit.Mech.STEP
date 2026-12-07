@@ -265,15 +265,27 @@ internal static class Shapes
     /// inwards for <paramref name="length"/>, <paramref name="thickness"/> thick from the seating
     /// plane, its inner end square or a half circle.
     /// </summary>
-    public static Solid NoLeadTerminal(double edge, double length, double width, double thickness, bool rounded)
+    public static Solid NoLeadTerminal(double edge, double length, double width, double thickness, bool rounded) =>
+        Feature.Extrude(NoLeadOutline(edge, length, width, rounded), Workplane.XY, thickness, new ExtrudeOptions(Name: "terminal"));
+
+    /// <summary>The outline of <see cref="NoLeadTerminal"/>, seen from above.</summary>
+    public static Profile NoLeadOutline(double edge, double length, double width, bool rounded)
     {
         double h = width / 2, inner = edge - length;
-        Profile outline = rounded && length > h
+        return rounded && length > h
             ? Profile.Begin(new Vec2(edge, h)).LineTo(new Vec2(inner + h, h))
                 .ArcTo(new Vec2(inner + h, -h), new Vec2(inner + h, 0), name: "end").LineTo(new Vec2(edge, -h)).Close()
             : Profile.Rect(length, width, new Vec2(edge - (length / 2), 0));
-        return Feature.Extrude(outline, Workplane.XY, thickness, new ExtrudeOptions(Name: "terminal"));
     }
+
+    /// <summary>A right-side outline (built at y = 0) moved to <paramref name="side"/> at <paramref name="offset"/> along it, as <see cref="Place(Solid, PackageSide, double)"/> moves a solid.</summary>
+    public static Profile Place(Profile right, PackageSide side, double offset) => side switch
+    {
+        PackageSide.Right => right.Translated(new Vec2(0, offset)),
+        PackageSide.Left => right.Rotated(Angle.Deg(180)).Translated(new Vec2(0, offset)),
+        PackageSide.Bottom => right.Rotated(Angle.Deg(-90)).Translated(new Vec2(offset, 0)),
+        _ => right.Rotated(Angle.Deg(90)).Translated(new Vec2(offset, 0)),
+    };
 
     /// <summary>A right-side shape (built at y = 0) moved to <paramref name="side"/> at <paramref name="offset"/> along it.</summary>
     public static Solid Place(Solid right, PackageSide side, double offset) => side switch

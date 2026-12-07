@@ -4,16 +4,74 @@ using OriginalCircuit.Mech.STEP.Modeling;
 
 namespace OriginalCircuit.Mech.STEP.Components;
 
+/// <summary>How a corner of a no-lead pad or terminal is shaped.</summary>
+public enum LandCornerShape
+{
+    /// <summary>Bevelled: cut straight across, <see cref="LandCorner.Size"/> along each side.</summary>
+    Chamfer,
+
+    /// <summary>Rounded, to a radius of <see cref="LandCorner.Size"/>.</summary>
+    Round,
+
+    /// <summary>Notched: a quarter circle of radius <see cref="LandCorner.Size"/>, centred on the corner, cut out of it.</summary>
+    Notch,
+}
+
+/// <summary>A shaped corner of a no-lead pad or terminal, as seen from above.</summary>
+/// <param name="Corner">Which corner: <see cref="PackageCorner.TopLeft"/> is the (−X, +Y) one.</param>
+/// <param name="Shape">How it is shaped.</param>
+/// <param name="Size">The chamfer along each side, or the radius.</param>
+public sealed record LandCorner(PackageCorner Corner, LandCornerShape Shape, double Size);
+
+/// <summary>
+/// An exposed pad of a flat no-lead package, as seen from above: a rectangle centred at
+/// (<paramref name="X"/>, <paramref name="Y"/>) from the body's centre, <paramref name="Width"/>
+/// along X and <paramref name="Length"/> along Y.
+/// </summary>
+/// <param name="X">The pad centre's X.</param>
+/// <param name="Y">The pad centre's Y.</param>
+/// <param name="Width">Its size along X.</param>
+/// <param name="Length">Its size along Y.</param>
+public sealed record FlatNoLeadPad(double X, double Y, double Width, double Length)
+{
+    /// <summary>Its shaped corners, such as a pin-1 chamfer (default square).</summary>
+    public IReadOnlyList<LandCorner>? Corners { get; init; }
+
+    /// <summary>
+    /// The terminals (by number) that are one piece of lead frame with the pad: it must reach
+    /// each of them, and they meet. Their bodies stay separate, so each keeps its own contact.
+    /// </summary>
+    public IReadOnlyList<int>? Joins { get; init; }
+}
+
+/// <summary>
+/// One terminal of a flat no-lead package placed explicitly, as seen from above: a rectangle
+/// centred at (<paramref name="X"/>, <paramref name="Y"/>), <paramref name="Width"/> along X and
+/// <paramref name="Length"/> along Y, its <paramref name="Exit"/> end at the body's edge.
+/// </summary>
+/// <param name="Exit">The side it runs out to: its end there is at the body's edge (less any pull-back).</param>
+/// <param name="X">The terminal centre's X.</param>
+/// <param name="Y">The terminal centre's Y.</param>
+/// <param name="Width">Its size along X.</param>
+/// <param name="Length">Its size along Y.</param>
+public sealed record FlatNoLeadTerminal(PackageSide Exit, double X, double Y, double Width, double Length)
+{
+    /// <summary>Its shaped corners, such as a pin-1 notch (default square).</summary>
+    public IReadOnlyList<LandCorner>? Corners { get; init; }
+}
+
 /// <summary>
 /// Flat no-lead packages (QFN, DFN, SON; JEDEC MO-220/MO-229): a sawn moulded block with its
 /// lead frame's terminals flush in the underside round the edge, and usually an exposed pad in
 /// the middle. With <see cref="NE"/> = 0 the terminals are on the left and right only (DFN/SON).
 /// Pins are numbered from the top of the left side, down the left, along the bottom, up the
-/// right and back along the top; the exposed pad is one past the last.
+/// right and back along the top; the exposed pads are numbered on from the last.
 /// </summary>
 /// <remarks>
 /// Symbols follow the JEDEC drawings: D (body length) and D2 run along Y, E and E2 along X. Set
-/// <see cref="PullBack"/> for terminals that stop short of the body's edge.
+/// <see cref="PullBack"/> for terminals that stop short of the body's edge. For irregular parts,
+/// such as power MOSFETs and synchronous bucks, give the <see cref="Terminals"/> and the
+/// <see cref="Pads"/> one by one instead.
 /// </remarks>
 public sealed record FlatNoLead : PackageTemplate
 {
@@ -38,13 +96,13 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>A3: the lead frame thickness (default 0.20).</summary>
     public Dim? A3 { get; init; }
 
-    /// <summary>e: the terminal pitch.</summary>
+    /// <summary>e: the terminal pitch (not with <see cref="Terminals"/>).</summary>
     public Dim Pitch { get; init; }
 
-    /// <summary>b: the terminal width.</summary>
+    /// <summary>b: the terminal width (not with <see cref="Terminals"/>).</summary>
     public Dim LeadWidth { get; init; }
 
-    /// <summary>L: the terminal length, in from its outer end.</summary>
+    /// <summary>L: the terminal length, in from its outer end (not with <see cref="Terminals"/>).</summary>
     public Dim L { get; init; }
 
     /// <summary>Terminals on each of the left and right sides (along D).</summary>
@@ -53,19 +111,25 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>Terminals on each of the top and bottom sides (along E); 0 for a DFN.</summary>
     public int NE { get; init; }
 
+    /// <summary>Every terminal placed explicitly, in pin order; in place of <see cref="ND"/>, <see cref="NE"/>, the pitch, b and L.</summary>
+    public IReadOnlyList<FlatNoLeadTerminal>? Terminals { get; init; }
+
     /// <summary>D2: the exposed pad's length along Y (with <see cref="E2"/>; none if not given).</summary>
     public Dim? D2 { get; init; }
 
     /// <summary>E2: the exposed pad's width along X.</summary>
     public Dim? E2 { get; init; }
 
-    /// <summary>The chamfer on the exposed pad's pin-1 corner (default none).</summary>
+    /// <summary>The chamfer on the centred exposed pad's pin-1 corner (default none).</summary>
     public Dim? PadChamfer { get; init; }
+
+    /// <summary>Exposed pads placed explicitly, numbered after the terminals in list order; in place of <see cref="D2"/> and <see cref="E2"/>.</summary>
+    public IReadOnlyList<FlatNoLeadPad>? Pads { get; init; }
 
     /// <summary>How far the terminals stop short of the body's edge (default 0: flush with the sides).</summary>
     public Dim? PullBack { get; init; }
 
-    /// <summary>Whether the terminals' inner ends are half round (default square).</summary>
+    /// <summary>Whether the terminals' inner ends are half round (default square; not with <see cref="Terminals"/>, whose corners are given one by one).</summary>
     public bool RoundedTerminals { get; init; }
 
     /// <summary>How pin 1 is marked on the top (default a laser dot).</summary>
@@ -74,56 +138,116 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>The diameter of the pin-1 mark.</summary>
     public Dim? Pin1Diameter { get; init; }
 
+    /// <summary>How far apart two separate pieces of lead frame must be, to count as apart.</summary>
+    private const double Apart = 1e-4;
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
         double a1 = ctx.Use("A1", A1, 0.02, "typical terminal standoff");
         double a3 = ctx.Use("A3", A3, Math.Min(0.20, 0.4 * a), "typical lead frame");
-        double pitch = ctx.Positive("e", Pitch), b = ctx.Positive("b", LeadWidth), l = ctx.Positive("L", L);
         double pullBack = ctx.Use("pull-back", PullBack, 0, "terminals flush with the sides");
-        if (ND < 1 || NE < 0)
-        {
-            throw new ArgumentException($"{Kind}: give the terminals per side (ND on the left and right, NE on the top and bottom, 0 for a DFN).");
-        }
-
         if (!(a3 > a1) || !(a3 < a) || a1 < 0 || pullBack < 0)
         {
             throw new ArgumentException($"{Kind}: the lead frame (A3 {a3}) must be thicker than the standoff (A1 {a1}) and thinner than the package (A {a}).");
         }
 
-        double hx = e / 2, hy = d / 2, reach = pullBack + l;
-        // Each row must fit its own side, and opposite rows' inner ends must not meet. On a quad, a
-        // side row (|y| ≤ yL, reaching in to x = −hx + reach) and an end row (|x| ≤ xT, reaching in
-        // to y = hy − reach) can only cross at a corner, and only if each runs past the other's
-        // inner ends: the corner is clear when either stops short. A small oblong part (3 × 2,
-        // 4 × 4 at 0.4) has side rows that run past the end rows' inner ends, but its end rows stop
-        // well short of the side rows'.
-        double yL = ((ND - 1) * pitch / 2) + (b / 2), xT = ((NE - 1) * pitch / 2) + (b / 2);
-        bool fits = yL < hy && reach < hx;
-        if (NE > 0)
+        double hx = e / 2, hy = d / 2;
+
+        // The terminals and their outlines from above, in pin order.
+        List<Solid> pins;
+        List<Profile> outlines;
+        double reach = 0;
+        if (Terminals is { Count: > 0 } listed)
         {
-            fits = fits && xT < hx && reach < hy && (yL < hy - reach || xT < hx - reach);
+            if (ND != 0 || NE != 0 || RoundedTerminals)
+            {
+                throw new ArgumentException($"{Kind}: give the Terminals one by one, or ND and NE (with RoundedTerminals), not both.");
+            }
+
+            outlines = [.. listed.Select((t, i) => Listed(t, i + 1, hx, hy, pullBack))];
+            pins = [.. outlines.Select(o => Feature.Extrude(o, Workplane.XY, a3, new ExtrudeOptions(Name: "terminal")))];
+            for (int i = 0; i < outlines.Count; i++)
+            {
+                for (int j = 0; j < i; j++)
+                {
+                    if (Touch(outlines[i], outlines[j]))
+                    {
+                        throw new ArgumentException($"{Kind}: terminals {j + 1} and {i + 1} overlap or touch.");
+                    }
+                }
+            }
+        }
+        else
+        {
+            double pitch = ctx.Positive("e", Pitch), b = ctx.Positive("b", LeadWidth), l = ctx.Positive("L", L);
+            if (ND < 1 || NE < 0)
+            {
+                throw new ArgumentException($"{Kind}: give the terminals per side (ND on the left and right, NE on the top and bottom, 0 for a DFN), or the Terminals one by one.");
+            }
+
+            reach = pullBack + l;
+            // Each row must fit its own side, and opposite rows' inner ends must not meet. On a quad, a
+            // side row (|y| ≤ yL, reaching in to x = −hx + reach) and an end row (|x| ≤ xT, reaching in
+            // to y = hy − reach) can only cross at a corner, and only if each runs past the other's
+            // inner ends: the corner is clear when either stops short. A small oblong part (3 × 2,
+            // 4 × 4 at 0.4) has side rows that run past the end rows' inner ends, but its end rows stop
+            // well short of the side rows'.
+            double yL = ((ND - 1) * pitch / 2) + (b / 2), xT = ((NE - 1) * pitch / 2) + (b / 2);
+            bool fits = yL < hy && reach < hx;
+            if (NE > 0)
+            {
+                fits = fits && xT < hx && reach < hy && (yL < hy - reach || xT < hx - reach);
+            }
+
+            if (!fits)
+            {
+                throw new ArgumentException($"{Kind}: {ND} × {NE} terminals at {pitch} pitch, {l} long, do not fit round the {e} × {d} body.");
+            }
+
+            Solid TerminalFor(double edge) => Shapes.NoLeadTerminal(edge - pullBack, l, b, a3, RoundedTerminals);
+            Profile OutlineFor(double edge) => Shapes.NoLeadOutline(edge - pullBack, l, b, RoundedTerminals);
+            Solid across = TerminalFor(hx), along = d == e ? across : TerminalFor(hy);
+            Profile acrossOutline = OutlineFor(hx), alongOutline = d == e ? acrossOutline : OutlineFor(hy);
+            List<(PackageSide Side, double Offset)> places = NE > 0 ? Shapes.QuadPlaces(ND, NE, pitch) : Shapes.DualPlaces(ND, pitch);
+            pins = [.. places.Select(p => Shapes.Place(p.Side is PackageSide.Left or PackageSide.Right ? across : along, p.Side, p.Offset))];
+            outlines = [.. places.Select(p => Shapes.Place(p.Side is PackageSide.Left or PackageSide.Right ? acrossOutline : alongOutline, p.Side, p.Offset))];
         }
 
-        if (!fits)
+        // The exposed pads: each pad's own outline, and the lead frame it is one piece with.
+        var pads = new List<(Profile Pad, Profile Frame)>();
+        var joined = new HashSet<int>();
+        if (Pads is { Count: > 0 } given)
         {
-            throw new ArgumentException($"{Kind}: {ND} × {NE} terminals at {pitch} pitch, {l} long, do not fit round the {e} × {d} body.");
+            if (D2 is not null || E2 is not null || PadChamfer is not null)
+            {
+                throw new ArgumentException($"{Kind}: give the Pads one by one, or one centred pad (D2, E2, PadChamfer), not both.");
+            }
+
+            for (int k = 0; k < given.Count; k++)
+            {
+                pads.Add(PadOutline(given[k], k + 1, outlines, joined, hx, hy));
+            }
+
+            for (int k = 0; k < pads.Count; k++)
+            {
+                for (int m = 0; m < k; m++)
+                {
+                    if (Touch(pads[k].Frame, pads[m].Frame))
+                    {
+                        throw new ArgumentException($"{Kind}: pads {m + 1} and {k + 1} overlap or touch.");
+                    }
+                }
+            }
         }
-
-        // The sawn block, from the standoff up; the lead frame is set into its underside.
-        Solid body = Primitives.Box(new Vec3(-hx, -hy, a1), new Vec3(hx, hy, a), name: "body");
-
-        Solid TerminalFor(double edge) => Shapes.NoLeadTerminal(edge - pullBack, l, b, a3, RoundedTerminals);
-        Solid across = TerminalFor(hx), along = d == e ? across : TerminalFor(hy);
-        List<(PackageSide Side, double Offset)> places = NE > 0 ? Shapes.QuadPlaces(ND, NE, pitch) : Shapes.DualPlaces(ND, pitch);
-        List<Solid> pins = [.. places.Select(p => Shapes.Place(p.Side is PackageSide.Left or PackageSide.Right ? across : along, p.Side, p.Offset))];
-
-        Solid? pad = null;
-        if (D2 is Dim padD && E2 is Dim padE)
+        else if (D2 is Dim padD && E2 is Dim padE)
         {
             double pd = ctx.Positive("D2", padD), pe = ctx.Positive("E2", padE);
             double chamfer = ctx.Use("pad chamfer", PadChamfer, 0, "square pad");
-            if (!(pe / 2 < hx - reach) || !(pd / 2 < (NE > 0 ? hy - reach : hy)) || !(chamfer < Math.Min(pd, pe) / 2))
+            bool clear = Terminals is { Count: > 0 }
+                ? pe / 2 < hx && pd / 2 < hy && !outlines.Any(o => Touch(o, Profile.Rect(pe, pd)))
+                : pe / 2 < hx - reach && pd / 2 < (NE > 0 ? hy - reach : hy);
+            if (!clear || !(chamfer < Math.Min(pd, pe) / 2))
             {
                 throw new ArgumentException($"{Kind}: the exposed pad ({pe} × {pd}) must clear the terminals' inner ends.");
             }
@@ -132,13 +256,25 @@ public sealed record FlatNoLead : PackageTemplate
             Profile outline = chamfer > 0
                 ? Profile.Polygon([new(-px, -py), new(px, -py), new(px, py), new(-px + chamfer, py), new(-px, py - chamfer)])
                 : Profile.Rect(pe, pd);
-            pad = Feature.Extrude(outline, Workplane.XY, a3, new ExtrudeOptions(Name: "pad"));
-            body = body.Subtract(pad);
+            pads.Add((outline, outline));
         }
 
-        foreach (Solid pin in pins)
+        // The sawn block, from the standoff up; the lead frame is set into its underside. A pad and
+        // the terminals it joins are cut out together, so no faces of the cuts coincide.
+        Solid body = Primitives.Box(new Vec3(-hx, -hy, a1), new Vec3(hx, hy, a), name: "body");
+        List<Solid> padSolids = [];
+        foreach ((Profile pad, Profile frame) in pads)
         {
-            body = body.Subtract(pin);
+            padSolids.Add(Feature.Extrude(pad, Workplane.XY, a3, new ExtrudeOptions(Name: "pad")));
+            body = body.Subtract(Feature.Extrude(frame, Workplane.XY, a3, new ExtrudeOptions(Name: "pad")));
+        }
+
+        for (int i = 0; i < pins.Count; i++)
+        {
+            if (!joined.Contains(i + 1))
+            {
+                body = body.Subtract(pins[i]);
+            }
         }
 
         Pin1Mark mark = Pin1 ?? Pin1Mark.Dot;
@@ -150,15 +286,159 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         var terminals = new List<TerminalSpec>();
-        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Kind}-{pins.Count}{(pad is null ? "" : "-EP")}");
+        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Kind}-{pins.Count}{(pads.Count == 0 ? "" : "-EP")}");
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
-        if (pad is not null)
+        for (int k = 0; k < padSolids.Count; k++)
         {
-            part = part.Add("pad", pad, ctx.Palette.Tin);
-            terminals.Add(new TerminalSpec((pins.Count + 1).ToString(CultureInfo.InvariantCulture), "pad", "pad"));
+            string padBody = padSolids.Count == 1 ? "pad" : string.Create(CultureInfo.InvariantCulture, $"pad{k + 1}");
+            part = part.Add(padBody, padSolids[k], ctx.Palette.Tin);
+            terminals.Add(new TerminalSpec((pins.Count + k + 1).ToString(CultureInfo.InvariantCulture), padBody, "pad"));
         }
 
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-hx, -hy, 0), new Vec3(hx, hy, a))), terminals);
+    }
+
+    /// <summary>A listed terminal's outline, checked: inside the body, its exit end at the edge (less the pull-back).</summary>
+    private Profile Listed(FlatNoLeadTerminal t, int pin, double hx, double hy, double pullBack)
+    {
+        double x0 = t.X - (t.Width / 2), x1 = t.X + (t.Width / 2), y0 = t.Y - (t.Length / 2), y1 = t.Y + (t.Length / 2);
+
+        // The exit end must reach the edge; within a thousandth it is put exactly on it.
+        (double end, double edge) = t.Exit switch
+        {
+            PackageSide.Left => (x0, -hx + pullBack),
+            PackageSide.Right => (x1, hx - pullBack),
+            PackageSide.Top => (y1, hy - pullBack),
+            _ => (y0, -hy + pullBack),
+        };
+        if (Math.Abs(end - edge) > 1e-3)
+        {
+            throw new ArgumentException($"{Kind}: terminal {pin} exits {t.Exit.ToString().ToLowerInvariant()}, so its end there ({end:0.####}) must be at the body's edge ({edge:0.####}).");
+        }
+
+        switch (t.Exit)
+        {
+            case PackageSide.Left: x0 = edge; break;
+            case PackageSide.Right: x1 = edge; break;
+            case PackageSide.Top: y1 = edge; break;
+            default: y0 = edge; break;
+        }
+
+        if (!(t.Width > 0) || !(t.Length > 0) || !(x1 > x0) || !(y1 > y0) || x0 < -hx - 1e-9 || x1 > hx + 1e-9 || y0 < -hy - 1e-9 || y1 > hy + 1e-9)
+        {
+            throw new ArgumentException($"{Kind}: terminal {pin} ({t.Width} × {t.Length} at {t.X}, {t.Y}) must have a size and lie inside the {2 * hx} × {2 * hy} body.");
+        }
+
+        return Shaped(x0, y0, x1, y1, t.Corners, $"terminal {pin}");
+    }
+
+    /// <summary>
+    /// A listed pad's outline, checked: inside the body, clear of every terminal but those it joins,
+    /// which it must reach. Returns the pad (less the terminals it joins) and the lead frame it is
+    /// one piece with (the pad and those terminals).
+    /// </summary>
+    private (Profile Pad, Profile Frame) PadOutline(FlatNoLeadPad p, int index, List<Profile> terminals, HashSet<int> joined, double hx, double hy)
+    {
+        double x0 = p.X - (p.Width / 2), x1 = p.X + (p.Width / 2), y0 = p.Y - (p.Length / 2), y1 = p.Y + (p.Length / 2);
+        if (!(p.Width > 0) || !(p.Length > 0) || x0 < -hx - 1e-9 || x1 > hx + 1e-9 || y0 < -hy - 1e-9 || y1 > hy + 1e-9)
+        {
+            throw new ArgumentException($"{Kind}: pad {index} ({p.Width} × {p.Length} at {p.X}, {p.Y}) must have a size and lie inside the {2 * hx} × {2 * hy} body.");
+        }
+
+        Profile pad = Shaped(x0, y0, x1, y1, p.Corners, $"pad {index}"), frame = pad;
+        HashSet<int> joins = [.. p.Joins ?? []];
+        foreach (int j in joins)
+        {
+            if (j < 1 || j > terminals.Count)
+            {
+                throw new ArgumentException($"{Kind}: pad {index} joins terminal {j}, but the terminals are numbered 1 to {terminals.Count}.");
+            }
+
+            if (!joined.Add(j))
+            {
+                throw new ArgumentException($"{Kind}: terminal {j} is joined to more than one pad.");
+            }
+
+            if (!Touch(pad, terminals[j - 1]))
+            {
+                throw new ArgumentException($"{Kind}: pad {index} joins terminal {j} but does not reach it.");
+            }
+
+            IReadOnlyList<Profile> rest = Profile.Boolean(pad, terminals[j - 1], ProfileBooleanOp.Subtract);
+            IReadOnlyList<Profile> whole = Profile.Boolean(frame, terminals[j - 1], ProfileBooleanOp.Union);
+            if (rest.Count != 1 || whole.Count != 1)
+            {
+                throw new ArgumentException($"{Kind}: terminal {j} splits pad {index} in two.");
+            }
+
+            (pad, frame) = (rest[0], whole[0]);
+        }
+
+        for (int i = 0; i < terminals.Count; i++)
+        {
+            if (!joins.Contains(i + 1) && Touch(frame, terminals[i]))
+            {
+                throw new ArgumentException($"{Kind}: pad {index} overlaps or touches terminal {i + 1}; list it in the pad's Joins if they are one piece.");
+            }
+        }
+
+        return (pad, frame);
+    }
+
+    /// <summary>The rectangle <paramref name="x0"/>…<paramref name="x1"/> × <paramref name="y0"/>…<paramref name="y1"/> with its corners shaped.</summary>
+    private Profile Shaped(double x0, double y0, double x1, double y1, IReadOnlyList<LandCorner>? corners, string what)
+    {
+        double w = x1 - x0, l = y1 - y0;
+        var centre = new Vec2((x0 + x1) / 2, (y0 + y1) / 2);
+        if (corners is not { Count: > 0 })
+        {
+            return Profile.Rect(w, l, centre);
+        }
+
+        if (corners.Select(c => c.Corner).Distinct().Count() != corners.Count)
+        {
+            throw new ArgumentException($"{Kind}: {what} shapes one corner twice.");
+        }
+
+        foreach (LandCorner c in corners)
+        {
+            double limit = c.Shape == LandCornerShape.Round ? Math.Min(w, l) / 2 : Math.Min(w, l);
+            if (!(c.Size > 0) || !(c.Size < limit))
+            {
+                throw new ArgumentException($"{Kind}: {what}'s {c.Shape.ToString().ToLowerInvariant()} ({c.Size}) must be positive and under {limit:0.###}.");
+            }
+        }
+
+        EdgeTreatment? Treat(PackageCorner corner) => corners.FirstOrDefault(c => c.Corner == corner) is { Shape: not LandCornerShape.Notch } c
+            ? c.Shape == LandCornerShape.Round ? EdgeTreatment.Fillet(c.Size) : EdgeTreatment.Chamfer(c.Size)
+            : null;
+        Profile outline = Profile.Rect(w, l, new CornerSpec(Treat(PackageCorner.BottomLeft), Treat(PackageCorner.BottomRight), Treat(PackageCorner.TopRight), Treat(PackageCorner.TopLeft)), centre);
+        foreach (LandCorner c in corners.Where(c => c.Shape == LandCornerShape.Notch))
+        {
+            Vec2 at = c.Corner switch
+            {
+                PackageCorner.TopLeft => new(x0, y1),
+                PackageCorner.BottomLeft => new(x0, y0),
+                PackageCorner.BottomRight => new(x1, y0),
+                _ => new(x1, y1),
+            };
+            outline = outline.Subtract(Profile.Circle(c.Size, at));
+        }
+
+        return outline;
+    }
+
+    /// <summary>Whether two outlines overlap or come within <see cref="Apart"/> of each other.</summary>
+    private static bool Touch(Profile p, Profile q)
+    {
+        (Vec2 pMin, Vec2 pMax) = p.Bounds;
+        (Vec2 qMin, Vec2 qMax) = q.Bounds;
+        if (pMin.X > qMax.X + Apart || qMin.X > pMax.X + Apart || pMin.Y > qMax.Y + Apart || qMin.Y > pMax.Y + Apart)
+        {
+            return false;
+        }
+
+        return Profile.Boolean(p.Offset(Apart), q, ProfileBooleanOp.Intersect).Count > 0;
     }
 
     /// <summary>

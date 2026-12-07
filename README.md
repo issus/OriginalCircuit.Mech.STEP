@@ -176,7 +176,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | Power tab | `PowerTabPackage.Dpak(3/5)`, `PowerTabPackage.D2pak(3/5/7)` (cut lead, tab terminal) |
 | Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII` |
 | Quad flat | `QuadFlatPack.Lqfp/Tqfp(pins, body, pitch)`, optional exposed pad and index chamfer |
-| No-lead | `FlatNoLead.Qfn(pins, body, pitch)`, `FlatNoLead.Dfn(pins, d, e, pitch)`; pull-back and rounded terminals |
+| No-lead | `FlatNoLead.Qfn(pins, body, pitch)`, `FlatNoLead.Dfn(pins, d, e, pitch)`; pull-back and rounded terminals; terminals and off-centre, multiple or joined pads placed one by one |
 | Land grid | `Lga` with a BGA-named grid (rings, omitted lands), a perimeter row inset from the edge, or explicit lands; moulded block or substrate and cap |
 | Ball grid | `Bga.Fbga/Pbga/FlipChip/Wlcsp`; moulded (sawn or overmoulded cap), lidded or bare-die flip chip, or wafer level; JEDEC-named grids with rings, stagger and omitted or repopulated blocks, or explicit balls |
 | Crystals and oscillators | `CrystalPackage.Oscillator("3225")`, `CrystalPackage.Crystal("5032", pads: 2)` (ceramic base, plated castellations, gold seal ring, metal lid) |

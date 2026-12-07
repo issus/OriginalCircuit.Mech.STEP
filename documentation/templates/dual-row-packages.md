@@ -26,6 +26,7 @@ height.
 | --- | --- |
 | `body` | The moulding |
 | `pin1` … `pinN` | The leads |
+| `pad` | The exposed pad, if there is one |
 
 ## Shared parameters
 
@@ -51,6 +52,9 @@ height.
 | `BottomRound` | | Radius rounding the body's bottom perimeter | Gull-wing half the top round; flat 0 |
 | `CornerRadius` | | Radius of the body's corners seen from above | 0 (square) |
 | `BendRadius` | | Gull-wing bend radius, to the lead's centre line | max(c, 0.1) |
+| `D2` | D2 | Exposed pad length (Y), given together with `E2` | No pad |
+| `E2` | E2 | Exposed pad width (X) | No pad |
+| `PadStandoff` | | Height of the pad's underside above the seating plane | A1: flush with the moulding |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
 | `Name` | | The part name | Per template |
@@ -113,6 +117,26 @@ SotFlatLead sot = SotFlatLead.Sot723() with
 ComponentModel model = sot.Build();
 ```
 
+## Exposed pads
+
+Power packages (TI PowerPAD HSOIC, HTSSOP and MSOP-PowerPAD, EPAD SO-8, PSOP-8) show the lead
+frame's paddle through the underside of an ordinary small-outline body. Give its size as `D2`
+along the rows and `E2` across them: it is centred on the body. It is numbered one past the
+last lead, with function `"pad"`, and the default name gains `-EP`.
+
+The pad is usually flush with the moulding's underside, A1 above the seating plane, so it does
+not touch the plane: its terminal is not seated. Where the drawing has it stand proud, down to
+the seating plane, set `PadStandoff` to the height of its underside (0 on the plane). The pad
+reaches 0.1 into the moulding, or less where the leads leave the body lower.
+
+<!-- example: ProudPadSop -->
+```csharp
+// A TSSOP-20 with a 4.2 x 3.0 exposed pad that stands proud of the moulding, down on the
+// seating plane.
+Sop sop = Sop.Tssop(20) with { Kind = "HTSSOP", D2 = 4.2, E2 = 3.0, PadStandoff = 0 };
+ComponentModel model = sop.Build();
+```
+
 ## What the build rejects
 
 - E not larger than E1.
@@ -120,3 +144,5 @@ ComponentModel model = sot.Build();
 - Leads on the top or bottom side.
 - Neither `PinsPerSide` nor `Leads`.
 - A gull-wing lead too long to fit: its foot shortened below half of what it needs.
+- An exposed pad as long as the body or as wide as it (with flat leads, reaching their inner
+  ends), or with its underside below the seating plane or above the moulding's.
