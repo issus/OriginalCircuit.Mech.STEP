@@ -138,4 +138,14 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel ChipLedPreset()
+    {
+        // example: ChipLedPreset
+        // A diffused 0805 chip LED with a cathode dot on its lens.
+        ChipLed led = ChipLed.Standard("0805") with { Fill = LedFill.Diffused, TopMark = ChipLedTopMark.Dot };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
 }

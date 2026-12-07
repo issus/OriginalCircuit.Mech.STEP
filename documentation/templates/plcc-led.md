@@ -197,5 +197,6 @@ ComponentModel model = led.Build();
 - Domed lenses: the fill is flat, flush with the top or below it.
 - The die, bond wires and the lead frame inside the cavity; renders do not show through the fill.
 - Drafted outer walls: the housing's sides are vertical, as on sawn EMC parts.
-- Side-emitting and reverse-mount (through-board) LEDs, and ceramic high-power packages (3535,
-  5050 ceramic) with a separate thermal pad on a ceramic substrate.
+- Side-emitting and reverse-mount (through-board) moulded LEDs, and ceramic high-power packages
+  (3535, 5050 ceramic) with a separate thermal pad on a ceramic substrate. Chip LEDs mounted
+  these ways are covered by [`ChipLed`](chip-led.md).
