@@ -92,9 +92,20 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         double hx = e / 2, hy = d / 2, reach = pullBack + l;
-        bool fitsLeft = ((ND - 1) * pitch / 2) + (b / 2) < hy - (NE > 0 ? reach : 0);
-        bool fitsTop = NE == 0 || ((NE - 1) * pitch / 2) + (b / 2) < hx - reach;
-        if (!fitsLeft || !fitsTop || !(reach < Math.Min(hx, NE > 0 ? hy : hx)))
+        // Each row must fit its own side, and opposite rows' inner ends must not meet. On a quad, a
+        // side row (|y| ≤ yL, reaching in to x = −hx + reach) and an end row (|x| ≤ xT, reaching in
+        // to y = hy − reach) can only cross at a corner, and only if each runs past the other's
+        // inner ends: the corner is clear when either stops short. A small oblong part (3 × 2,
+        // 4 × 4 at 0.4) has side rows that run past the end rows' inner ends, but its end rows stop
+        // well short of the side rows'.
+        double yL = ((ND - 1) * pitch / 2) + (b / 2), xT = ((NE - 1) * pitch / 2) + (b / 2);
+        bool fits = yL < hy && reach < hx;
+        if (NE > 0)
+        {
+            fits = fits && xT < hx && reach < hy && (yL < hy - reach || xT < hx - reach);
+        }
+
+        if (!fits)
         {
             throw new ArgumentException($"{Kind}: {ND} × {NE} terminals at {pitch} pitch, {l} long, do not fit round the {e} × {d} body.");
         }
@@ -402,8 +413,12 @@ public sealed record Lga : PackageTemplate
             l = ctx.Positive("L", L ?? throw new ArgumentException("LGA: perimeter lands need their length (L)."));
         double inset = ctx.Use("edge inset", EdgeInset, 0.10, "lands stop short of the sawn edge");
         double reach = inset + l;
-        if (ND < 0 || NE < 0 || (ND > 0 && !(((ND - 1) * pitch / 2) + (b / 2) < hy - (NE > 0 ? reach : inset)))
-            || (NE > 0 && !(((NE - 1) * pitch / 2) + (b / 2) < hx - (ND > 0 ? reach : inset))))
+        // As on a QFN: each row fits its own side inside the inset, opposite rows' inner ends do not
+        // meet, and a side row and an end row clear each other at the corners if either stops short
+        // of the other's inner ends.
+        double yL = ((ND - 1) * pitch / 2) + (b / 2), xT = ((NE - 1) * pitch / 2) + (b / 2);
+        if (ND < 0 || NE < 0 || (ND > 0 && !(yL < hy - inset && reach < hx)) || (NE > 0 && !(xT < hx - inset && reach < hy))
+            || (ND > 0 && NE > 0 && !(yL < hy - reach || xT < hx - reach)))
         {
             throw new ArgumentException($"LGA: {ND} × {NE} perimeter lands at {pitch} pitch do not fit the body.");
         }
