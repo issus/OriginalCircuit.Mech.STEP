@@ -1160,4 +1160,136 @@ internal static class DocumentationExamples
         // end example
         return model;
     }
+
+    public static ComponentModel ChipLed0603()
+    {
+        // example: ChipLed0603
+        // A 0603 chip LED from its drawing: castellated ends, a clear lens 1.10 long at its base,
+        // and the cathode's underside termination drawn with a tab toward the middle.
+        var led = new ChipLed
+        {
+            Name = "LEDC1608X80",
+            Mounting = ChipLedMounting.Top,
+            L = Dim.Range(1.50, 1.70, 1.60),
+            W = Dim.Range(0.70, 0.90, 0.80),
+            A = Dim.Range(0.70, 0.90, 0.80),
+            SubstrateThickness = 0.28,
+            TerminalLength = Dim.Range(0.30, 0.50, 0.40),
+            TopTerminalLength = 0.40,
+            NotchDiameter = 0.30,
+            CoatThickness = 0.03,
+            Lens = ChipLedLens.Block,
+            LensLength = 1.10,
+            LensTopLength = 0.95,
+            LensWidth = 0.80,
+            LensRound = 0.10,
+            Fill = LedFill.Clear,
+            TopMark = ChipLedTopMark.None,
+            BottomMark = ChipLedBottomMark.Tab,
+            BottomMarkSize = 0.25,
+            AnodeFirst = false,
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipLed0805()
+    {
+        // example: ChipLed0805
+        // A 2.0 x 1.25 chip LED from its drawing, numbered as its maker numbers it: pin 1 the
+        // anode. Plain ends, a clear lens 1.3 long at its base and 1.2 at its top, a band across
+        // the lens at the cathode end and a triangle underneath pointing to the cathode.
+        var led = new ChipLed
+        {
+            Name = "LEDC2012X75",
+            Mounting = ChipLedMounting.Top,
+            L = Dim.Range(1.90, 2.10, 2.00),
+            W = Dim.Range(1.15, 1.35, 1.25),
+            A = Dim.Range(0.65, 0.85, 0.75),
+            SubstrateThickness = 0.25,
+            TerminalLength = Dim.Range(0.30, 0.50, 0.40),
+            TopTerminalLength = 0.40,
+            NotchDiameter = 0,
+            CoatThickness = 0.03,
+            Lens = ChipLedLens.Block,
+            LensLength = 1.30,
+            LensTopLength = 1.20,
+            LensWidth = 1.25,
+            LensRound = 0.03,
+            Fill = LedFill.Clear,
+            TopMark = ChipLedTopMark.Band,
+            TopMarkSize = 0.13,
+            BottomMark = ChipLedBottomMark.Triangle,
+            BottomMarkSize = 0.50,
+            AnodeFirst = true,
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipLedReverse()
+    {
+        // example: ChipLedReverse
+        // A reverse-mount chip LED from its drawing: the lens goes down through a hole in the
+        // board, and the part solders by the terminations on its lens face.
+        var led = new ChipLed
+        {
+            Name = "LEDC3412X110-RV",
+            Mounting = ChipLedMounting.Reverse,
+            L = Dim.Range(3.30, 3.50, 3.40),
+            W = Dim.Range(1.15, 1.35, 1.25),
+            A = Dim.Range(1.00, 1.20, 1.10),
+            SubstrateThickness = 0.30,
+            TerminalLength = Dim.Range(0.35, 0.65, 0.50),
+            TopTerminalLength = Dim.Range(0.35, 0.65, 0.50),
+            NotchDiameter = 0,
+            CoatThickness = 0.03,
+            Lens = ChipLedLens.Block,
+            LensLength = 1.20,
+            LensTopLength = 1.10,
+            LensWidth = 1.25,
+            LensRound = 0.05,
+            Fill = LedFill.Clear,
+            TopMark = ChipLedTopMark.None,
+            BottomMark = ChipLedBottomMark.Bar,
+            BottomMarkSize = 0.20,
+            AnodeFirst = false,
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipLedRightAngle()
+    {
+        // example: ChipLedRightAngle
+        // A right-angle chip LED from its drawing: a 3.2 x 1.0 substrate standing on its edge,
+        // a clear domed lens 2.6 long on its face, shining along the board.
+        var led = new ChipLed
+        {
+            Name = "LEDC3210X150-RA",
+            Mounting = ChipLedMounting.RightAngle,
+            L = Dim.Range(3.10, 3.30, 3.20),
+            W = Dim.Range(0.90, 1.10, 1.00),
+            A = Dim.Range(1.40, 1.60, 1.50),
+            SubstrateThickness = 0.50,
+            TerminalLength = 0.30,
+            TopTerminalLength = 0.30,
+            NotchDiameter = 0,
+            CoatThickness = 0.03,
+            Lens = ChipLedLens.Dome,
+            LensLength = 2.60,
+            LensWidth = 1.00,
+            Fill = LedFill.Clear,
+            TopMark = ChipLedTopMark.None,
+            BottomMark = ChipLedBottomMark.Bar,
+            BottomMarkSize = 0.15,
+            AnodeFirst = false,
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
 }

@@ -180,7 +180,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | Land grid | `Lga` with a BGA-named grid (rings, omitted lands), a perimeter row inset from the edge, or explicit lands; moulded block or substrate and cap |
 | Ball grid | `Bga.Fbga/Pbga/FlipChip/Wlcsp`; moulded (sawn or overmoulded cap), lidded or bare-die flip chip, or wafer level; JEDEC-named grids with rings, stagger and omitted or repopulated blocks, or explicit balls |
 | Crystals and oscillators | `CrystalPackage.Oscillator("3225")`, `CrystalPackage.Crystal("5032", pads: 2)` (ceramic base, plated castellations, gold seal ring, metal lid) |
-| LEDs | `PlccLed.Standard("2835")` (2835, 3030, 3528, 5050): moulded housing, reflector cavity with phosphor or silicone fill, flat pads of any outline or folded J-leads, cut-corner or dot polarity mark |
+| LEDs | `PlccLed.Standard("2835")` (2835, 3030, 3528, 5050): moulded housing, reflector cavity with phosphor or silicone fill, flat pads of any outline or folded J-leads, cut-corner or dot polarity mark; `ChipLed.Standard("0603")` (0603, 0805, 1206): castellated wrap-round terminations under a block or domed lens, mounted top-emitting, reverse through the board or right-angle |
 
 `ComponentBuilder.Custom` wraps a body you model yourself in the same checks.
 
