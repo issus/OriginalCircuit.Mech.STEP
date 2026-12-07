@@ -13,7 +13,7 @@ the shared parameters, the lead shape and the ways of placing leads.
 | `Form` | `LeadForm.GullWing` |
 | `Draft` | 7° |
 | `Pin1` | `Pin1Mark.Dimple` |
-| `Name` | `SOIC-{pins}` |
+| `Name` | `SOIC-{pins}`, with `-EP` if there is an exposed pad |
 
 Every other parameter is as in the [shared table](dual-row-packages.md#shared-parameters).
 
@@ -54,8 +54,47 @@ var soic = new Soic
 ComponentModel model = soic.Build();
 ```
 
+## Full parameter set: exposed pad
+
+An exposed pad (PowerPAD, EPAD, PSOP) is `D2` × `E2`, centred, and numbered one past the last
+lead. See [exposed pads](dual-row-packages.md#exposed-pads).
+
+![A PowerPAD SOIC-8 from six views](images/soic8-ep.png)
+
+<!-- example: Soic8ExposedPad -->
+```csharp
+// A PowerPAD SOIC-8 (HSOIC-8) from its drawing: an ordinary gull-wing SOIC-8 with the lead
+// frame's paddle showing through the underside, flush with the moulding. The pad is pin 9.
+var soic = new Soic
+{
+    Name = "HSOIC-8-EP",
+    PinsPerSide = 4,
+    D = Dim.Range(4.80, 5.00, 4.90),
+    E1 = Dim.Range(3.80, 4.00, 3.90),
+    E = Dim.Range(5.80, 6.20, 6.00),
+    A = 1.70,
+    A1 = Dim.Range(0.00, 0.15, 0.075),
+    Pitch = 1.27,
+    LeadWidth = Dim.Range(0.31, 0.51, 0.41),
+    LeadThickness = Dim.Range(0.10, 0.25, 0.175),
+    L = Dim.Range(0.40, 1.27, 0.635),
+    D2 = Dim.Range(2.50, 3.10, 2.80),
+    E2 = Dim.Range(2.00, 2.60, 2.30),
+    PadStandoff = Dim.Range(0.00, 0.15, 0.075),   // flush with the moulding: the same as A1
+    Form = LeadForm.GullWing,
+    Draft = 7,
+    ExitHeight = 0.75,
+    TopRound = 0.10,
+    BottomRound = 0.05,
+    CornerRadius = 0,
+    BendRadius = 0.20,
+    Pin1 = Pin1Mark.Dimple,
+    Pin1Diameter = 0.70,
+};
+ComponentModel model = soic.Build();
+```
+
 ## Not yet inputtable
 
-- No exposed pad (SOIC-8-EP).
 - No pin-1 edge bevel (JEDEC h × 45°).
 - Every lead shares one foot length L.

@@ -1403,4 +1403,157 @@ internal static class DocumentationExamples
         // end example
         return model;
     }
+
+    public static ComponentModel PowerDfnPads()
+    {
+        // example: PowerDfnPads
+        // A 2 x 2 power MOSFET (PQFN 2x2) from its drawing: six terminals, an off-centre drain pad
+        // with a pin-1 chamfer, and a source strip between pins 3 and 4. The pads are entered as
+        // seen from above and numbered after the terminals: 7 the drain, 8 the source strip.
+        var dfn = new FlatNoLead
+        {
+            Name = "PQFN-6-2X2",
+            Kind = "PQFN",
+            ND = 3,
+            NE = 0,
+            D = Dim.Range(1.90, 2.10, 2.00),
+            E = Dim.Range(1.90, 2.10, 2.00),
+            A = Dim.Range(0.80, 1.00, 0.90),
+            A1 = Dim.Range(0.00, 0.05, 0.02),
+            A3 = 0.203,
+            Pitch = 0.65,
+            LeadWidth = Dim.Range(0.25, 0.35, 0.30),
+            L = Dim.Range(0.20, 0.30, 0.25),
+            Pads =
+            [
+                new FlatNoLeadPad(0, 0.28, 1.20, 1.00)
+                {
+                    Corners = [new LandCorner(PackageCorner.TopLeft, LandCornerShape.Chamfer, 0.15)],
+                },
+                new FlatNoLeadPad(0, -0.735, 0.785, 0.23),
+            ],
+            PullBack = 0,
+            RoundedTerminals = false,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.30,
+        };
+        ComponentModel model = dfn.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel JoinedPadDfn()
+    {
+        // example: JoinedPadDfn
+        // A 2 x 2 MOSFET (U-DFN2020-6 Type E) from its drawing: a drain band one piece with
+        // terminals 1, 2, 5 and 6, notched between them at each end, and a source strip beside the
+        // gate (3) and source (4) terminals. Terminals 1, 2, 5 and 6 are shorter than 3 and 4, so
+        // every terminal is placed.
+        var dfn = new FlatNoLead
+        {
+            Name = "U-DFN2020-6-E",
+            Kind = "DFN",
+            D = Dim.Range(1.95, 2.05, 2.00),
+            E = Dim.Range(1.95, 2.05, 2.00),
+            A = Dim.Range(0.57, 0.63, 0.60),
+            A1 = Dim.Range(0.00, 0.05, 0.03),
+            A3 = 0.15,
+            Terminals =
+            [
+                new FlatNoLeadTerminal(PackageSide.Left, -0.875, 0.65, 0.25, 0.30),   // 1, drain
+                new FlatNoLeadTerminal(PackageSide.Left, -0.875, 0, 0.25, 0.30),      // 2, drain
+                new FlatNoLeadTerminal(PackageSide.Left, -0.85, -0.65, 0.30, 0.30),   // 3, gate
+                new FlatNoLeadTerminal(PackageSide.Right, 0.85, -0.65, 0.30, 0.30),   // 4, source
+                new FlatNoLeadTerminal(PackageSide.Right, 0.875, 0, 0.25, 0.30),      // 5, drain
+                new FlatNoLeadTerminal(PackageSide.Right, 0.875, 0.65, 0.25, 0.30),   // 6, drain
+            ],
+            Pads =
+            [
+                new FlatNoLeadPad(0, 0.325, 1.50, 0.95) { Joins = [1, 2, 5, 6] },   // 7, the drain band
+                new FlatNoLeadPad(0.04, -0.65, 0.87, 0.235),                        // 8, the source strip
+            ],
+            PullBack = 0,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.25,
+        };
+        ComponentModel model = dfn.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel PlacedTerminalsDfn()
+    {
+        // example: PlacedTerminalsDfn
+        // A 2 x 3 synchronous buck (V-DFN3020-13) from its drawing, seen from above: a large VIN
+        // terminal (1, notched R0.15 at its inner top corner) and a GND terminal (8) at the top of
+        // each side, three small terminals below each, and the switch-node strip (9) running out to
+        // the top end between them.
+        var dfn = new FlatNoLead
+        {
+            Name = "V-DFN3020-13",
+            Kind = "DFN",
+            D = 3.00,
+            E = 2.00,
+            A = Dim.Range(0.80, 0.90, 0.85),
+            A1 = Dim.Range(0.00, 0.05, 0.02),
+            A3 = 0.203,
+            Terminals =
+            [
+                new FlatNoLeadTerminal(PackageSide.Left, -0.70, 0.6625, 0.60, 1.375)
+                {
+                    Corners = [new LandCorner(PackageCorner.TopRight, LandCornerShape.Notch, 0.15)],
+                },
+                new FlatNoLeadTerminal(PackageSide.Left, -0.80, -0.375, 0.40, 0.20),
+                new FlatNoLeadTerminal(PackageSide.Left, -0.80, -0.825, 0.40, 0.20),
+                new FlatNoLeadTerminal(PackageSide.Left, -0.80, -1.275, 0.40, 0.20),
+                new FlatNoLeadTerminal(PackageSide.Right, 0.80, -1.275, 0.40, 0.20),
+                new FlatNoLeadTerminal(PackageSide.Right, 0.80, -0.825, 0.40, 0.20),
+                new FlatNoLeadTerminal(PackageSide.Right, 0.80, -0.375, 0.40, 0.20),
+                new FlatNoLeadTerminal(PackageSide.Right, 0.70, 0.6625, 0.60, 1.375),
+                new FlatNoLeadTerminal(PackageSide.Top, 0, 0.7375, 0.20, 1.525),
+            ],
+            PullBack = 0,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.23,
+        };
+        ComponentModel model = dfn.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel Soic8ExposedPad()
+    {
+        // example: Soic8ExposedPad
+        // A PowerPAD SOIC-8 (HSOIC-8) from its drawing: an ordinary gull-wing SOIC-8 with the lead
+        // frame's paddle showing through the underside, flush with the moulding. The pad is pin 9.
+        var soic = new Soic
+        {
+            Name = "HSOIC-8-EP",
+            PinsPerSide = 4,
+            D = Dim.Range(4.80, 5.00, 4.90),
+            E1 = Dim.Range(3.80, 4.00, 3.90),
+            E = Dim.Range(5.80, 6.20, 6.00),
+            A = 1.70,
+            A1 = Dim.Range(0.00, 0.15, 0.075),
+            Pitch = 1.27,
+            LeadWidth = Dim.Range(0.31, 0.51, 0.41),
+            LeadThickness = Dim.Range(0.10, 0.25, 0.175),
+            L = Dim.Range(0.40, 1.27, 0.635),
+            D2 = Dim.Range(2.50, 3.10, 2.80),
+            E2 = Dim.Range(2.00, 2.60, 2.30),
+            PadStandoff = Dim.Range(0.00, 0.15, 0.075),   // flush with the moulding: the same as A1
+            Form = LeadForm.GullWing,
+            Draft = 7,
+            ExitHeight = 0.75,
+            TopRound = 0.10,
+            BottomRound = 0.05,
+            CornerRadius = 0,
+            BendRadius = 0.20,
+            Pin1 = Pin1Mark.Dimple,
+            Pin1Diameter = 0.70,
+        };
+        ComponentModel model = soic.Build();
+        // end example
+        return model;
+    }
 }

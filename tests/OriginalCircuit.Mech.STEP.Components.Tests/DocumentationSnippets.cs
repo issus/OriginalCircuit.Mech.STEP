@@ -148,4 +148,15 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel ProudPadSop()
+    {
+        // example: ProudPadSop
+        // A TSSOP-20 with a 4.2 x 3.0 exposed pad that stands proud of the moulding, down on the
+        // seating plane.
+        Sop sop = Sop.Tssop(20) with { Kind = "HTSSOP", D2 = 4.2, E2 = 3.0, PadStandoff = 0 };
+        ComponentModel model = sop.Build();
+        // end example
+        return model;
+    }
 }

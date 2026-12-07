@@ -2,7 +2,9 @@
 
 Flat no-lead packages (QFN, DFN, SON; JEDEC MO-220 and MO-229). A sawn moulded block has its
 lead frame's terminals flush in the underside round the edge, usually with an exposed pad in
-the middle. With `NE = 0` the terminals are on the left and right only (DFN or SON).
+the middle. With `NE = 0` the terminals are on the left and right only (DFN or SON). For
+irregular parts, such as power MOSFETs and synchronous bucks, the terminals and the pads can be
+placed one by one.
 
 ![A QFN-32 from six views](images/qfn32.png)
 
@@ -11,34 +13,37 @@ the middle. With `NE = 0` the terminals are on the left and right only (DFN or S
 The symbols follow the JEDEC drawings. D (body length) and D2 run along Y, and E and E2 run
 along X. `ND` terminals sit on each of the left and right sides, and `NE` on the top and
 bottom. Pin 1 is at the top of the left side. Pins run down the left, along the bottom, up the
-right and back along the top. The exposed pad is one past the last, with function `"pad"`.
+right and back along the top. The exposed pads are numbered on from the last, with function
+`"pad"`.
 
 | Body | Contents |
 | --- | --- |
-| `body` | The moulding, with the terminals and pad set into its underside |
+| `body` | The moulding, with the terminals and pads set into its underside |
 | `pin1` … `pinN` | The terminals: `L` long, `LeadWidth` wide, A3 thick |
-| `pad` | The exposed pad |
+| `pad` | The exposed pad; with more than one, `pad1`, `pad2`, … |
 
 ## Parameters
 
 | Property | Symbol | Meaning | If omitted |
 | --- | --- | --- | --- |
 | `Kind` | | The family name: `"QFN"`, `"DFN"`, `"SON"`, `"VQFN"`, … | `"QFN"` |
-| `ND` | | Terminals on each of the left and right sides | Required |
+| `ND` | | Terminals on each of the left and right sides | Required unless `Terminals` is given |
 | `NE` | | Terminals on each of the top and bottom sides; 0 for a DFN | 0 |
+| `Terminals` | | Every terminal placed explicitly, in pin order (see below); in place of `ND`, `NE`, `Pitch`, `LeadWidth` and `L` | None |
 | `D` | D | Body length (Y) | Required |
 | `E` | E | Body width (X) | Required |
 | `A` | A | Height | Required |
 | `A1` | A1 | How far the terminals stand proud of the moulding's underside | 0.02 |
 | `A3` | A3 | Lead frame thickness | min(0.20, 0.4 A) |
-| `Pitch` | e | Terminal pitch | Required |
-| `LeadWidth` | b | Terminal width | Required |
-| `L` | L | Terminal length, in from its outer end | Required |
+| `Pitch` | e | Terminal pitch | Required with `ND` |
+| `LeadWidth` | b | Terminal width | Required with `ND` |
+| `L` | L | Terminal length, in from its outer end | Required with `ND` |
 | `D2` | D2 | Exposed pad length (Y), given together with `E2` | No pad |
 | `E2` | E2 | Exposed pad width (X) | No pad |
 | `PadChamfer` | | Chamfer on the pad's pin-1 corner | 0 (square) |
+| `Pads` | | Exposed pads placed explicitly (see below); in place of `D2`, `E2` and `PadChamfer` | None |
 | `PullBack` | | How far the terminals stop short of the body's edge | 0 (flush with the sides) |
-| `RoundedTerminals` | | Whether the terminals' inner ends are half round | `false` |
+| `RoundedTerminals` | | Whether the terminals' inner ends are half round (not with `Terminals`) | `false` |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.5, 0.15 × min(E, D)) |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
@@ -52,6 +57,33 @@ right and back along the top. The exposed pad is one past the last, with functio
 
 Standard pitches are 0.40, 0.50, 0.65, 0.80 and 0.95. The presets choose the terminal width to
 suit the pitch.
+
+## Pads placed one by one
+
+`Pads` lists the exposed pads, numbered after the terminals in list order. Each
+`FlatNoLeadPad(X, Y, Width, Length)` is a rectangle centred at (X, Y) from the body's centre,
+`Width` along X and `Length` along Y, as seen from above. A drawing's bottom view is mirrored
+left to right. Each pad can have:
+
+- `Corners`: shaped corners, each a `LandCorner(corner, shape, size)`. The corner is a
+  `PackageCorner` (`TopLeft` is −X, +Y). The shape is `LandCornerShape.Chamfer` (bevelled `size`
+  along each side), `Round` (radius `size`) or `Notch` (a quarter circle of radius `size`,
+  centred on the corner, cut out).
+- `Joins`: the terminals, by number, that are one piece of lead frame with the pad, such as a
+  drain paddle that runs out as leads. The pad must reach each of them. Where it is drawn over
+  them, it is cut back to them. The pad and each terminal stay separate bodies, so each terminal
+  keeps its own contact.
+
+Every pad must lie inside the body and clear every terminal it does not join, and every other
+pad.
+
+## Terminals placed one by one
+
+`Terminals` lists every terminal, in pin order, for parts whose terminals differ in size or
+pitch. Each `FlatNoLeadTerminal(Exit, X, Y, Width, Length)` is a rectangle centred at (X, Y),
+`Width` along X and `Length` along Y, as seen from above. `Exit` is the side it runs out to: its
+end there must be at the body's edge, less `PullBack`. Within 0.001, it is put exactly on the
+edge. A terminal can have shaped `Corners`, as a pad can. Terminals must not overlap or touch.
 
 ## Full parameter set: QFN
 
@@ -113,9 +145,129 @@ var dfn = new FlatNoLead
 ComponentModel model = dfn.Build();
 ```
 
+## Full parameter set: off-centre pads
+
+![A PQFN 2 x 2 power MOSFET with an off-centre drain pad and a source strip, from six views](images/dfn-power-pads.png)
+
+<!-- example: PowerDfnPads -->
+```csharp
+// A 2 x 2 power MOSFET (PQFN 2x2) from its drawing: six terminals, an off-centre drain pad
+// with a pin-1 chamfer, and a source strip between pins 3 and 4. The pads are entered as
+// seen from above and numbered after the terminals: 7 the drain, 8 the source strip.
+var dfn = new FlatNoLead
+{
+    Name = "PQFN-6-2X2",
+    Kind = "PQFN",
+    ND = 3,
+    NE = 0,
+    D = Dim.Range(1.90, 2.10, 2.00),
+    E = Dim.Range(1.90, 2.10, 2.00),
+    A = Dim.Range(0.80, 1.00, 0.90),
+    A1 = Dim.Range(0.00, 0.05, 0.02),
+    A3 = 0.203,
+    Pitch = 0.65,
+    LeadWidth = Dim.Range(0.25, 0.35, 0.30),
+    L = Dim.Range(0.20, 0.30, 0.25),
+    Pads =
+    [
+        new FlatNoLeadPad(0, 0.28, 1.20, 1.00)
+        {
+            Corners = [new LandCorner(PackageCorner.TopLeft, LandCornerShape.Chamfer, 0.15)],
+        },
+        new FlatNoLeadPad(0, -0.735, 0.785, 0.23),
+    ],
+    PullBack = 0,
+    RoundedTerminals = false,
+    Pin1 = Pin1Mark.Dot,
+    Pin1Diameter = 0.30,
+};
+ComponentModel model = dfn.Build();
+```
+
+## Full parameter set: a pad joined to terminals
+
+![A U-DFN2020-6 Type E with a drain band joined to four terminals, from six views](images/dfn-joined-pad.png)
+
+<!-- example: JoinedPadDfn -->
+```csharp
+// A 2 x 2 MOSFET (U-DFN2020-6 Type E) from its drawing: a drain band one piece with
+// terminals 1, 2, 5 and 6, notched between them at each end, and a source strip beside the
+// gate (3) and source (4) terminals. Terminals 1, 2, 5 and 6 are shorter than 3 and 4, so
+// every terminal is placed.
+var dfn = new FlatNoLead
+{
+    Name = "U-DFN2020-6-E",
+    Kind = "DFN",
+    D = Dim.Range(1.95, 2.05, 2.00),
+    E = Dim.Range(1.95, 2.05, 2.00),
+    A = Dim.Range(0.57, 0.63, 0.60),
+    A1 = Dim.Range(0.00, 0.05, 0.03),
+    A3 = 0.15,
+    Terminals =
+    [
+        new FlatNoLeadTerminal(PackageSide.Left, -0.875, 0.65, 0.25, 0.30),   // 1, drain
+        new FlatNoLeadTerminal(PackageSide.Left, -0.875, 0, 0.25, 0.30),      // 2, drain
+        new FlatNoLeadTerminal(PackageSide.Left, -0.85, -0.65, 0.30, 0.30),   // 3, gate
+        new FlatNoLeadTerminal(PackageSide.Right, 0.85, -0.65, 0.30, 0.30),   // 4, source
+        new FlatNoLeadTerminal(PackageSide.Right, 0.875, 0, 0.25, 0.30),      // 5, drain
+        new FlatNoLeadTerminal(PackageSide.Right, 0.875, 0.65, 0.25, 0.30),   // 6, drain
+    ],
+    Pads =
+    [
+        new FlatNoLeadPad(0, 0.325, 1.50, 0.95) { Joins = [1, 2, 5, 6] },   // 7, the drain band
+        new FlatNoLeadPad(0.04, -0.65, 0.87, 0.235),                        // 8, the source strip
+    ],
+    PullBack = 0,
+    Pin1 = Pin1Mark.Dot,
+    Pin1Diameter = 0.25,
+};
+ComponentModel model = dfn.Build();
+```
+
+## Full parameter set: terminals placed one by one
+
+![A V-DFN3020-13 buck regulator with mixed terminals, from six views](images/dfn-placed-terminals.png)
+
+<!-- example: PlacedTerminalsDfn -->
+```csharp
+// A 2 x 3 synchronous buck (V-DFN3020-13) from its drawing, seen from above: a large VIN
+// terminal (1, notched R0.15 at its inner top corner) and a GND terminal (8) at the top of
+// each side, three small terminals below each, and the switch-node strip (9) running out to
+// the top end between them.
+var dfn = new FlatNoLead
+{
+    Name = "V-DFN3020-13",
+    Kind = "DFN",
+    D = 3.00,
+    E = 2.00,
+    A = Dim.Range(0.80, 0.90, 0.85),
+    A1 = Dim.Range(0.00, 0.05, 0.02),
+    A3 = 0.203,
+    Terminals =
+    [
+        new FlatNoLeadTerminal(PackageSide.Left, -0.70, 0.6625, 0.60, 1.375)
+        {
+            Corners = [new LandCorner(PackageCorner.TopRight, LandCornerShape.Notch, 0.15)],
+        },
+        new FlatNoLeadTerminal(PackageSide.Left, -0.80, -0.375, 0.40, 0.20),
+        new FlatNoLeadTerminal(PackageSide.Left, -0.80, -0.825, 0.40, 0.20),
+        new FlatNoLeadTerminal(PackageSide.Left, -0.80, -1.275, 0.40, 0.20),
+        new FlatNoLeadTerminal(PackageSide.Right, 0.80, -1.275, 0.40, 0.20),
+        new FlatNoLeadTerminal(PackageSide.Right, 0.80, -0.825, 0.40, 0.20),
+        new FlatNoLeadTerminal(PackageSide.Right, 0.80, -0.375, 0.40, 0.20),
+        new FlatNoLeadTerminal(PackageSide.Right, 0.70, 0.6625, 0.60, 1.375),
+        new FlatNoLeadTerminal(PackageSide.Top, 0, 0.7375, 0.20, 1.525),
+    ],
+    PullBack = 0,
+    Pin1 = Pin1Mark.Dot,
+    Pin1Diameter = 0.23,
+};
+ComponentModel model = dfn.Build();
+```
+
 ## What the build rejects
 
-- `ND` below 1 or `NE` below 0.
+- `ND` below 1 or `NE` below 0, or `ND` or `NE` given with `Terminals`.
 - A3 not thicker than A1, or as thick as A.
 - Terminals that do not fit round the body at the pitch, or reach past its centre.
 - On a QFN, corner terminals that cross: a side row and an end row clash only if each runs
@@ -123,9 +275,15 @@ ComponentModel model = dfn.Build();
   (a 3 × 2 WQFN-16, say) builds.
 - An exposed pad that does not clear the terminals' inner ends, or a pad chamfer of half the
   pad or more.
+- Listed terminals outside the body, short of their exit edge, or overlapping or touching.
+- Listed pads outside the body, overlapping or touching a terminal they do not join or another
+  pad, not reaching a terminal they join, or split in two by it. Joins to a terminal that does
+  not exist, or to one already joined to another pad. Pads given with `D2` and `E2`.
+- A corner shaped twice, or a chamfer or notch as large as the shorter side, or a round as
+  large as half of it.
 
 ## Not yet inputtable
 
-- Terminals cannot be left out, widened individually or placed explicitly.
-- One centred exposed pad only: no offset pad or multiple pads.
 - No side-wettable flank step.
+- Terminals and pads are rectangles with shaped corners; no other outlines.
+- Leads that stand out of the moulding's sides (PowerPAK, LFPAK).
