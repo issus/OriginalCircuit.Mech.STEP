@@ -95,6 +95,9 @@ public sealed record Palette
     /// <summary>A diffused (milky) silicone fill in an LED's reflector cavity.</summary>
     public Appearance DiffusedLens { get; init; } = Appearance.FromHex("#E9ECEA", "diffused silicone");
 
+    /// <summary>The laminate substrate of a chip LED.</summary>
+    public Appearance LedSubstrate { get; init; } = Appearance.FromHex("#EFE9D8", "white laminate");
+
     /// <summary>A printed cathode mark on an LED: green, so it shows on a white housing.</summary>
     public Appearance CathodeMark { get; init; } = Appearance.FromHex("#2E8B57", "cathode mark");
 }
