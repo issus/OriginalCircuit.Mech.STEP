@@ -64,6 +64,8 @@ var parts = new List<PackageTemplate>
     CrystalPackage.Oscillator("3225"),
     PlccLed.Standard("2835"),
     PlccLed.Standard("5050"),
+    ChipLed.Standard("0603"),
+    ChipLed.Standard("1206") with { Mounting = ChipLedMounting.RightAngle, Lens = ChipLedLens.Dome },
 };
 
 // ---------------------------------------------------------------------------
