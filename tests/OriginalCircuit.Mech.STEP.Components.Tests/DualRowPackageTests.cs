@@ -131,6 +131,27 @@ public sealed class DualRowPackageTests
     }
 
     [Fact]
+    public void Sot23s_whose_leads_are_symmetric_mark_pin1_on_the_body()
+    {
+        static bool Marked(ComponentModel m) => m.Body("body").Faces.Any(f => f.Lineage?.Feature is "pin1" or "pin1dot");
+
+        // Six or eight leads, or four equal ones, look the same turned half a turn: only a mark finds pin 1.
+        Assert.True(Marked(Checks.AssertClean(Sot23.Standard(6).Build())));
+        Assert.True(Marked(Checks.AssertClean(Sot23.Standard(8).Build())));
+        Assert.True(Marked(Checks.AssertClean(Sot23.Sc70(6).Build())));
+        Assert.True(Marked((Sot23.Standard(6) with { Omit = [2, 5] }).Build()));
+
+        // Three or five leads show which end pin 1 is at.
+        Assert.False(Marked(Sot23.Standard(3).Build()));
+        Assert.False(Marked(Sot23.Standard(5).Build()));
+        Assert.False(Marked(Sot23.Sc70(5).Build()));
+
+        // A wider lead tells them apart too, and Pin1 still overrides the default.
+        Assert.False(Marked((Sot23.Standard(6) with { PinWidths = new Dictionary<int, Dim> { [1] = 0.5 } }).Build()));
+        Assert.False(Marked((Sot23.Standard(6) with { Pin1 = Pin1Mark.None }).Build()));
+    }
+
+    [Fact]
     public void Sot143_has_a_wide_pin1_and_sot223_a_wide_tab()
     {
         ComponentModel sot143 = Sot143.Sot143B().Build();

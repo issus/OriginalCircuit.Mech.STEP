@@ -96,7 +96,16 @@ public abstract record DualRowPackage : PackageTemplate
 
     private protected virtual double DefaultDraft => 8;
 
-    private protected virtual Pin1Mark DefaultPin1 => Pin1Mark.None;
+    /// <summary>The pin-1 mark used when <see cref="Pin1"/> is not given, for the leads as placed.</summary>
+    private protected virtual Pin1Mark DefaultPin1(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) => Pin1Mark.None;
+
+    /// <summary>
+    /// True when the leads look the same with the part turned half a turn: every lead has a twin
+    /// of the same width on the other side, at the opposite offset. Then nothing but a mark on the
+    /// body tells pin 1 from the last pin.
+    /// </summary>
+    private protected static bool HalfTurnSymmetric(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) =>
+        places.All(p => places.Any(q => q.Side != p.Side && Math.Abs(q.Offset + p.Offset) < 1e-9 && Math.Abs(q.Width - p.Width) < 1e-9));
 
     /// <summary>The name used when <see cref="PackageTemplate.Name"/> is not given.</summary>
     private protected virtual string DefaultName(int pins) => $"{Family}-{pins}";
@@ -183,7 +192,7 @@ public abstract record DualRowPackage : PackageTemplate
             padSeated = z0 <= 1e-9;
         }
 
-        Pin1Mark mark = Pin1 ?? DefaultPin1;
+        Pin1Mark mark = Pin1 ?? DefaultPin1(places);
         if (mark != Pin1Mark.None)
         {
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.8, 0.3 * Math.Min(e1, d)), "proportional to the body");
@@ -250,7 +259,7 @@ public sealed record Soic : DualRowPackage
 
     private protected override double DefaultDraft => 7;
 
-    private protected override Pin1Mark DefaultPin1 => Pin1Mark.Dimple;
+    private protected override Pin1Mark DefaultPin1(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) => Pin1Mark.Dimple;
 
     /// <summary>
     /// JEDEC MS-012 (3.90 wide) with <paramref name="pins"/> leads (8, 14 or 16): D 4.90/8.65/9.90,
@@ -285,7 +294,7 @@ public sealed record Sop : DualRowPackage
 
     private protected override double DefaultDraft => 12;
 
-    private protected override Pin1Mark DefaultPin1 => Pin1Mark.Dimple;
+    private protected override Pin1Mark DefaultPin1(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) => Pin1Mark.Dimple;
 
     /// <summary>
     /// TSSOP (JEDEC MO-153, 4.40 body, 0.65 pitch) with <paramref name="pins"/> leads (8 to 28):
@@ -348,6 +357,13 @@ public sealed record Sot23 : DualRowPackage
     public override string Family => Kind;
 
     private protected override double DefaultDraft => 10;
+
+    /// <summary>
+    /// A dimple when the leads alone do not show which end pin 1 is at (six or eight leads, or
+    /// four equal ones); none when they do (three or five).
+    /// </summary>
+    private protected override Pin1Mark DefaultPin1(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) =>
+        HalfTurnSymmetric(places) ? Pin1Mark.Dimple : Pin1Mark.None;
 
     /// <summary>
     /// SOT-23 with <paramref name="leads"/> leads: 3 (JEDEC TO-236AB: pins 1 and 2 on the left,
