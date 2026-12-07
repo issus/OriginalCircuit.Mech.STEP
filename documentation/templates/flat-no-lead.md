@@ -118,6 +118,9 @@ ComponentModel model = dfn.Build();
 - `ND` below 1 or `NE` below 0.
 - A3 not thicker than A1, or as thick as A.
 - Terminals that do not fit round the body at the pitch, or reach past its centre.
+- On a QFN, corner terminals that cross: a side row and an end row clash only if each runs
+  past the other's inner ends, so an oblong part whose end rows stop short of its side rows
+  (a 3 × 2 WQFN-16, say) builds.
 - An exposed pad that does not clear the terminals' inner ends, or a pad chamfer of half the
   pad or more.
 

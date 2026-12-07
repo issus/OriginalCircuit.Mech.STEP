@@ -67,6 +67,36 @@ public sealed class NoLeadPackageTests
     {
         Assert.Throws<ArgumentException>(() => FlatNoLead.Qfn(40, 4, 0.5).Build());
         Assert.Throws<ArgumentException>(() => (FlatNoLead.Qfn(32, 5, 0.5) with { E2 = 4.5 }).Build());
+
+        // 4 × 4 at 0.4, 0.6 long, on a 2 × 2 body: the side and end rows both run past each
+        // other's inner ends, and the corner terminals cross.
+        Assert.Throws<ArgumentException>(() => (Oblong16 with { E = 2 }).Build());
+    }
+
+    // A 3 × 2 WQFN-16 (TI RTR0016A): 4 × 4 at 0.4, 0.6 long, with no exposed pad.
+    private static FlatNoLead Oblong16 => new()
+    {
+        Kind = "WQFN", E = 3, D = 2, A = 0.75, ND = 4, NE = 4, Pitch = 0.4, LeadWidth = 0.2, L = 0.6,
+    };
+
+    [Fact]
+    public void Oblong_quads_whose_end_rows_stop_short_of_the_side_rows_fit()
+    {
+        // The left terminals (|y| ≤ 0.7) run past the top row's inner ends (y = 0.4), but the top
+        // terminals (|x| ≤ 0.7) stop 0.2 short of the left row's (x = −0.9), so the corners clear.
+        ComponentModel m = Checks.AssertClean(Oblong16.Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("WQFN-16", m.Part.Name);
+        Checks.AssertPinAt(m, "1", -1.2, 0.6, 1e-9);
+        Checks.AssertPinAt(m, "5", -0.6, -0.7, 1e-9);
+        Checks.AssertPinAt(m, "16", -0.6, 0.7, 1e-9);
+        Assert.Equal(0.2, m.Body("pin16").Bounds.Min.X - m.Body("pin1").Bounds.Max.X, 9);
+        Assert.All(m.Terminals, t => Assert.Equal(0.2 * 0.6, t.ContactArea, 9));
+
+        // The same layout as perimeter lands on an LGA.
+        var lga = new Lga { E = 3, D = 2, A = 0.8, ND = 4, NE = 4, Pitch = 0.4, LeadWidth = 0.2, L = 0.5 };
+        Assert.Equal(16, Checks.AssertClean(lga.Build(), export: false).Terminals.Count);
+        Assert.Throws<ArgumentException>(() => (lga with { E = 2 }).Build());
     }
 
     [Theory]
