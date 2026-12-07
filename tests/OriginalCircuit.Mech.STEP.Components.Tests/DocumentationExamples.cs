@@ -1198,8 +1198,8 @@ internal static class DocumentationExamples
     {
         // example: ChipLed0805
         // A 2.0 x 1.25 chip LED from its drawing, numbered as its maker numbers it: pin 1 the
-        // anode. Plain ends, a clear lens 1.3 long at its base and 1.2 at its top, a band across
-        // the lens at the cathode end and a triangle underneath pointing to the cathode.
+        // anode. Plain ends, a clear lens 1.3 long at its base and 1.2 at its top, and a triangle
+        // underneath pointing to the cathode.
         var led = new ChipLed
         {
             Name = "LEDC2012X75",
@@ -1218,8 +1218,7 @@ internal static class DocumentationExamples
             LensWidth = 1.25,
             LensRound = 0.03,
             Fill = LedFill.Clear,
-            TopMark = ChipLedTopMark.Band,
-            TopMarkSize = 0.13,
+            TopMark = ChipLedTopMark.None,
             BottomMark = ChipLedBottomMark.Triangle,
             BottomMarkSize = 0.50,
             AnodeFirst = true,

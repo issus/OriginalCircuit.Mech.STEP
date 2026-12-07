@@ -143,15 +143,19 @@ var led = new ChipLed
 ComponentModel model = led.Build();
 ```
 
-## Full parameter set: anode first, printed marks
+## Full parameter set: anode first
 
 ![A 0805 chip LED numbered anode first, from six views](images/chip-led-0805.png)
+
+This maker marks the cathode end on top with green solder mask on the substrate, under the clear
+lens. The model leaves it out, since the lens is drawn opaque; the triangle underneath marks the
+polarity.
 
 <!-- example: ChipLed0805 -->
 ```csharp
 // A 2.0 x 1.25 chip LED from its drawing, numbered as its maker numbers it: pin 1 the
-// anode. Plain ends, a clear lens 1.3 long at its base and 1.2 at its top, a band across
-// the lens at the cathode end and a triangle underneath pointing to the cathode.
+// anode. Plain ends, a clear lens 1.3 long at its base and 1.2 at its top, and a triangle
+// underneath pointing to the cathode.
 var led = new ChipLed
 {
     Name = "LEDC2012X75",
@@ -170,8 +174,7 @@ var led = new ChipLed
     LensWidth = 1.25,
     LensRound = 0.03,
     Fill = LedFill.Clear,
-    TopMark = ChipLedTopMark.Band,
-    TopMarkSize = 0.13,
+    TopMark = ChipLedTopMark.None,
     BottomMark = ChipLedBottomMark.Triangle,
     BottomMarkSize = 0.50,
     AnodeFirst = true,
@@ -264,6 +267,7 @@ thin C-shaped contact. The solder fillet forms up the termination's end and its 
 - Castellations at the corners (quarter rounds), as some right-angle parts have, or more than one
   per end.
 - Terminations narrower than the substrate, or plated only on the underside.
-- Printed marks on the substrate rather than the lens, and solder-mask stripes.
+- Printed marks on the substrate rather than the lens, and solder-mask stripes. Marks under a
+  clear lens would not show: appearances are opaque.
 - The die and bond wires under a clear lens; renders do not show through it.
 - Multi-colour (bi-colour, RGB) chip LEDs with three or four terminations.
