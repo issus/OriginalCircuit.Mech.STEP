@@ -118,23 +118,84 @@ public sealed class ChipLedTests
     }
 
     [Fact]
-    public void Top_marks_are_printed_on_the_lens_and_a_narrow_lens_is_drafted_all_round()
+    public void A_lens_narrower_than_the_substrate_is_drafted_all_round()
     {
-        ChipLed p = ChipLed.Standard("0805") with
-        {
-            LensWidth = 1.0,
-            TopMark = ChipLedTopMark.Band,
-            BottomMark = ChipLedBottomMark.Triangle,
-            TopTerminalLength = 0.6,
-        };
+        ChipLed p = ChipLed.Standard("0805") with { LensWidth = 1.0, BottomMark = ChipLedBottomMark.Triangle, TopTerminalLength = 0.6 };
         ComponentModel m = Checks.AssertClean(p.Build());
         Assert.Equal(1.0, m.Body("lens").Bounds.Size.Y, 12);
-        Face band = Assert.Single(m.Body("lens").Faces, f => f.Lineage?.Feature == "mark");
-        Assert.Equal(Palette.Default.CathodeMark, band.Appearance);
+        Assert.Equal(1.5, m.Body("lens").Bounds.Size.X, 12);
+        Assert.DoesNotContain(m.Body("lens").Faces, f => f.Lineage?.Feature == "mark");
         Assert.Contains(m.Body("substrate").Faces, f => f.Lineage?.Feature == "mark");
+    }
 
-        ComponentModel dot = Checks.AssertClean((p with { TopMark = ChipLedTopMark.Dot, Mounting = ChipLedMounting.Reverse }).Build(), export: false);
-        Assert.Contains(dot.Body("lens").Faces, f => f.Lineage?.Feature == "mark" && f.Appearance == Palette.Default.CathodeMark);
+    /// <summary>A 1.0 square RGB part with a termination in each corner, castellated at the corner.</summary>
+    private static ChipLed CornerRgb() => new()
+    {
+        L = 1.0,
+        W = 1.0,
+        A = 0.65,
+        SubstrateThickness = 0.3,
+        TerminalLength = 0.29,
+        NotchDiameter = 0.2,
+        LensLength = 1.0,
+        LensTopLength = 1.0,
+        LensRound = 0,
+        BottomMark = ChipLedBottomMark.None,
+        Terminals =
+        [
+            new(PackageSide.Right, 0.355, 0.29) { Castellation = ChipLedCastellation.Corner },
+            new(PackageSide.Right, -0.355, 0.29) { Castellation = ChipLedCastellation.Corner },
+            new(PackageSide.Left, -0.355, 0.29) { Castellation = ChipLedCastellation.Corner },
+            new(PackageSide.Left, 0.355, 0.29) { Castellation = ChipLedCastellation.Corner },
+        ],
+        PinFunctions = ["A", "R", "G", "B"],
+    };
+
+    [Fact]
+    public void Multi_colour_parts_place_their_terminations_and_castellate_the_corners()
+    {
+        ComponentModel m = Checks.AssertClean(CornerRgb().Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("LEDC1010X65-4", m.Part.Name);
+        Assert.Equal(["substrate", "lens", "pin1", "pin2", "pin3", "pin4"], m.Part.Bodies.Select(b => b.Name));
+        Assert.Equal(["A", "R", "G", "B"], m.Terminals.Select(t => t.Function));
+
+        // Each termination in its corner, its contact the band less a quarter of the castellation.
+        (double X, double Y)[] quadrants = [(1, 1), (1, -1), (-1, -1), (-1, 1)];
+        for (int i = 0; i < 4; i++)
+        {
+            Terminal pin = m.Pin((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.True(Math.Sign(pin.Position.X) == quadrants[i].X && Math.Sign(pin.Position.Y) == quadrants[i].Y, $"pin {i + 1} at {pin.Position}");
+            Assert.Equal((0.29 * 0.29) - (Math.PI * 0.01 / 4), pin.ContactArea, 3);
+        }
+
+        // The pins are mirror images of each other, the substrate cut back at each corner.
+        Assert.Equal(m.Body("pin1").MassProperties.Volume, m.Body("pin3").MassProperties.Volume, 12);
+        Assert.Equal(0.5, m.Body("pin1").Bounds.Max.Y, 12);
+        Assert.Equal(0.355 - 0.145, m.Body("pin1").Bounds.Min.Y, 12);
+    }
+
+    [Fact]
+    public void Underside_pads_do_not_wrap_round_the_ends()
+    {
+        ChipLed p = CornerRgb() with { WrapRound = false, NotchDiameter = null, CoatThickness = 0.02, TerminalLength = 0.35, Terminals = [.. CornerRgb().Terminals!.Select(t => t with { Offset = Math.Sign(t.Offset) * 0.325, Width = 0.35 })] };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Assert.All(m.Part.Bodies.Where(b => b.Name.StartsWith("pin", StringComparison.Ordinal)), b => Assert.Equal(0.02, b.Solid.Bounds.Max.Z, 12));
+        Assert.Equal(0.35 * 0.35, m.Pin("2").ContactArea, 12);
+        Assert.DoesNotContain(m.Report.Dimensions, d => d.Name is "notch diameter" or "top terminal length");
+        Assert.Throws<ArgumentException>(() => (p with { Mounting = ChipLedMounting.Reverse }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { NotchDiameter = 0.2 }).Build());
+    }
+
+    [Fact]
+    public void Terminations_on_one_end_must_keep_apart_and_corner_castellations_reach_a_side()
+    {
+        ChipLed ok = CornerRgb();
+        Assert.Throws<ArgumentException>(() => (ok with { Terminals = [new(PackageSide.Right, 0.2, 0.29), new(PackageSide.Right, -0.05, 0.29)], PinFunctions = null }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { Terminals = [new(PackageSide.Right, 0.2, 0.29) { Castellation = ChipLedCastellation.Corner }], PinFunctions = null }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { Terminals = [new(PackageSide.Top, 0, 0.29)], PinFunctions = null }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { AnodeFirst = true }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { PinFunctions = ["A", "R", "G"] }).Build());
     }
 
     [Fact]
@@ -165,7 +226,6 @@ public sealed class ChipLedTests
         Assert.Throws<ArgumentException>(() => (ok with { LensWidth = 1.5 }).Build());                           // wider than the substrate
         Assert.Throws<ArgumentException>(() => (ok with { LensTopLength = 1.6 }).Build());                       // wider at the top
         Assert.Throws<ArgumentException>(() => (ok with { Lens = ChipLedLens.Dome, LensLength = 0.8 }).Build());  // more than a half round
-        Assert.Throws<ArgumentException>(() => (ok with { Lens = ChipLedLens.Dome, TopMark = ChipLedTopMark.Dot }).Build());
         Assert.Throws<ArgumentException>(() => (ok with { Fill = LedFill.None }).Build());
         Assert.Throws<ArgumentException>(() => (ok with { BottomMark = ChipLedBottomMark.Bar, BottomMarkSize = 0.7 }).Build());
         Assert.Throws<ArgumentOutOfRangeException>(() => ChipLed.Standard("0402"));

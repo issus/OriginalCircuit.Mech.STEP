@@ -1184,7 +1184,6 @@ internal static class DocumentationExamples
             LensWidth = 0.80,
             LensRound = 0.10,
             Fill = LedFill.Clear,
-            TopMark = ChipLedTopMark.None,
             BottomMark = ChipLedBottomMark.Tab,
             BottomMarkSize = 0.25,
             AnodeFirst = false,
@@ -1218,7 +1217,6 @@ internal static class DocumentationExamples
             LensWidth = 1.25,
             LensRound = 0.03,
             Fill = LedFill.Clear,
-            TopMark = ChipLedTopMark.None,
             BottomMark = ChipLedBottomMark.Triangle,
             BottomMarkSize = 0.50,
             AnodeFirst = true,
@@ -1251,7 +1249,6 @@ internal static class DocumentationExamples
             LensWidth = 1.25,
             LensRound = 0.05,
             Fill = LedFill.Clear,
-            TopMark = ChipLedTopMark.None,
             BottomMark = ChipLedBottomMark.Bar,
             BottomMarkSize = 0.20,
             AnodeFirst = false,
@@ -1282,10 +1279,125 @@ internal static class DocumentationExamples
             LensLength = 2.60,
             LensWidth = 1.00,
             Fill = LedFill.Clear,
-            TopMark = ChipLedTopMark.None,
             BottomMark = ChipLedBottomMark.Bar,
             BottomMarkSize = 0.15,
             AnodeFirst = false,
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipLedBicolour()
+    {
+        // example: ChipLedBicolour
+        // A 3.0 x 3.0 red/green chip LED from its drawing, made to replace a SOT-23: three
+        // castellated terminations 1.10 wide, the two anodes on the right end and the common
+        // cathode in the middle of the left.
+        var led = new ChipLed
+        {
+            Name = "LEDC3030X100-3",
+            Mounting = ChipLedMounting.Top,
+            L = Dim.Range(2.75, 3.25, 3.00),
+            W = Dim.Range(2.75, 3.25, 3.00),
+            A = Dim.Range(0.75, 1.25, 1.00),
+            SubstrateThickness = 0.40,
+            Terminals =
+            [
+                new(PackageSide.Right, 0.95, 1.10),   // pin 1, red anode
+                new(PackageSide.Right, -0.95, 1.10),  // pin 2, green anode
+                new(PackageSide.Left, 0, 1.10),       // pin 3, common cathode
+            ],
+            WrapRound = true,
+            TerminalLength = 0.50,
+            TopTerminalLength = 0.50,
+            NotchDiameter = 0.60,
+            CoatThickness = 0.03,
+            Lens = ChipLedLens.Block,
+            LensLength = 2.00,
+            LensTopLength = 2.00,
+            LensWidth = 3.00,
+            LensRound = 0.05,
+            Fill = LedFill.Clear,
+            BottomMark = ChipLedBottomMark.None,
+            PinFunctions = ["R+", "G+", "K"],
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipLedRgbCastellated()
+    {
+        // example: ChipLedRgbCastellated
+        // A 1.0 x 1.0 RGB chip LED from its drawing, entered as drawn from above: a termination in
+        // each corner with a quarter-round castellation, pin 1 (the common anode) at the top right,
+        // and the resin covering the whole top.
+        var led = new ChipLed
+        {
+            Name = "LEDC1010X65-4",
+            Mounting = ChipLedMounting.Top,
+            L = Dim.Range(0.90, 1.10, 1.00),
+            W = Dim.Range(0.90, 1.10, 1.00),
+            A = 0.65,
+            SubstrateThickness = 0.30,
+            Terminals =
+            [
+                new(PackageSide.Right, 0.355, 0.29) { Castellation = ChipLedCastellation.Corner },   // pin 1
+                new(PackageSide.Right, -0.355, 0.29) { Castellation = ChipLedCastellation.Corner },  // pin 2
+                new(PackageSide.Left, -0.355, 0.29) { Castellation = ChipLedCastellation.Corner },   // pin 3
+                new(PackageSide.Left, 0.355, 0.29) { Castellation = ChipLedCastellation.Corner },    // pin 4
+            ],
+            WrapRound = true,
+            TerminalLength = 0.29,
+            TopTerminalLength = 0.29,
+            NotchDiameter = 0.20,
+            CoatThickness = 0.03,
+            Lens = ChipLedLens.Block,
+            LensLength = 1.00,
+            LensTopLength = 1.00,
+            LensWidth = 1.00,
+            LensRound = 0,
+            Fill = LedFill.Diffused,
+            BottomMark = ChipLedBottomMark.None,
+            PinFunctions = ["A", "R", "G", "B"],
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipLedRgbPads()
+    {
+        // example: ChipLedRgbPads
+        // A 1.0 x 1.0 x 0.26 RGB chip LED from its drawing: four pads 0.35 square on the
+        // underside only, the common anode pin 4 at the bottom right.
+        var led = new ChipLed
+        {
+            Name = "LEDC1010X26-4",
+            Mounting = ChipLedMounting.Top,
+            L = 1.00,
+            W = 1.00,
+            A = 0.26,
+            SubstrateThickness = 0.09,
+            Terminals =
+            [
+                new(PackageSide.Left, -0.325, 0.35),   // pin 1
+                new(PackageSide.Left, 0.325, 0.35),    // pin 2
+                new(PackageSide.Right, 0.325, 0.35),   // pin 3
+                new(PackageSide.Right, -0.325, 0.35),  // pin 4
+            ],
+            WrapRound = false,
+            TerminalLength = 0.35,
+            CoatThickness = 0.02,
+            Lens = ChipLedLens.Block,
+            LensLength = 1.00,
+            LensTopLength = 1.00,
+            LensWidth = 1.00,
+            LensRound = 0,
+            Fill = LedFill.Clear,
+            BottomMark = ChipLedBottomMark.None,
+            PinFunctions = ["B", "R", "G", "A"],
         };
         ComponentModel model = led.Build();
         // end example
