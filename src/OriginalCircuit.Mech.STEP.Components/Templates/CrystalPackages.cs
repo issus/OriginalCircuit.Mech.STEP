@@ -67,8 +67,14 @@ public sealed record CrystalPackage : PackageTemplate
     /// <summary>The pads' centre distance along the drawing's Y (four pads only).</summary>
     public Dim? PitchY { get; init; }
 
-    /// <summary>The chamfer on pad 1's inner corner, the index seen from below (default: a quarter of the smaller pad side with four pads, none with two).</summary>
+    /// <summary>The chamfer on the index pad's inner corner, seen from below (default: a quarter of the smaller pad side with four pads, none with two).</summary>
     public Dim? Pin1Chamfer { get; init; }
+
+    /// <summary>
+    /// The pad that carries the <see cref="Pin1Chamfer"/> (default 1). Some makers index a ground
+    /// pad instead, such as pad 4.
+    /// </summary>
+    public int? ChamferedPad { get; init; }
 
     /// <summary>The radius of the plated quarter-round castellations in the base's four corners (default proportional; 0 for none).</summary>
     public Dim? CornerCastellation { get; init; }
@@ -144,6 +150,12 @@ public sealed record CrystalPackage : PackageTemplate
         if (chamfer < 0 || !(chamfer < Math.Min(pl, pw)))
         {
             throw new ArgumentException($"{kind}: the pin-1 chamfer ({chamfer}) must be smaller than the pad.");
+        }
+
+        int indexed = ChamferedPad ?? 1;
+        if (indexed < 1 || indexed > Pads)
+        {
+            throw new ArgumentException($"{kind}: the chamfered pad ({indexed}) must be one of pads 1 to {Pads}.");
         }
 
         // The stack: ceramic base, seal ring, lid.
@@ -253,7 +265,7 @@ public sealed record CrystalPackage : PackageTemplate
         var pins = new List<Solid>();
         for (int i = 0; i < centres.Count; i++)
         {
-            Profile pad = PadOutline(centres[i], pl, pw, i == 0 ? chamfer : 0);
+            Profile pad = PadOutline(centres[i], pl, pw, i == indexed - 1 ? chamfer : 0);
             Profile margin = pad.Offset(Sliver);
             foreach ((string name, Profile notch, _) in notches)
             {
@@ -366,7 +378,10 @@ public sealed record CrystalPackage : PackageTemplate
         return Pads == 4 ? build.Turned(-90) : build;
     }
 
-    /// <summary>A pad's outline, its corner nearest the body's centre line (+X, +Y side) chamfered by <paramref name="chamfer"/>.</summary>
+    /// <summary>
+    /// A pad's outline, its inner corner (the one towards the body's centre; the +Y one for a pad on
+    /// the centre line) chamfered by <paramref name="chamfer"/>.
+    /// </summary>
     private static Profile PadOutline(Vec2 centre, double length, double width, double chamfer)
     {
         if (chamfer <= 0)
@@ -374,9 +389,12 @@ public sealed record CrystalPackage : PackageTemplate
             return Profile.Rect(length, width, centre);
         }
 
-        // Pad 1 is left of the centre (and below it with four pads): its inner corner is the +X, +Y one.
-        double x0 = centre.X - (length / 2), x1 = centre.X + (length / 2), y0 = centre.Y - (width / 2), y1 = centre.Y + (width / 2);
-        return Profile.Polygon([new(x0, y0), new(x1, y0), new(x1, y1 - chamfer), new(x1 - chamfer, y1), new(x0, y1)]);
+        // Built for a pad left of and below the centre, whose inner corner is its +X, +Y one, then
+        // mirrored to the pad's own quadrant.
+        double sx = centre.X > 1e-12 ? -1 : 1, sy = centre.Y > 1e-12 ? -1 : 1, h = length / 2, v = width / 2;
+        Vec2[] corners = [new(-h, -v), new(h, -v), new(h, v - chamfer), new(h - chamfer, v), new(-h, v)];
+        Vec2[] placed = [.. corners.Select(c => new Vec2(centre.X + (sx * c.X), centre.Y + (sy * c.Y)))];
+        return Profile.Polygon(sx * sy < 0 ? [.. placed.Reverse()] : placed);
     }
 
     /// <summary>

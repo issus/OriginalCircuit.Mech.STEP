@@ -38,6 +38,29 @@ public sealed class CrystalPackageTests
     }
 
     [Fact]
+    public void Another_pad_can_carry_the_index_on_its_inner_corner()
+    {
+        CrystalPackage p = CrystalPackage.Oscillator("2016") with { ChamferedPad = 4, Pin1Chamfer = 0.15 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        double full = m.Pin("1").ContactArea;
+        Assert.Equal(full, m.Pin("2").ContactArea, 9);
+        Assert.Equal(full - (0.15 * 0.15 / 2), m.Pin("4").ContactArea, 9);
+
+        // The bevel is on pad 4's corner towards the centre: its outline loses that corner.
+        foreach (string pin in new[] { "1", "2", "3", "4" })
+        {
+            (Vec2 min, Vec2 max) = m.Pin(pin).ContactBounds;
+            var inner = new Vec2(Math.Abs(min.X) < Math.Abs(max.X) ? min.X : max.X, Math.Abs(min.Y) < Math.Abs(max.Y) ? min.Y : max.Y);
+            bool cornered = m.Pin(pin).SeatingContact.SelectMany(c => c).Any(v => (v - inner).Length < 1e-9);
+            Assert.Equal(pin != "4", cornered);
+        }
+
+        Assert.Throws<ArgumentException>(() => (p with { ChamferedPad = 5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { ChamferedPad = 0 }).Build());
+        Assert.Throws<ArgumentException>(() => (CrystalPackage.Crystal("3215", pads: 2) with { ChamferedPad = 3 }).Build());
+    }
+
+    [Fact]
     public void The_lid_sits_on_a_gold_seal_ring_on_the_ceramic_base()
     {
         ComponentModel m = Checks.AssertClean(CrystalPackage.Oscillator("5032").Build());

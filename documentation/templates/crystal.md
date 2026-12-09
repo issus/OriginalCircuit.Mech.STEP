@@ -73,7 +73,8 @@ example, pads 1.1 long with a 2.6 gap between them are at a pitch of 3.7.
 | `PadWidth` | | Pad size up the drawing (along W) | Required |
 | `PitchX` | | Pad centre distance across the drawing | Required |
 | `PitchY` | | Pad centre distance up the drawing (four pads only) | Required with four pads |
-| `Pin1Chamfer` | | Chamfer on pad 1's inner corner (the corner nearest the centre), the index seen from below | A quarter of the smaller pad side with four pads; none with two |
+| `Pin1Chamfer` | | Chamfer on the index pad's inner corner (the corner nearest the centre; on a two-pad part, its +Y inner corner), the index seen from below | A quarter of the smaller pad side with four pads; none with two |
+| `ChamferedPad` | | The pad that carries the chamfer. Some makers index a ground pad, such as pad 4. | 1 |
 | `CornerCastellation` | | Radius of the quarter-round castellations in the four corners; 0 for none | min(0.25, 0.07 × min(L, W)). If that would graze a pad, it grows to reach 0.05 into the pad. |
 | `Castellations` | | Further castellations in the sides: `new Castellation(side, offset, width)` for a half-round notch `width` across, or `new Castellation(side, offset, width, Depth: d)` for a rectangular one. `offset` is the centre's position along the side (Y on the left and right, X on the top and bottom). | None |
 | `PlatingThickness` | | Thickness of the castellations' plating | min(0.03, a third of the smallest castellation) |
@@ -365,6 +366,7 @@ ComponentModel model = crystal.Build();
   number of entries.
 - Pads that overlap at the pitch or reach outside the body, or a pin-1 chamfer as large as the
   pad.
+- A `ChamferedPad` that is not one of the pads.
 - A seal ring and lid that leave no room for the base under A.
 - A lid inset smaller than the seal ring inset, or a lid corner radius of half the lid or more.
 - Castellations that overlap each other, do not fit their side, or reach more than half way to
