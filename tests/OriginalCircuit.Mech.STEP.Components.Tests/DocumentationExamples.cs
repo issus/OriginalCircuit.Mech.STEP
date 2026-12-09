@@ -1021,6 +1021,34 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel PillarWlcsp()
+    {
+        // example: PillarWlcsp
+        // A four-terminal wafer-level part on copper pillars: 0.165 square, 0.085 high, 0.35 apart,
+        // under the bare die.
+        var bga = new Bga
+        {
+            Name = "WCSP-4-PILLAR",
+            Kind = "WCSP",
+            Construction = BgaConstruction.WaferLevel,
+            D = Dim.Range(0.68, 0.72, 0.70),
+            E = Dim.Range(0.68, 0.72, 0.70),
+            A = Dim.Range(0.36, 0.44, 0.40),
+            A1 = Dim.Range(0.07, 0.10, 0.085),
+            A2 = 0.315,
+            TerminalShape = BgaTerminalShape.Pillar,
+            BallDiameter = Dim.Range(0.155, 0.175, 0.165),
+            PillarCornerRadius = 0.025,
+            Pitch = 0.35,
+            Rows = 2,
+            Columns = 2,
+            Pin1 = Pin1Mark.None,
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Pdip8()
     {
         // example: Pdip8
