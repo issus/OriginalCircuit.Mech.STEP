@@ -172,7 +172,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | Aluminium electrolytics | `AluminiumElectrolytic.Can(6.3, 5.4)` (V-chip can on a seat plate); `RadialCapacitor.Electrolytic(10, 20, RadialMounting.Left)` (through-hole radial, standing or lying left or right of its holes) |
 | Wire-wound inductors | `WireWoundInductor.Shielded(size, height)`, `WireWoundInductor.Unshielded(l, w, h)` |
 | Diodes | `Sod.Sod123/Sod323/Sod523` (gull-wing), `Sod123F/Sod323F` (flat), `Sma/Smb/Smc` (J-bend) |
-| SOT | `Sot23.Standard(3/5/6/8)`, `Sot23.Sc70`, `SotFlatLead.Sot563/Sot723/Sot23F`, `Sot143.Sot143B/Sot343`, `Sot223.Standard`, `Sot89.Standard`; any lead arrangement through `Omit` or `Leads` |
+| SOT | `Sot23.Standard(3/5/6/8)`, `Sot23.Sc70`, `SotFlatLead.Sot563/Sot723/Sot23F`, `Sot143.Sot143B/Sot343`, `Sot223.Standard`, `Sot89.Standard` (and SOT-89-5 through `TabSideLeads`); any lead arrangement through `Omit` or `Leads` |
 | Power tab | `PowerTabPackage.Dpak(3/5)`, `PowerTabPackage.D2pak(3/5/7)` (cut lead, tab terminal) |
 | Through-hole DIP | `Dip.Standard(8/14/16/18/20)` (300 mil), `Dip.Wide(24/28/40)` (600 mil): wide shoulders on narrow tails, pin-1 notch, omitted places keeping their numbers |
 | Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII` |
