@@ -23,6 +23,20 @@ public enum BgaConstruction
     WaferLevel,
 }
 
+/// <summary>The shape of a ball grid array's terminals.</summary>
+public enum BgaTerminalShape
+{
+    /// <summary>Solder balls: spheres of diameter b, truncated at their pads.</summary>
+    Ball,
+
+    /// <summary>
+    /// Copper pillars (bumps) on wafer-level and flip-chip parts: square prisms b on a side, their
+    /// corners rounded by <see cref="Bga.PillarCornerRadius"/>, standing A1 from the seating plane
+    /// to the body's underside.
+    /// </summary>
+    Pillar,
+}
+
 /// <summary>One ball of a ball grid array placed explicitly.</summary>
 /// <param name="Name">The terminal name.</param>
 /// <param name="X">The ball centre's X.</param>
@@ -84,8 +98,14 @@ public sealed record Bga : PackageTemplate
     /// <summary>A2: the body's thickness (default A − A1). A1 + A2 may fall short of A, but not exceed it.</summary>
     public Dim? A2 { get; init; }
 
-    /// <summary>b: the ball diameter, at its widest.</summary>
+    /// <summary>b: the ball diameter, at its widest; for pillars, the pillar's side.</summary>
     public Dim BallDiameter { get; init; }
+
+    /// <summary>The terminals' shape: solder balls (the default) or copper pillars.</summary>
+    public BgaTerminalShape TerminalShape { get; init; }
+
+    /// <summary>Pillars: the radius rounding their corners in plan (default 0.15 b; 0 for square).</summary>
+    public Dim? PillarCornerRadius { get; init; }
 
     /// <summary>e: the ball pitch, between columns (and between rows, unless <see cref="RowPitch"/> is given).</summary>
     public Dim Pitch { get; init; }
@@ -167,7 +187,13 @@ public sealed record Bga : PackageTemplate
         double a1 = ctx.Positive("A1", A1), b = ctx.Positive("b", BallDiameter);
         double a2 = A2 is Dim givenA2 ? ctx.Positive("A2", givenA2) : ctx.Derive("A2", a - a1, "A − A1");
         double hx = e / 2, hy = d / 2, top = a1 + a2;
-        if (!(a1 < b))
+        bool pillar = TerminalShape == BgaTerminalShape.Pillar;
+        if (!pillar && PillarCornerRadius is not null)
+        {
+            throw new ArgumentException($"{kind}: a pillar corner radius is given, but the terminals are balls.");
+        }
+
+        if (!pillar && !(a1 < b))
         {
             throw new ArgumentException($"{kind}: the ball height A1 ({a1}) must be less than the ball diameter b ({b}), or the ball does not reach the body.");
         }
@@ -183,12 +209,31 @@ public sealed record Bga : PackageTemplate
             throw new ArgumentException($"{kind}: the A1 corner chamfer ({chamfer}) must be less than half the body's smaller side.");
         }
 
-        // The balls: spheres of diameter b on the seating plane, cut by their pads at A1.
-        double r = b / 2, padR = Math.Sqrt((r * r) - ((a1 - r) * (a1 - r))), planR = a1 >= r ? r : padR;
+        // The balls: spheres of diameter b on the seating plane, cut by their pads at A1. Pillars:
+        // rounded squares b on a side, from the seating plane up to the body at A1.
         List<(string Name, double X, double Y)> layout = Balls is { Count: > 0 } given ? [.. given.Select(x => (x.Name, x.X, x.Y))] : Grid(ctx, kind);
-        CheckLayout(kind, layout, planR, hx, hy, chamfer, e, d);
-        Profile meridian = Profile.Begin(Vec2.Zero).ArcTo(new Vec2(padR, a1), new Vec2(0, r), name: "ball").LineTo(new Vec2(0, a1), "pad").Close("axis");
-        Solid ball = Feature.Revolve(meridian, Workplane.XZ, Vec2.Zero, Vec2.UnitY, name: "ball");
+        Solid ball;
+        double planR = b / 2;
+        if (pillar)
+        {
+            double rc = ctx.Use("pillar corner radius", PillarCornerRadius, 0.15 * b, "lightly rounded pillar");
+            if (rc < 0 || !(rc <= b / 2))
+            {
+                throw new ArgumentException($"{kind}: the pillars' corner radius ({rc}) must be between 0 and half their side ({b / 2}).");
+            }
+
+            Profile square = rc > 0 ? Profile.RoundedRect(b, b, rc) : Profile.Rect(b, b);
+            ball = Feature.Extrude(square, Workplane.XY, a1, new ExtrudeOptions(Name: "pillar"));
+            CheckLayout(kind, layout, planR, hx, hy, chamfer, e, d, square: true);
+        }
+        else
+        {
+            double r = b / 2, padR = Math.Sqrt((r * r) - ((a1 - r) * (a1 - r)));
+            planR = a1 >= r ? r : padR;
+            CheckLayout(kind, layout, planR, hx, hy, chamfer, e, d, square: false);
+            Profile meridian = Profile.Begin(Vec2.Zero).ArcTo(new Vec2(padR, a1), new Vec2(0, r), name: "ball").LineTo(new Vec2(0, a1), "pad").Close("axis");
+            ball = Feature.Revolve(meridian, Workplane.XZ, Vec2.Zero, Vec2.UnitY, name: "ball");
+        }
 
         // The body: the substrate (or the die itself, at wafer level), then what sits on it.
         Profile plan = chamfer > 0 ? Profile.ChamferedRect(e, d, new CornerSpec(TopLeft: EdgeTreatment.Chamfer(chamfer))) : Profile.Rect(e, d);
@@ -250,10 +295,12 @@ public sealed record Bga : PackageTemplate
         }
 
         var terminals = new List<TerminalSpec>();
+        string what = pillar ? "pillar" : "ball";
         foreach ((string ballName, double x, double y) in layout)
         {
-            part = part.Add($"ball {ballName}", ball.Translated(new Vec3(x, y, 0)), ctx.Palette.Tin);
-            terminals.Add(new TerminalSpec(ballName, $"ball {ballName}", Contact: Circle(x, y, planR)));
+            // A pillar's contact is its own underside on the plane; a ball's, its outline in plan.
+            part = part.Add($"{what} {ballName}", ball.Translated(new Vec3(x, y, 0)), pillar ? ctx.Palette.Copper : ctx.Palette.Tin);
+            terminals.Add(new TerminalSpec(ballName, $"{what} {ballName}", Contact: pillar ? null : Circle(x, y, planR)));
         }
 
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-hx, -hy, 0), new Vec3(hx, hy, a))), terminals);
@@ -414,8 +461,11 @@ public sealed record Bga : PackageTemplate
         return (Math.Min(r0, r1), Math.Min(c0, c1), Math.Max(r0, r1), Math.Max(c0, c1));
     }
 
-    /// <summary>Unique names; every ball inside the body and clear of the A1 chamfer; no two balls touching.</summary>
-    private static void CheckLayout(string kind, List<(string Name, double X, double Y)> balls, double radius, double hx, double hy, double chamfer, double e, double d)
+    /// <summary>
+    /// Unique names; every ball inside the body and clear of the A1 chamfer; no two balls touching.
+    /// With <paramref name="square"/>, the terminals are squares 2 × <paramref name="radius"/> on a side.
+    /// </summary>
+    private static void CheckLayout(string kind, List<(string Name, double X, double Y)> balls, double radius, double hx, double hy, double chamfer, double e, double d, bool square)
     {
         if (balls.Select(x => x.Name).Distinct(StringComparer.Ordinal).Count() != balls.Count)
         {
@@ -426,7 +476,7 @@ public sealed record Bga : PackageTemplate
         {
             // Inside the outline, and on the inner side of the chamfer line u + v = c measured from the A1 corner.
             if (x - radius < -hx - 1e-9 || x + radius > hx + 1e-9 || y - radius < -hy - 1e-9 || y + radius > hy + 1e-9
-                || (chamfer > 0 && ((x + hx) + (hy - y) - chamfer) / Math.Sqrt(2) < radius - 1e-9))
+                || (chamfer > 0 && ((x + hx) + (hy - y) - chamfer) / Math.Sqrt(2) < (square ? radius * Math.Sqrt(2) : radius) - 1e-9))
             {
                 throw new ArgumentException($"{kind}: ball {name} at ({x:0.###}, {y:0.###}) lies outside the {e} × {d} body.");
             }
@@ -444,7 +494,8 @@ public sealed record Bga : PackageTemplate
                 {
                     foreach (int k in buckets.GetValueOrDefault((u, v)) ?? [])
                     {
-                        if (Math.Sqrt(Math.Pow(balls[i].X - balls[k].X, 2) + Math.Pow(balls[i].Y - balls[k].Y, 2)) < cell - 1e-9)
+                        double dx = Math.Abs(balls[i].X - balls[k].X), dy = Math.Abs(balls[i].Y - balls[k].Y);
+                        if (square ? dx < cell - 1e-9 && dy < cell - 1e-9 : Math.Sqrt((dx * dx) + (dy * dy)) < cell - 1e-9)
                         {
                             throw new ArgumentException($"{kind}: balls {balls[k].Name} and {balls[i].Name} overlap: {cell:0.###} across, closer than that apart.");
                         }

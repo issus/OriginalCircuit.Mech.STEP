@@ -11,7 +11,9 @@ the four ways BGAs are made:
 | `WaferLevel` | The silicon die itself, with the balls on its face and an optional backside coating | WLCSP, wafer-level CSP |
 
 Each ball is a sphere of diameter b resting on the seating plane. It is cut off where it meets
-its pad on the body's underside, at the ball height A1.
+its pad on the body's underside, at the ball height A1. Wafer-level and flip-chip parts on copper
+pillars take `TerminalShape = BgaTerminalShape.Pillar` instead: rounded squares b on a side,
+standing A1 from the seating plane to the body.
 
 The balls can be laid out two ways:
 
@@ -60,6 +62,10 @@ That width is b when A1 is at least half of b. When A1 is less, the ball is cut 
 equator and its widest point is its pad. The terminal's position is the ball's centre on
 Z = 0.
 
+A copper pillar stands on the plane on its flat underside, so its seating contact is that
+underside: the square less its rounded corners. Its body is named `pillar A1`, `pillar A2`, …,
+and is copper-coloured.
+
 ## Parameters
 
 | Property | Symbol | Meaning | If omitted |
@@ -68,9 +74,11 @@ Z = 0.
 | `D` | D | Body length (Y) | Required |
 | `E` | E | Body width (X) | Required |
 | `A` | A | Seated height: seating plane to the top of the body | Required |
-| `A1` | A1 | Ball height: seating plane to the body's underside. Less than b. | Required |
+| `A1` | A1 | Ball height: seating plane to the body's underside. Less than b for balls; the pillars' height for pillars. | Required |
 | `A2` | A2 | Body thickness. A1 + A2 may fall short of A (a warning), not exceed it. | A − A1 |
-| `BallDiameter` | b | Ball diameter at its widest | Required |
+| `BallDiameter` | b | Ball diameter at its widest; for pillars, the pillar's side | Required |
+| `TerminalShape` | | `BgaTerminalShape.Ball` or `Pillar` | `Ball` |
+| `PillarCornerRadius` | | Pillars: the radius of their corners in plan; 0 for square | 0.15 b |
 | `SubstrateThickness` | | The laminate's thickness (not at wafer level) | 0.35 × A2 (0.10 to 0.56) moulded; 0.45 × A2 (0.30 to 1.60) flip chip |
 | `CornerChamfer` | | A chamfer on the body's A1 corner in plan, the index seen from above and below. It must clear ball A1. | None |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot`, near the A1 corner of the top | `Dot`; `None` on a bare die |
@@ -341,6 +349,38 @@ A staggered grid keeps A1, A3, A5, B2, B4, C1, …, the places whose row and col
 even number. Give `Pitch` as the half pitch of the stagger: here balls are 0.8 apart along a row
 and 0.4 between the staggered rows.
 
+## Full parameter set: copper pillars
+
+![A four-pillar wafer-level part from six views](images/bga-wcsp4-pillar.png)
+
+<!-- example: PillarWlcsp -->
+```csharp
+// A four-terminal wafer-level part on copper pillars: 0.165 square, 0.085 high, 0.35 apart,
+// under the bare die.
+var bga = new Bga
+{
+    Name = "WCSP-4-PILLAR",
+    Kind = "WCSP",
+    Construction = BgaConstruction.WaferLevel,
+    D = Dim.Range(0.68, 0.72, 0.70),
+    E = Dim.Range(0.68, 0.72, 0.70),
+    A = Dim.Range(0.36, 0.44, 0.40),
+    A1 = Dim.Range(0.07, 0.10, 0.085),
+    A2 = 0.315,
+    TerminalShape = BgaTerminalShape.Pillar,
+    BallDiameter = Dim.Range(0.155, 0.175, 0.165),
+    PillarCornerRadius = 0.025,
+    Pitch = 0.35,
+    Rows = 2,
+    Columns = 2,
+    Pin1 = Pin1Mark.None,
+};
+ComponentModel model = bga.Build();
+```
+
+Pillars are checked as squares: two overlap when they are closer than b apart along both X and
+Y, and a pillar must clear the A1 corner chamfer with its corner, not just its width.
+
 ## Explicit balls
 
 <!-- example: BgaExplicitBalls -->
@@ -363,6 +403,7 @@ ComponentModel model = bga.Build();
 - No grid and no ball list, or a grid with no balls left after `Rings`, `Staggered`, `Populate`
   and `Omit`.
 - A1 not less than b (the ball would not reach the body), or A1 + A2 over A.
+- A pillar corner radius below 0 or over half the side, or given for balls.
 - Balls that overlap, lie outside the body, cut into the A1 corner chamfer, or share a name.
 - An `Omit` or `Populate` entry that is not a ball or a block of the grid, such as `"E1"` in a
   four-row grid or `"I3"`.
@@ -377,7 +418,7 @@ ComponentModel model = bga.Build();
 
 - The grid is centred on the body. An array offset from the centre needs an explicit `Balls`
   list.
-- All balls have the same diameter.
+- All balls have the same diameter, and every terminal is a ball or every one a pillar.
 - The cap, lid or die is centred on the substrate. A lid is a plain plate, without the
   stepped flange of some heat spreaders.
 - A bare die sits directly on the substrate: the bumps and underfill under it are not modelled,

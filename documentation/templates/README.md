@@ -32,7 +32,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON, power DFNs with placed terminals and pads |
 | [Dual in-line packages](dip.md) | `Dip` | PDIP, 300 and 600 mil, through-hole, with omitted places |
 | [Land grid arrays](lga.md) | `Lga` | LGA grids, perimeter LGAs, explicit land lists |
-| [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP |
+| [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP, on balls or copper pillars |
 | [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |
 | [Top-emitting LEDs](plcc-led.md) | `PlccLed` | EMC LEDs on flat pads (2835, 3030) and PLCC LEDs on J-leads (3528, 5050) |
 | [Chip LEDs](chip-led.md) | `ChipLed` | Chip LEDs (0603, 0805, 1206, multi-colour 1010): top-emitting, reverse-mount and right-angle |
