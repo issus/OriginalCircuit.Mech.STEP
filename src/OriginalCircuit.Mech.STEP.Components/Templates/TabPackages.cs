@@ -123,11 +123,15 @@ public sealed record Sot89 : PackageTemplate
             throw new ArgumentException($"SOT-89: the tab's corner radius ({round}) must be less than half its width ({h2}) and the paddle and tab's length ({xTab - xPaddle:0.###}).");
         }
 
-        Profile paddle = Profile.Rect(xTab - xPaddle, b2,
-            round > 0 ? new CornerSpec(BottomRight: EdgeTreatment.Fillet(round), TopRight: EdgeTreatment.Fillet(round)) : new CornerSpec(),
-            new Vec2((xPaddle + xTab) / 2, 0));
-        IReadOnlyList<Profile> tee = Profile.Boolean(paddle, Profile.Rect(xPaddle - xTip, b1, new Vec2((xTip + xPaddle) / 2, 0)), ProfileBooleanOp.Union);
-        Solid tab = Feature.Extrude(tee.Single(), Workplane.XY, c, new ExtrudeOptions(Name: "lead"));
+        // Traced from the exact coordinates, so the written points stay as round as the inputs.
+        Profile tee = round > 0
+            ? Profile.Begin(new Vec2(xTip, -h1)).LineTo(new Vec2(xPaddle, -h1)).LineTo(new Vec2(xPaddle, -h2)).LineTo(new Vec2(xTab - round, -h2))
+                .ArcTo(new Vec2(xTab, -h2 + round), new Vec2(xTab - round, -h2 + round)).LineTo(new Vec2(xTab, h2 - round))
+                .ArcTo(new Vec2(xTab - round, h2), new Vec2(xTab - round, h2 - round)).LineTo(new Vec2(xPaddle, h2)).LineTo(new Vec2(xPaddle, h1))
+                .LineTo(new Vec2(xTip, h1)).Close()
+            : Profile.Polygon([new(xTip, -h1), new(xPaddle, -h1), new(xPaddle, -h2), new(xTab, -h2),
+                new(xTab, h2), new(xPaddle, h2), new(xPaddle, h1), new(xTip, h1)]);
+        Solid tab = Feature.Extrude(tee, Workplane.XY, c, new ExtrudeOptions(Name: "lead"));
 
         int centre = (Leads + 1) / 2;
         List<Solid> pins = [.. Shapes.Offsets(PackageSide.Left, Leads, pitch).Select((o, i) => i + 1 == centre ? tab.Translated(new Vec3(0, o, 0)) : Shapes.Place(lead, PackageSide.Left, o))];
