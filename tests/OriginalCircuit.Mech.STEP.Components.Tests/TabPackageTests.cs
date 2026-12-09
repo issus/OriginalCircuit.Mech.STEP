@@ -66,6 +66,19 @@ public sealed class TabPackageTests
     }
 
     [Fact]
+    public void Sot89_writes_its_points_as_round_as_its_dimensions()
+    {
+        // The T-shaped centre lead is traced from its exact corners, so the paddle's inner edge
+        // (E1/2 less the lead depth, -1.25 + 0.65) is written as -0.6, not -0.6000000000000001.
+        foreach (Sot89 p in new[] { Sot89.Standard(), Sot89.Standard() with { TabSideLeads = 2, TabWidth = 1.5, E = 4.5, TabCornerRadius = 0.2 } })
+        {
+            string text = (p with { LeadDepth = 0.65 }).Build().ToStep().ToText();
+            Assert.Contains("(-0.6,", text);
+            Assert.DoesNotContain("0.6000000000000001", text);
+        }
+    }
+
+    [Fact]
     public void Sot89_rejects_a_tab_that_would_touch_the_outer_leads()
     {
         Assert.Throws<ArgumentException>(() => (Sot89.Standard() with { TabWidth = 2.8 }).Build());
