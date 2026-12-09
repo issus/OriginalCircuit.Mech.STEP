@@ -69,13 +69,16 @@ left to right. Each pad can have:
   `PackageCorner` (`TopLeft` is −X, +Y). The shape is `LandCornerShape.Chamfer` (bevelled `size`
   along each side), `Round` (radius `size`) or `Notch` (a quarter circle of radius `size`,
   centred on the corner, cut out).
+- `Rotation`: degrees anticlockwise about the pad's centre, seen from above. 45 turns a square
+  pad into a diamond. `Width`, `Length` and `Corners` describe the pad before it is turned.
 - `Joins`: the terminals, by number, that are one piece of lead frame with the pad, such as a
   drain paddle that runs out as leads. The pad must reach each of them. Where it is drawn over
   them, it is cut back to them. The pad and each terminal stay separate bodies, so each terminal
   keeps its own contact.
 
 Every pad must lie inside the body and clear every terminal it does not join, and every other
-pad.
+pad. The clearance is checked between the outlines themselves, so a turned pad may come closer
+to a bevelled terminal than its bounding box would allow.
 
 ## Terminals placed one by one
 
@@ -265,6 +268,50 @@ var dfn = new FlatNoLead
 ComponentModel model = dfn.Build();
 ```
 
+## Full parameter set: a turned pad
+
+![A 1 × 1 X2SON-4 with a diamond thermal pad, from six views](images/son-turned-pad.png)
+
+<!-- example: TurnedPadSon -->
+```csharp
+// A 1 x 1 four-terminal X2SON whose thermal pad is a 0.48 square turned 45 degrees. Each
+// terminal is bevelled on the corner that faces the pad.
+var son = new FlatNoLead
+{
+    Name = "X2SON-4",
+    Kind = "X2SON",
+    D = Dim.Range(0.95, 1.05, 1.00),
+    E = Dim.Range(0.95, 1.05, 1.00),
+    A = Dim.Range(0.32, 0.40, 0.36),
+    A1 = Dim.Range(0.00, 0.05, 0.02),
+    A3 = 0.10,
+    Terminals =
+    [
+        new FlatNoLeadTerminal(PackageSide.Left, -0.365, 0.325, 0.27, 0.25)
+        {
+            Corners = [new LandCorner(PackageCorner.BottomRight, LandCornerShape.Chamfer, 0.20)],
+        },
+        new FlatNoLeadTerminal(PackageSide.Left, -0.365, -0.325, 0.27, 0.25)
+        {
+            Corners = [new LandCorner(PackageCorner.TopRight, LandCornerShape.Chamfer, 0.20)],
+        },
+        new FlatNoLeadTerminal(PackageSide.Right, 0.365, -0.325, 0.27, 0.25)
+        {
+            Corners = [new LandCorner(PackageCorner.TopLeft, LandCornerShape.Chamfer, 0.20)],
+        },
+        new FlatNoLeadTerminal(PackageSide.Right, 0.365, 0.325, 0.27, 0.25)
+        {
+            Corners = [new LandCorner(PackageCorner.BottomLeft, LandCornerShape.Chamfer, 0.20)],
+        },
+    ],
+    Pads = [new FlatNoLeadPad(0, 0, 0.48, 0.48) { Rotation = 45 }],
+    PullBack = 0,
+    Pin1 = Pin1Mark.Dot,
+    Pin1Diameter = 0.12,
+};
+ComponentModel model = son.Build();
+```
+
 ## What the build rejects
 
 - `ND` below 1 or `NE` below 0, or `ND` or `NE` given with `Terminals`.
@@ -276,7 +323,7 @@ ComponentModel model = dfn.Build();
 - An exposed pad that does not clear the terminals' inner ends, or a pad chamfer of half the
   pad or more.
 - Listed terminals outside the body, short of their exit edge, or overlapping or touching.
-- Listed pads outside the body, overlapping or touching a terminal they do not join or another
+- Listed pads outside the body (turned, by their turned outline), overlapping or touching a terminal they do not join or another
   pad, not reaching a terminal they join, or split in two by it. Joins to a terminal that does
   not exist, or to one already joined to another pad. Pads given with `D2` and `E2`.
 - A corner shaped twice, or a chamfer or notch as large as the shorter side, or a round as
@@ -285,5 +332,5 @@ ComponentModel model = dfn.Build();
 ## Not yet inputtable
 
 - No side-wettable flank step.
-- Terminals and pads are rectangles with shaped corners; no other outlines.
+- Terminals and pads are rectangles with shaped corners (pads may be turned); no other outlines.
 - Leads that stand out of the moulding's sides (PowerPAK, LFPAK).
