@@ -94,4 +94,39 @@ public sealed class TwoTerminalTests
         Assert.Equal(p.F.Nominal, m.Body("pin2").Bounds.Size.Y, 9);
         Assert.Contains(m.Report.Assumptions, d => d.Name == "termination thickness");
     }
+
+    [Fact]
+    public void Undertab_capacitors_have_plates_under_the_body_only()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.UndertabCapacitor());
+        Checks.AssertFillsEnvelope(m);
+
+        // The moulding runs the full length; each plate is F x S from its end, set into the underside.
+        Assert.Equal(1.00, m.Body("body").Bounds.Max.X, 9);
+        Assert.Equal(0, m.Body("body").Bounds.Min.Z, 9);
+        Box3 plate = m.Body("pin2").Bounds;
+        Assert.Equal(1.00, plate.Max.X, 9);
+        Assert.Equal(1.00 - 0.50, plate.Min.X, 9);
+        Assert.Equal(0.05, plate.Max.Z, 9);
+        Assert.Equal(0.90 * 0.50, m.Pin("1").ContactArea, 9);
+        Assert.Equal("+", m.Pin("1").Function);
+        Assert.True(m.Pin("1").Position.X < 0);
+
+        // Standing on the plates instead.
+        MouldedCapacitor p = Undertab();
+        ComponentModel on = Checks.AssertClean((p with { Standoff = 0.05 }).Build());
+        Assert.Equal(0.05, on.Body("body").Bounds.Min.Z, 9);
+        Assert.Contains(Checks.AssertClean(p.Build()).Report.Assumptions, d => d.Name == "standoff");
+
+        Assert.Throws<ArgumentException>(() => (p with { Standoff = 0.08 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { S = 1.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { F = 1.4 }).Build());
+        Assert.Throws<ArgumentException>(() => (MouldedCapacitor.Case("B") with { Standoff = 0 }).Build());
+    }
+
+    private static MouldedCapacitor Undertab() => new()
+    {
+        Terminations = CapacitorTerminations.BottomOnly,
+        L = 2.00, W = 1.25, H = 0.90, F = 0.90, S = 0.50, TerminationThickness = 0.05,
+    };
 }

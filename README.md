@@ -168,7 +168,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | Family | Templates and presets |
 | --- | --- |
 | Chip passives | `ChipPassive.Resistor/Capacitor/Inductor("0402")` (01005 to 2512); `ChipArray.Quad/Dual` (convex or concave) |
-| Moulded capacitors | `MouldedCapacitor.Case("B", CapacitorDielectric.Tantalum)` (tantalum, niobium, polymer; J-bend terminations) |
+| Moulded capacitors | `MouldedCapacitor.Case("B", CapacitorDielectric.Tantalum)` (tantalum, niobium, polymer; J-bend or bottom-only terminations) |
 | Aluminium electrolytics | `AluminiumElectrolytic.Can(6.3, 5.4)` (V-chip can on a seat plate); `RadialCapacitor.Electrolytic(10, 20, RadialMounting.Left)` (through-hole radial, standing or lying left or right of its holes) |
 | Wire-wound inductors | `WireWoundInductor.Shielded(size, height)`, `WireWoundInductor.Unshielded(l, w, h)` |
 | Diodes | `Sod.Sod123/Sod323/Sod523` (gull-wing), `Sod123F/Sod323F` (flat), `Sma/Smb/Smc` (J-bend) |
