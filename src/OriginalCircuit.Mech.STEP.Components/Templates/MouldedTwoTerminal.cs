@@ -7,7 +7,7 @@ namespace OriginalCircuit.Mech.STEP.Components;
 internal sealed record TwoTerminalSpec(
     string Name, double BodyLength, double BodyWidth, double Overall, double Height, double Standoff,
     double LeadWidth, double LeadThickness, double Contact, LeadForm Form, double Draft, double Exit,
-    double TopRound, double BandWidth, Appearance Body, Appearance Band, string Function1, string Function2);
+    double TopRound, double BandWidth, Appearance Body, Appearance Band, string Function1, string Function2, bool Undertab = false);
 
 /// <summary>A moulded body with one lead at each end (pin 1 on the left), marked with a polarity band at the pin-1 end.</summary>
 internal static class TwoTerminal
@@ -22,7 +22,7 @@ internal static class TwoTerminal
 
         Solid body = Shapes.Moulded(ctx, Profile.Rect(s.BodyLength, s.BodyWidth), s.Standoff, s.Height, s.Exit, s.Draft, s.TopRound,
             s.Form == LeadForm.GullWing ? s.TopRound / 2 : 0);
-        Solid lead = s.Form switch
+        Solid lead = s.Undertab ? Shapes.FlatLead(bodyHalf - s.Contact, bodyHalf, c, s.LeadWidth) : s.Form switch
         {
             LeadForm.GullWing => Shapes.GullWingLead(ctx, bodyHalf - Math.Min(0.1, bodyHalf / 5), bodyHalf, s.Exit, tip, c, s.LeadWidth, Math.Max(c, 0.1), s.Contact),
             LeadForm.Flat => Shapes.FlatLead(bodyHalf - Math.Min(s.Contact, bodyHalf / 2), tip, c, s.LeadWidth),
@@ -218,11 +218,25 @@ public enum CapacitorDielectric
     Polymer,
 }
 
+/// <summary>How a moulded chip capacitor's terminations are formed.</summary>
+public enum CapacitorTerminations
+{
+    /// <summary>Lead frame running out of each end, down it and folded under the body (J-bend).</summary>
+    Wraparound,
+
+    /// <summary>
+    /// Plates under the body only, flush with its ends; nothing runs up the ends (undertab and
+    /// face-down parts). The moulding runs the full length L.
+    /// </summary>
+    BottomOnly,
+}
+
 /// <summary>
 /// Moulded tantalum, niobium-oxide and polymer chip capacitors (EIA case sizes A–E and low
 /// profiles): a moulded body with its terminations running down each end and folding under it,
-/// the anode (pin 1, "+") on the left under a printed band. Names follow the KEMET drawings:
-/// L × W × H overall, F the termination width, S its contact length under the body.
+/// or as plates under it only (<see cref="Terminations"/>), the anode (pin 1, "+") on the left
+/// under a printed band. Names follow the KEMET drawings: L × W × H overall, F the termination
+/// width, S its contact length under the body.
 /// </summary>
 public sealed record MouldedCapacitor : PackageTemplate
 {
@@ -258,6 +272,16 @@ public sealed record MouldedCapacitor : PackageTemplate
     /// <summary>The termination thickness (default 0.10).</summary>
     public Dim? TerminationThickness { get; init; }
 
+    /// <summary>How the terminations are formed (default <see cref="CapacitorTerminations.Wraparound"/>).</summary>
+    public CapacitorTerminations Terminations { get; init; }
+
+    /// <summary>
+    /// Bottom-only terminations: the moulding's underside above the seating plane, from 0 (the
+    /// default: the plates set flush into the underside) to the termination thickness (the
+    /// moulding sitting on the plates).
+    /// </summary>
+    public Dim? Standoff { get; init; }
+
     /// <summary>The height at which the terminations leave the body's ends.</summary>
     public Dim? ExitHeight { get; init; }
 
@@ -271,19 +295,46 @@ public sealed record MouldedCapacitor : PackageTemplate
     {
         double l = ctx.Positive("L", L), w = ctx.Positive("W", W), h = ctx.Positive("H", H);
         double c = ctx.Use("termination thickness", TerminationThickness, 0.10, "typical lead-frame thickness");
-        double body = ctx.Derive("body length", l - (2 * c), "L less the terminations on the ends");
+        bool under = Terminations == CapacitorTerminations.BottomOnly;
+        if (!under && Standoff is not null)
+        {
+            throw new ArgumentException("CAPMP: a standoff is given, but wraparound terminations set it (the lead thickness).");
+        }
+
+        double body = under ? l : ctx.Derive("body length", l - (2 * c), "L less the terminations on the ends");
         (Appearance colour, Appearance band) = Dielectric switch
         {
             CapacitorDielectric.Polymer => (ctx.Palette.Epoxy, ctx.Palette.Band),
             CapacitorDielectric.Niobium => (Appearance.FromHex("#E07B24", "niobium orange"), Appearance.FromHex("#5A3214", "anode band")),
             _ => (ctx.Palette.Tantalum, Appearance.FromHex("#6B4A1E", "anode band")),
         };
-        var spec = new TwoTerminalSpec(Name ?? $"CAPMP-{CaseCode ?? $"{l:0.0}x{w:0.0}x{h:0.0}"}", body, w, l, h, c,
-            ctx.Positive("F", F), c, ctx.Positive("S", S), LeadForm.JBend, 3,
-            ctx.Use("exit height", ExitHeight, c + (0.35 * (h - c)), "terminations leave a third of the way up"),
-            ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(w, h)), "proportional to the body"),
-            ctx.Use("band width", BandWidth, 0.15 * body, "15 % of the body length"), colour, band, "+", "-");
-        return TwoTerminal.Build(ctx, spec);
+        string name = Name ?? $"CAPMP-{CaseCode ?? $"{l:0.0}x{w:0.0}x{h:0.0}"}";
+        double f = ctx.Positive("F", F), s = ctx.Positive("S", S);
+        double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(w, h)), "proportional to the body");
+        double bandWidth = ctx.Use("band width", BandWidth, 0.15 * body, "15 % of the body length");
+        if (!under)
+        {
+            return TwoTerminal.Build(ctx, new TwoTerminalSpec(name, body, w, l, h, c, f, c, s, LeadForm.JBend, 3,
+                ctx.Use("exit height", ExitHeight, c + (0.35 * (h - c)), "terminations leave a third of the way up"),
+                topRound, bandWidth, colour, band, "+", "-"));
+        }
+
+        // Plates under the body only, F × S from each end inwards, c thick; the moulding over the
+        // full length, its parting line at its underside so its ends are flush with the plates.
+        double standoff = ctx.Use("standoff", Standoff, 0, "plates set flush into the underside");
+        if (standoff < 0 || standoff > c + 1e-9 || !(c < h))
+        {
+            throw new ArgumentException($"{name}: the standoff ({standoff}) must be between 0 and the termination thickness ({c}), and the terminations thinner than the part is tall ({h}).");
+        }
+
+        if (!(2 * s < l) || f > w + 1e-9)
+        {
+            throw new ArgumentException($"{name}: the plates ({f} × {s}) must fit under the {l} × {w} body without meeting.");
+        }
+
+        return TwoTerminal.Build(ctx, new TwoTerminalSpec(name, body, w, l, h, standoff, f, c, s, LeadForm.Flat, 3,
+            ctx.Use("exit height", ExitHeight, standoff, "parting line at the underside, the ends flush with the plates"),
+            topRound, bandWidth, colour, band, "+", "-", Undertab: true));
     }
 
     /// <summary>

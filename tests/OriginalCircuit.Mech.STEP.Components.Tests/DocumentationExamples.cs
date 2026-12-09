@@ -91,6 +91,33 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel UndertabCapacitor()
+    {
+        // example: UndertabCapacitor
+        // A 2012-size polymer capacitor with undertab terminations: plates under the body only,
+        // flush with its ends and set flush into its underside.
+        var polymer = new MouldedCapacitor
+        {
+            Name = "CAPMP2012X90N-UT",
+            CaseCode = "2012-09",
+            Dielectric = CapacitorDielectric.Polymer,
+            Terminations = CapacitorTerminations.BottomOnly,
+            L = Dim.Range(1.90, 2.10, 2.00),
+            W = Dim.Range(1.15, 1.35, 1.25),
+            H = Dim.Range(0.80, 1.00, 0.90),
+            F = Dim.Range(0.80, 1.00, 0.90),
+            S = Dim.Range(0.40, 0.60, 0.50),
+            TerminationThickness = 0.05,
+            Standoff = 0,
+            ExitHeight = 0,
+            BandWidth = 0.30,
+            TopRound = 0.05,
+        };
+        ComponentModel model = polymer.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Electrolytic()
     {
         // example: Electrolytic
