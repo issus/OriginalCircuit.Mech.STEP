@@ -1544,6 +1544,49 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel TurnedPadSon()
+    {
+        // example: TurnedPadSon
+        // A 1 x 1 four-terminal X2SON whose thermal pad is a 0.48 square turned 45 degrees. Each
+        // terminal is bevelled on the corner that faces the pad.
+        var son = new FlatNoLead
+        {
+            Name = "X2SON-4",
+            Kind = "X2SON",
+            D = Dim.Range(0.95, 1.05, 1.00),
+            E = Dim.Range(0.95, 1.05, 1.00),
+            A = Dim.Range(0.32, 0.40, 0.36),
+            A1 = Dim.Range(0.00, 0.05, 0.02),
+            A3 = 0.10,
+            Terminals =
+            [
+                new FlatNoLeadTerminal(PackageSide.Left, -0.365, 0.325, 0.27, 0.25)
+                {
+                    Corners = [new LandCorner(PackageCorner.BottomRight, LandCornerShape.Chamfer, 0.20)],
+                },
+                new FlatNoLeadTerminal(PackageSide.Left, -0.365, -0.325, 0.27, 0.25)
+                {
+                    Corners = [new LandCorner(PackageCorner.TopRight, LandCornerShape.Chamfer, 0.20)],
+                },
+                new FlatNoLeadTerminal(PackageSide.Right, 0.365, -0.325, 0.27, 0.25)
+                {
+                    Corners = [new LandCorner(PackageCorner.TopLeft, LandCornerShape.Chamfer, 0.20)],
+                },
+                new FlatNoLeadTerminal(PackageSide.Right, 0.365, 0.325, 0.27, 0.25)
+                {
+                    Corners = [new LandCorner(PackageCorner.BottomLeft, LandCornerShape.Chamfer, 0.20)],
+                },
+            ],
+            Pads = [new FlatNoLeadPad(0, 0, 0.48, 0.48) { Rotation = 45 }],
+            PullBack = 0,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Diameter = 0.12,
+        };
+        ComponentModel model = son.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PlacedTerminalsDfn()
     {
         // example: PlacedTerminalsDfn

@@ -139,6 +139,53 @@ public sealed class ExposedPadTests
         Assert.Equal(area, r.Pin("8").ContactArea, 0.002 * area);
     }
 
+    [Fact]
+    public void A_pad_turned_45_degrees_is_a_diamond_cleared_by_its_outline()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.TurnedPadSon());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(5, m.Terminals.Count);
+        Assert.Equal(0.48 * 0.48, m.Pin("5").ContactArea, 9);
+        double half = 0.48 / Math.Sqrt(2);
+        Box3 pad = m.Body("pad").Bounds;
+        Assert.Equal(-half, pad.Min.X, 9);
+        Assert.Equal(half, pad.Max.Y, 9);
+        Assert.Equal((0.27 * 0.25) - (0.2 * 0.2 / 2), m.Pin("1").ContactArea, 9);
+
+        // The clearance follows the turned outline, not its bounds: a 0.62 diamond (0.438 to its
+        // tips) passes the bevelled terminals, but not square ones, whose inner corners are 0.43 out.
+        FlatNoLead son = Son();
+        FlatNoLeadPad big = son.Pads![0] with { Width = 0.62, Length = 0.62 };
+        Checks.AssertClean((son with { Pads = [big] }).Build());
+        FlatNoLead square = son with { Terminals = [.. son.Terminals!.Select(t => t with { Corners = null })] };
+        Checks.AssertClean(square.Build());
+        Assert.Throws<ArgumentException>(() => (square with { Pads = [big] }).Build());
+
+        // Turned, it must still lie inside the body.
+        FlatNoLeadPad high = son.Pads[0] with { Y = 0.30, Width = 0.30, Length = 0.30 };
+        Assert.Throws<ArgumentException>(() => (son with { Pads = [high] }).Build());
+        Checks.AssertClean((son with { Pads = [high with { Rotation = 0 }] }).Build());
+    }
+
+    /// <summary>The X2SON-4 of the documentation, at its nominal sizes.</summary>
+    private static FlatNoLead Son() => new()
+    {
+        Kind = "X2SON",
+        D = 1.00,
+        E = 1.00,
+        A = 0.36,
+        A1 = 0.02,
+        A3 = 0.10,
+        Terminals =
+        [
+            new(PackageSide.Left, -0.365, 0.325, 0.27, 0.25) { Corners = [new(PackageCorner.BottomRight, LandCornerShape.Chamfer, 0.20)] },
+            new(PackageSide.Left, -0.365, -0.325, 0.27, 0.25) { Corners = [new(PackageCorner.TopRight, LandCornerShape.Chamfer, 0.20)] },
+            new(PackageSide.Right, 0.365, -0.325, 0.27, 0.25) { Corners = [new(PackageCorner.TopLeft, LandCornerShape.Chamfer, 0.20)] },
+            new(PackageSide.Right, 0.365, 0.325, 0.27, 0.25) { Corners = [new(PackageCorner.BottomLeft, LandCornerShape.Chamfer, 0.20)] },
+        ],
+        Pads = [new(0, 0, 0.48, 0.48) { Rotation = 45 }],
+    };
+
     /// <summary>The U-DFN2020-6 Type E of the documentation, at its nominal sizes.</summary>
     private static FlatNoLead TypeE() => new()
     {

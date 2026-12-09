@@ -34,8 +34,14 @@ public sealed record LandCorner(PackageCorner Corner, LandCornerShape Shape, dou
 /// <param name="Length">Its size along Y.</param>
 public sealed record FlatNoLeadPad(double X, double Y, double Width, double Length)
 {
-    /// <summary>Its shaped corners, such as a pin-1 chamfer (default square).</summary>
+    /// <summary>Its shaped corners, such as a pin-1 chamfer (default square). Named as the pad lies before it is turned.</summary>
     public IReadOnlyList<LandCorner>? Corners { get; init; }
+
+    /// <summary>
+    /// How far the pad is turned about its centre, degrees anticlockwise seen from above (default
+    /// 0): 45 makes a square pad a diamond. Width and Length are its sizes before it is turned.
+    /// </summary>
+    public double Rotation { get; init; }
 
     /// <summary>
     /// The terminals (by number) that are one piece of lead frame with the pad: it must reach
@@ -339,13 +345,26 @@ public sealed record FlatNoLead : PackageTemplate
     /// </summary>
     private (Profile Pad, Profile Frame) PadOutline(FlatNoLeadPad p, int index, List<Profile> terminals, HashSet<int> joined, double hx, double hy)
     {
-        double x0 = p.X - (p.Width / 2), x1 = p.X + (p.Width / 2), y0 = p.Y - (p.Length / 2), y1 = p.Y + (p.Length / 2);
-        if (!(p.Width > 0) || !(p.Length > 0) || x0 < -hx - 1e-9 || x1 > hx + 1e-9 || y0 < -hy - 1e-9 || y1 > hy + 1e-9)
+        if (!(p.Width > 0) || !(p.Length > 0) || !double.IsFinite(p.Rotation))
         {
-            throw new ArgumentException($"{Kind}: pad {index} ({p.Width} × {p.Length} at {p.X}, {p.Y}) must have a size and lie inside the {2 * hx} × {2 * hy} body.");
+            throw new ArgumentException($"{Kind}: pad {index} must have a size ({p.Width} × {p.Length}) and a finite rotation.");
         }
 
-        Profile pad = Shaped(x0, y0, x1, y1, p.Corners, $"pad {index}"), frame = pad;
+        // Shaped about the origin, turned, then moved to its centre.
+        Profile pad = Shaped(-p.Width / 2, -p.Length / 2, p.Width / 2, p.Length / 2, p.Corners, $"pad {index}");
+        if (p.Rotation % 360 != 0)
+        {
+            pad = pad.Rotated(Angle.Deg(p.Rotation));
+        }
+
+        pad = pad.Translated(new Vec2(p.X, p.Y));
+        (Vec2 min, Vec2 max) = pad.Bounds;
+        if (min.X < -hx - 1e-9 || max.X > hx + 1e-9 || min.Y < -hy - 1e-9 || max.Y > hy + 1e-9)
+        {
+            throw new ArgumentException($"{Kind}: pad {index} ({p.Width} × {p.Length} at {p.X}, {p.Y}{(p.Rotation % 360 != 0 ? $", turned {p.Rotation}°" : "")}) must lie inside the {2 * hx} × {2 * hy} body.");
+        }
+
+        Profile frame = pad;
         HashSet<int> joins = [.. p.Joins ?? []];
         foreach (int j in joins)
         {
