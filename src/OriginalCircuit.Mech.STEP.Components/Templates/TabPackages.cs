@@ -11,7 +11,8 @@ namespace OriginalCircuit.Mech.STEP.Components;
 /// </summary>
 /// <remarks>
 /// Leads on the left, tab on the right (IPC-7351 zero orientation for tab packages); the origin
-/// is the body's centre, so the package is not centred between lead tips and tab tip.
+/// is the body's centre, so the package is not centred between lead tips and tab tip. SOT-89-5
+/// adds two leads on the tab side (<see cref="TabSideLeads"/>), either side of a narrower tab.
 /// </remarks>
 public sealed record Sot89 : PackageTemplate
 {
@@ -48,8 +49,21 @@ public sealed record Sot89 : PackageTemplate
     /// <summary>L: how far the leads stand out of the body; the tab stands out E − E1 − L.</summary>
     public Dim L { get; init; }
 
-    /// <summary>The number of leads (odd; the centre one carries the tab).</summary>
+    /// <summary>The number of leads on the lead side (odd; the centre one carries the tab).</summary>
     public int Leads { get; init; } = 3;
+
+    /// <summary>
+    /// Leads on the tab side (0, the default, or 2): one either side of the tab, at ±<see cref="Pitch"/>,
+    /// <see cref="LeadWidth"/> wide and standing out <see cref="L"/>. They are numbered on from the lead
+    /// side, anticlockwise: the lower one first.
+    /// </summary>
+    public int TabSideLeads { get; init; }
+
+    /// <summary>How far the tab stands out of the body (default E − E1 − L). Shorter where the tab is cut to a stub between tab-side leads.</summary>
+    public Dim? TabProtrusion { get; init; }
+
+    /// <summary>The radius of the tab's outer corners in plan (default square).</summary>
+    public Dim? TabCornerRadius { get; init; }
 
     /// <summary>How far the leads and the paddle run in under the body from its lead side.</summary>
     public Dim? LeadDepth { get; init; }
@@ -70,10 +84,21 @@ public sealed record Sot89 : PackageTemplate
             throw new ArgumentException($"SOT-89: the number of leads must be odd (the centre lead carries the tab), not {Leads}.");
         }
 
-        double tabOut = ctx.Derive("tab protrusion", e - e1 - l, "E − E1 − L");
-        if (tabOut < 0)
+        if (TabSideLeads is not (0 or 2))
+        {
+            throw new ArgumentException($"SOT-89: the tab side has 0 or 2 leads, not {TabSideLeads}.");
+        }
+
+        double reach = e - e1 - l;
+        if (reach < 0)
         {
             throw new ArgumentException($"SOT-89: the overall length E ({e}) is less than the body E1 ({e1}) plus the leads L ({l}).");
+        }
+
+        double tabOut = TabProtrusion is Dim given ? ctx.Use("tab protrusion", given) : ctx.Derive("tab protrusion", reach, "E − E1 − L");
+        if (tabOut < 0 || tabOut > reach + 1e-9 || (TabSideLeads > 0 && l > reach + 1e-9))
+        {
+            throw new ArgumentException($"SOT-89: the tab ({tabOut}){(TabSideLeads > 0 ? $" and the tab-side leads ({l})" : "")} must stand out of the body no further than E − E1 − L ({reach:0.###}).");
         }
 
         if (!(b2 >= b1) || !((b2 / 2) + (b / 2) < pitch) || !(c < a))
@@ -92,21 +117,39 @@ public sealed record Sot89 : PackageTemplate
 
         // The centre lead runs into the paddle and out of the far side as the tab: one T-shaped piece.
         double h1 = b1 / 2, h2 = b2 / 2;
-        Solid tab = Feature.Extrude(Profile.Polygon([new(xTip, -h1), new(xPaddle, -h1), new(xPaddle, -h2), new(xTab, -h2),
-            new(xTab, h2), new(xPaddle, h2), new(xPaddle, h1), new(xTip, h1)]), Workplane.XY, c, new ExtrudeOptions(Name: "lead"));
+        double round = TabCornerRadius is Dim r ? ctx.Use("tab corner radius", r) : 0;
+        if (round < 0 || (round > 0 && !(round < Math.Min(h2, xTab - xPaddle))))
+        {
+            throw new ArgumentException($"SOT-89: the tab's corner radius ({round}) must be less than half its width ({h2}) and the paddle and tab's length ({xTab - xPaddle:0.###}).");
+        }
+
+        Profile paddle = Profile.Rect(xTab - xPaddle, b2,
+            round > 0 ? new CornerSpec(BottomRight: EdgeTreatment.Fillet(round), TopRight: EdgeTreatment.Fillet(round)) : new CornerSpec(),
+            new Vec2((xPaddle + xTab) / 2, 0));
+        IReadOnlyList<Profile> tee = Profile.Boolean(paddle, Profile.Rect(xPaddle - xTip, b1, new Vec2((xTip + xPaddle) / 2, 0)), ProfileBooleanOp.Union);
+        Solid tab = Feature.Extrude(tee.Single(), Workplane.XY, c, new ExtrudeOptions(Name: "lead"));
 
         int centre = (Leads + 1) / 2;
         List<Solid> pins = [.. Shapes.Offsets(PackageSide.Left, Leads, pitch).Select((o, i) => i + 1 == centre ? tab.Translated(new Vec3(0, o, 0)) : Shapes.Place(lead, PackageSide.Left, o))];
+        if (TabSideLeads == 2)
+        {
+            // Anticlockwise on from the lead side: the lower one, then the upper.
+            pins.Add(Shapes.Place(lead, PackageSide.Right, -pitch));
+            pins.Add(Shapes.Place(lead, PackageSide.Right, pitch));
+        }
+
         foreach (Solid pin in pins)
         {
             body = body.Subtract(pin);
         }
 
         var terminals = new List<TerminalSpec>();
-        string name = Name ?? (Leads == 3 ? "SOT-89" : string.Create(CultureInfo.InvariantCulture, $"SOT-89-{Leads}"));
+        int count = Leads + TabSideLeads;
+        string name = Name ?? (count == 3 ? "SOT-89" : string.Create(CultureInfo.InvariantCulture, $"SOT-89-{count}"));
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
         double halfY = Math.Max(d / 2, ((Leads - 1) * pitch / 2) + (b / 2));
-        return new PackageBuild(part, new Envelope(new Box3(new Vec3(xTip, -halfY, 0), new Vec3(xTab, halfY, a))), terminals);
+        double xRight = Math.Max(xTab, TabSideLeads > 0 ? (e1 / 2) + l : xTab);
+        return new PackageBuild(part, new Envelope(new Box3(new Vec3(xTip, -halfY, 0), new Vec3(xRight, halfY, a))), terminals);
     }
 
     /// <summary>

@@ -423,6 +423,37 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel Sot89Five()
+    {
+        // example: Sot89Five
+        // A SOT-89-5 at its drawing's typical sizes: leads 1-3 on the left, 4 and 5 either side
+        // of a narrower tab cut to a 0.59 stub with R0.2 corners.
+        var sot = new Sot89
+        {
+            Name = "SOT-89-5",
+            Leads = 3,
+            TabSideLeads = 2,
+            D = 4.50,
+            E1 = 2.50,
+            E = 4.10,
+            A = 1.50,
+            Pitch = 1.50,
+            LeadWidth = 0.48,
+            CentreLeadWidth = 0.56,
+            TabWidth = 1.733,
+            TabProtrusion = 0.59,
+            TabCornerRadius = 0.20,
+            LeadThickness = 0.38,
+            L = 0.80,
+            LeadDepth = 0.65,
+            Draft = 8,
+            TopRound = 0.07,
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Dpak()
     {
         // example: Dpak

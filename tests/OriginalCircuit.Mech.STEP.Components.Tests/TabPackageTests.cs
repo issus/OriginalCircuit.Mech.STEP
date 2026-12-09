@@ -1,3 +1,4 @@
+using OriginalCircuit.Mech.STEP.Geometry;
 using OriginalCircuit.Mech.STEP.Modeling;
 
 namespace OriginalCircuit.Mech.STEP.Components.Tests;
@@ -27,6 +28,41 @@ public sealed class TabPackageTests
         Assert.Equal((1.625 * 0.50) + (2.475 * 1.73), m.Pin("2").ContactArea, 9);
         Assert.Equal(1.85, m.Pin("2").ContactBounds.Max.X, 9);
         Assert.Equal(1.73, m.Pin("2").ContactBounds.Max.Y - m.Pin("2").ContactBounds.Min.Y, 9);
+    }
+
+    [Fact]
+    public void Sot89_5_stands_two_leads_out_of_the_tab_side()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.Sot89Five());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("SOT-89-5", m.Part.Name);
+        Assert.Equal(5, m.Terminals.Count);
+
+        // 1-3 down the left; 4 at the bottom right, 5 at the top right, opposite 3 and 1.
+        Checks.AssertPinAt(m, "1", null, 1.50);
+        Checks.AssertPinAt(m, "3", null, -1.50);
+        Checks.AssertPinAt(m, "4", 1.25 - 0.65 + ((0.65 + 0.80) / 2), -1.50);
+        Checks.AssertPinAt(m, "5", 1.25 - 0.65 + ((0.65 + 0.80) / 2), 1.50);
+        Assert.Equal((0.65 + 0.80) * 0.48, m.Pin("4").ContactArea, 9);
+        Assert.Equal(m.Pin("1").ContactArea, m.Pin("5").ContactArea, 9);
+
+        // The tab is a 0.59 stub, its outer corners rounded R0.2.
+        Box3 tab = m.Body("pin2").Bounds;
+        Assert.Equal(1.25 + 0.59, tab.Max.X, 9);
+        Assert.Equal(1.25 + 0.80, m.Body("pin4").Bounds.Max.X, 9);
+        double tee = ((1.25 + 0.59 - (-1.25 + 0.65)) * 1.733) + ((0.80 + 0.65) * 0.56) - (2 * (1 - (Math.PI / 4)) * 0.2 * 0.2);
+        Assert.Equal(tee, m.Pin("2").ContactArea, 0.002 * tee);
+
+        // Without a protrusion the tab stands out as far as the leads.
+        Sot89 p = Sot89.Standard() with { TabSideLeads = 2, TabWidth = 1.5, E = 4.5 };
+        ComponentModel full = Checks.AssertClean(p.Build());
+        Assert.Equal(full.Body("pin4").Bounds.Max.X, full.Body("pin2").Bounds.Max.X, 9);
+
+        Assert.Throws<ArgumentException>(() => (p with { TabSideLeads = 1 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TabProtrusion = 1.2 }).Build());     // past E
+        Assert.Throws<ArgumentException>(() => (p with { E = 4.2 }).Build());                // tab-side leads past E
+        Assert.Throws<ArgumentException>(() => (p with { TabWidth = 2.6 }).Build());          // tab touches leads 4 and 5
+        Assert.Throws<ArgumentException>(() => (p with { TabCornerRadius = 0.8 }).Build());
     }
 
     [Fact]

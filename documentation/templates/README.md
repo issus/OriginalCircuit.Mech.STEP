@@ -26,7 +26,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Flat-lead SOT](sot-flat-lead.md) | `SotFlatLead` | SOT-563, SOT-666, SOT-723, SOT-23F, SC-89 |
 | [SOT-143](sot143.md) | `Sot143` | SOT-143, SOT-343 (wide pin 1) |
 | [SOT-223](sot223.md) | `Sot223` | SOT-223 with three or five leads and a tab lead |
-| [SOT-89](sot89.md) | `Sot89` | SOT-89 (TO-243) |
+| [SOT-89](sot89.md) | `Sot89` | SOT-89 (TO-243), SOT-89-5 |
 | [Power tab packages](power-tab-package.md) | `PowerTabPackage` | DPAK (TO-252), D²PAK (TO-263) |
 | [Quad flat packs](quad-flat-pack.md) | `QuadFlatPack` | QFP, LQFP, TQFP, with or without an exposed pad |
 | [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON, power DFNs with placed terminals and pads |
