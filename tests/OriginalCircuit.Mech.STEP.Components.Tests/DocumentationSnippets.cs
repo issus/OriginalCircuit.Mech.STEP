@@ -159,4 +159,25 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel DipPreset()
+    {
+        // example: DipPreset
+        // A 16-lead 300-mil PDIP (a CD4046BE, say), from the JEDEC preset.
+        Dip dip = Dip.Standard(16) with { Name = "PDIP-16" };
+        ComponentModel model = dip.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel DipOmitted()
+    {
+        // example: DipOmitted
+        // A DIP-8 with place 6 empty, as offline switchers keep their drain clear: the leads keep
+        // their place numbers, 1-5, 7 and 8.
+        Dip dip = Dip.Standard(8) with { Name = "PDIP-8B", Omit = [6] };
+        ComponentModel model = dip.Build();
+        // end example
+        return model;
+    }
 }

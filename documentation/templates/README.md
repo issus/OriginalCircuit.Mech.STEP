@@ -30,6 +30,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Power tab packages](power-tab-package.md) | `PowerTabPackage` | DPAK (TO-252), D²PAK (TO-263) |
 | [Quad flat packs](quad-flat-pack.md) | `QuadFlatPack` | QFP, LQFP, TQFP, with or without an exposed pad |
 | [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON, power DFNs with placed terminals and pads |
+| [Dual in-line packages](dip.md) | `Dip` | PDIP, 300 and 600 mil, through-hole, with omitted places |
 | [Land grid arrays](lga.md) | `Lga` | LGA grids, perimeter LGAs, explicit land lists |
 | [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP |
 | [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |

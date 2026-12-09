@@ -1021,6 +1021,41 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel Pdip8()
+    {
+        // example: Pdip8
+        // A JEDEC MS-001 PDIP-8 (300 mil), every dimension from the drawing.
+        var dip = new Dip
+        {
+            Name = "PDIP-8",
+            Kind = "PDIP",
+            PinsPerSide = 4,
+            D = Dim.Range(9.02, 10.16, 9.27),
+            E1 = Dim.Range(6.10, 7.11, 6.35),
+            A2 = Dim.Range(2.92, 4.95, 3.30),
+            A1 = 0.38,
+            A = 5.33,
+            Pitch = 2.54,
+            RowSpacing = 7.62,
+            LeadWidth = Dim.Range(0.36, 0.56, 0.46),
+            ShoulderWidth = Dim.Range(1.14, 1.78, 1.52),
+            LeadThickness = Dim.Range(0.20, 0.36, 0.25),
+            L = Dim.Range(2.92, 3.81, 3.30),
+            ExitHeight = 1.70,
+            BendRadius = 0.25,
+            Draft = 8,
+            TopRound = 0.16,
+            BottomRound = 0.08,
+            NotchDiameter = 1.60,
+            NotchDepth = 0.50,
+            Pin1 = Pin1Mark.Dimple,
+            Pin1Diameter = 1.00,
+        };
+        ComponentModel model = dip.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel RadialVertical()
     {
         // example: RadialVertical
