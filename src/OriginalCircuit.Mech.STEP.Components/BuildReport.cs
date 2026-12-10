@@ -4,11 +4,29 @@ using OriginalCircuit.Mech.STEP.Geometry;
 
 namespace OriginalCircuit.Mech.STEP.Components;
 
+/// <summary>What a dimension in a build report counts in.</summary>
+public enum DimensionUnit
+{
+    /// <summary>A length in millimetres: nearly every dimension.</summary>
+    Millimetre,
+
+    /// <summary>An angle in degrees (a mould draft, a stripe's width round a sleeve).</summary>
+    Degree,
+
+    /// <summary>A plain number of things (turns of wire), with no unit.</summary>
+    Count,
+}
+
 /// <summary>A dimension a build used: its name, the value as given or assumed, and the number used.</summary>
 /// <param name="Name">The dimension's name (JEDEC/IPC symbol or a description).</param>
 /// <param name="Value">The dimension with its provenance.</param>
 /// <param name="Used">The value the build used (for the build's variant).</param>
-public sealed record UsedDimension(string Name, Dim Value, double Used);
+/// <param name="Unit">What <paramref name="Used"/> counts in.</param>
+public sealed record UsedDimension(string Name, Dim Value, double Used, DimensionUnit Unit = DimensionUnit.Millimetre)
+{
+    /// <summary>The unit's symbol: "mm", "°", or empty for a count.</summary>
+    public string UnitSymbol => Unit switch { DimensionUnit.Degree => "°", DimensionUnit.Count => "", _ => "mm" };
+}
 
 /// <summary>One axis of the envelope check.</summary>
 /// <param name="Axis">"X", "Y" or "Z".</param>
@@ -93,7 +111,9 @@ public sealed class BuildReport
         foreach (UsedDimension d in _dimensions)
         {
             string source = d.Value.Source == Provenance.Datasheet ? "" : $"  [{d.Value.Source.ToString().ToLowerInvariant()}] {d.Value.Note}";
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  {d.Name} = {d.Used:0.####}{source}").TrimEnd());
+            // Lengths, nearly all of them, go unmarked; angles carry their degree sign.
+            string unit = d.Unit == DimensionUnit.Degree ? d.UnitSymbol : "";
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  {d.Name} = {d.Used:0.####}{unit}{source}").TrimEnd());
         }
 
         foreach ((string title, List<string> items) in (ReadOnlySpan<(string, List<string>)>)[("Degradations", _degradations), ("Warnings", _warnings)])

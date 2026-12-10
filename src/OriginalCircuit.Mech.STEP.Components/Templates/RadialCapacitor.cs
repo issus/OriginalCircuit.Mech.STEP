@@ -146,7 +146,7 @@ public sealed record RadialCapacitor : PackageTemplate
         double recessB = ctx.Use("seal recess", SealRecess, Math.Min(0.3, 0.04 * l), "seal inside the sleeve lip");
         double groove = ctx.Use("groove radius", GrooveRadius, Math.Min(0.3, 0.04 * dia), "rolled sealing groove");
         double zg = groove > 0 ? ctx.Use("groove height", GrooveHeight, Math.Max((2 * groove) + rb + 0.1, Math.Min(1.5, 0.2 * l)), "near the base") : 0;
-        double stripe = ctx.Use("stripe angle", StripeAngle, 70, "typical polarity stripe");
+        double stripe = ctx.Use("stripe angle", StripeAngle, 70, "typical polarity stripe", DimensionUnit.Degree);
         VentShape vent = Vent ?? (dia >= 6.3 - 1e-9 ? VentShape.Cross : VentShape.None);
         double sealT = Math.Min(0.5, 0.05 * l);
 

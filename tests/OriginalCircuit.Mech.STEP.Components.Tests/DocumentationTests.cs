@@ -21,6 +21,7 @@ public sealed partial class DocumentationTests
         Checks.AssertFillsEnvelope(model);
         UsedDimension[] assumed = [.. model.Report.Dimensions.Where(d => d.Value.Source == Provenance.Assumed)];
         Assert.True(assumed.Length == 0, $"{example} assumed: {string.Join(", ", assumed.Select(d => $"{d.Name} = {d.Used}"))}");
+        Checks.AssertUnits(model);
     }
 
     public static TheoryData<string> Snippets =>
@@ -32,6 +33,7 @@ public sealed partial class DocumentationTests
     {
         var model = (ComponentModel)typeof(DocumentationSnippets).GetMethod(snippet)!.Invoke(null, null)!;
         Checks.AssertClean(model, export: false);
+        Checks.AssertUnits(model);
     }
 
     [Fact]

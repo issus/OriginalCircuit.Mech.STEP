@@ -67,6 +67,7 @@ public sealed class WireWoundChipInductorTests
         Assert.Equal(4, m.Part.Bodies.Count(b => b.Name.StartsWith("turn ", StringComparison.Ordinal)));
         Assert.True(m.Body("turn 1").Bounds.Max.Z < 0.8 - 0.03);
         Assert.Contains(m.Report.Assumptions, a => a.Name == "wire diameter");
+        Assert.Equal(DimensionUnit.Count, Assert.Single(m.Report.Dimensions, d => d.Name == "turns").Unit);
     }
 
     [Fact]

@@ -90,7 +90,10 @@ parameter table gives the value used when a property is left out.
 
 `model.Report` records everything the build used:
 
-- `Dimensions`: every value, in the order the build used them.
+- `Dimensions`: every value, in the order the build used them. Each one carries its `Unit`:
+  `DimensionUnit.Millimetre` for lengths (nearly all of them), `Degree` for drafts and angles
+  such as a sleeve's stripe, and `Count` for plain numbers such as a coil's turns.
+  `UnitSymbol` gives "mm", "°" or nothing.
 - `Assumptions`: the values that did not come from the drawing. A **full parameter set**
   leaves this list empty, apart from values the template derives from others.
 - `Warnings`: for example, a gull-wing foot shortened to fit, or the part falling short of its
@@ -98,7 +101,7 @@ parameter table gives the value used when a property is left out.
 - `Degradations`: cosmetic features (rounds, dimples, bands) that fell back to a simpler form
   or were skipped.
 
-`model.Report.ToText()` prints all of it. For library work, aim for a report with no
+`model.Report.ToText()` prints all of it, marking angles with a degree sign. For library work, aim for a report with no
 assumptions and no warnings. Every complete example in these documents meets that bar, and the
 test suite keeps them that way.
 

@@ -329,7 +329,7 @@ public sealed record PlccLed : PackageTemplate
         double depth = ctx.Positive("cavity depth", CavityDepth ?? Dim.Assumed(Round2(floorDefault), "typical reflector"));
         double halfMin = Math.Min(cl, cw) / 2;
         double draftDefault = Math.Min(20, Math.Floor(Math.Atan(0.5 * halfMin / depth) * 180 / Math.PI));
-        double draft = ctx.Use("cavity draft", CavityDraft, draftDefault, "typical reflector, keeping half the opening at the floor");
+        double draft = ctx.Use("cavity draft", CavityDraft, draftDefault, "typical reflector, keeping half the opening at the floor", DimensionUnit.Degree);
         if (draft < 0 || !(draft < 60))
         {
             throw new ArgumentException($"LED: the cavity draft ({draft}°) must be from 0 up to 60°.");

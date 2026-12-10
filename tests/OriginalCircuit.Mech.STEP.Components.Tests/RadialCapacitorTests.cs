@@ -186,6 +186,18 @@ public sealed class RadialCapacitorTests
     }
 
     [Fact]
+    public void The_report_gives_the_stripe_in_degrees()
+    {
+        ComponentModel m = RadialCapacitor.Electrolytic(6.3, 11).Build();
+        UsedDimension stripe = Assert.Single(m.Report.Dimensions, d => d.Name == "stripe angle");
+        Assert.Equal(DimensionUnit.Degree, stripe.Unit);
+        Assert.Equal("°", stripe.UnitSymbol);
+        Assert.Equal("mm", Assert.Single(m.Report.Dimensions, d => d.Name == "F").UnitSymbol);
+        Assert.Contains("stripe angle = 70°  [assumed]", m.Report.ToText(), StringComparison.Ordinal);
+        Checks.AssertUnits(m);
+    }
+
+    [Fact]
     public void Without_a_stripe_or_groove_the_sleeve_is_one_turned_body()
     {
         RadialCapacitor p = RadialCapacitor.Electrolytic(10, 12.5) with { StripeAngle = 0, GrooveRadius = 0, Vent = VentShape.None };

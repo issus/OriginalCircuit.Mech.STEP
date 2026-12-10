@@ -342,7 +342,7 @@ public sealed record Bga : PackageTemplate
 
         bool flush = Construction == BgaConstruction.Moulded && Math.Abs(cd - d) < 1e-9 && Math.Abs(ce - e) < 1e-9;
         bool inset = !flush && Construction == BgaConstruction.Moulded;
-        double draft = CapDraft is Dim gDraft ? ctx.Use("cap draft", gDraft) : inset ? ctx.Use("cap draft", null, 10, "typical overmould draft") : 0;
+        double draft = CapDraft is Dim gDraft ? ctx.Use("cap draft", gDraft, DimensionUnit.Degree) : inset ? ctx.Use("cap draft", null, 10, "typical overmould draft", DimensionUnit.Degree) : 0;
         double corner = CapCornerRadius is Dim gr ? ctx.Use($"{TopName} corner radius", gr)
             : flush || Construction == BgaConstruction.BareDie ? 0
             : ctx.Use($"{TopName} corner radius", null, inset ? 0 : Math.Min(1.0, 0.05 * Math.Min(cd, ce)), inset ? "square cap corners" : "proportional to the lid");

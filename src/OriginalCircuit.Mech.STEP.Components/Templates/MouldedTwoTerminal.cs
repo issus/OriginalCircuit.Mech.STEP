@@ -135,7 +135,7 @@ public sealed record Sod : PackageTemplate
         double exit = Form == LeadForm.Flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + ((Form == LeadForm.JBend ? 0.35 : 0.4) * (a - a1)), "typical lead exit");
         double round = ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(Math.Min(e1, d), 2 * (a - a1))), "proportional to the body");
         var spec = new TwoTerminalSpec(Name ?? Kind, e1, d, e, a, a1, ctx.Positive("b", LeadWidth), c, ctx.Positive("L", L), Form,
-            ctx.Use("draft", Draft, 8, "typical mould draft"), exit, round, ctx.Use("band width", BandWidth, 0.15 * e1, "15 % of the body length"),
+            ctx.Use("draft", Draft, 8, "typical mould draft", DimensionUnit.Degree), exit, round, ctx.Use("band width", BandWidth, 0.15 * e1, "15 % of the body length"),
             ctx.Palette.Epoxy, ctx.Palette.Band, "K", "A");
         return TwoTerminal.Build(ctx, spec);
     }

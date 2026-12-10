@@ -127,7 +127,7 @@ public abstract record DualRowPackage : PackageTemplate
         }
 
         List<(PackageSide Side, double Offset, double Width)> places = Places(ctx, b);
-        double draft = ctx.Use("draft", Draft, DefaultDraft, "typical mould draft");
+        double draft = ctx.Use("draft", Draft, DefaultDraft, "typical mould draft", DimensionUnit.Degree);
         double exit = flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + (0.4 * (a - a1)), "parting line 40 % up the body");
         double roundLimit = 0.05 * Math.Min(Math.Min(e1, d), 2 * (a - a1));
         double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, roundLimit), "proportional to the body");
