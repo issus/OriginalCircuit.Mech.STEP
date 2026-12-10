@@ -138,6 +138,22 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>Whether the terminals' inner ends are half round (default square; not with <see cref="Terminals"/>, whose corners are given one by one).</summary>
     public bool RoundedTerminals { get; init; }
 
+    /// <summary>
+    /// A 45° chamfer, this far along each side, on the inner-end corner of the first and last
+    /// terminal of each row that faces the package's corner (default none; square inner ends
+    /// only, not with <see cref="Terminals"/>, whose corners are given one by one).
+    /// </summary>
+    public Dim? CornerChamfer { get; init; }
+
+    /// <summary>
+    /// A wettable flank: how far in from the body's edge each terminal's step-cut reaches
+    /// (default none). Terminals and placed terminals alike; the exposed pads are left alone.
+    /// </summary>
+    public Dim? WettableFlankDepth { get; init; }
+
+    /// <summary>How high the wettable flank's step-cut reaches, up from the terminal's underside (default half of A3).</summary>
+    public Dim? WettableFlankHeight { get; init; }
+
     /// <summary>How pin 1 is marked on the top (default a laser dot).</summary>
     public Pin1Mark? Pin1 { get; init; }
 
@@ -160,17 +176,19 @@ public sealed record FlatNoLead : PackageTemplate
 
         double hx = e / 2, hy = d / 2;
 
-        // The terminals and their outlines from above, in pin order.
+        // The terminals, their outlines from above and the sides they run out to, in pin order.
         List<Solid> pins;
         List<Profile> outlines;
+        List<PackageSide> exits;
         double reach = 0;
         if (Terminals is { Count: > 0 } listed)
         {
-            if (ND != 0 || NE != 0 || RoundedTerminals)
+            if (ND != 0 || NE != 0 || RoundedTerminals || CornerChamfer is not null)
             {
-                throw new ArgumentException($"{Kind}: give the Terminals one by one, or ND and NE (with RoundedTerminals), not both.");
+                throw new ArgumentException($"{Kind}: give the Terminals one by one, or ND and NE (with RoundedTerminals or CornerChamfer), not both.");
             }
 
+            exits = [.. listed.Select(t => t.Exit)];
             outlines = [.. listed.Select((t, i) => Listed(t, i + 1, hx, hy, pullBack))];
             pins = [.. outlines.Select(o => Feature.Extrude(o, Workplane.XY, a3, new ExtrudeOptions(Name: "terminal")))];
             for (int i = 0; i < outlines.Count; i++)
@@ -218,6 +236,11 @@ public sealed record FlatNoLead : PackageTemplate
             List<(PackageSide Side, double Offset)> places = NE > 0 ? Shapes.QuadPlaces(ND, NE, pitch) : Shapes.DualPlaces(ND, pitch);
             pins = [.. places.Select(p => Shapes.Place(p.Side is PackageSide.Left or PackageSide.Right ? across : along, p.Side, p.Offset))];
             outlines = [.. places.Select(p => Shapes.Place(p.Side is PackageSide.Left or PackageSide.Right ? acrossOutline : alongOutline, p.Side, p.Offset))];
+            exits = [.. places.Select(p => p.Side)];
+            if (CornerChamfer is Dim cornerChamfer)
+            {
+                ChamferRowEnds(ctx.Positive("corner chamfer", cornerChamfer), places, pins, outlines, a3);
+            }
         }
 
         // The exposed pads: each pad's own outline, and the lead frame it is one piece with.
@@ -283,6 +306,27 @@ public sealed record FlatNoLead : PackageTemplate
             }
         }
 
+        // A wettable flank: each terminal's outer end is step-cut from underneath after sawing, so
+        // the flank at the edge stands back into an open step for the solder fillet to climb.
+        if (WettableFlankDepth is Dim flankDepth)
+        {
+            double depth = ctx.Positive("wettable flank depth", flankDepth);
+            double height = ctx.Use("wettable flank height", WettableFlankHeight, a3 / 2, "half-etched lead frame");
+            if (pullBack > 0 || !(height > 0) || !(height < a3))
+            {
+                throw new ArgumentException($"{Kind}: a wettable flank needs terminals flush with the sides, and its step ({height}) must be under the lead frame (A3 {a3}).");
+            }
+
+            for (int i = 0; i < pins.Count; i++)
+            {
+                pins[i] = pins[i].Subtract(FlankStep(outlines[i], exits[i], depth, height, hx, hy, i + 1));
+            }
+        }
+        else if (WettableFlankHeight is not null)
+        {
+            throw new ArgumentException($"{Kind}: give the wettable flank's depth with its height.");
+        }
+
         Pin1Mark mark = Pin1 ?? Pin1Mark.Dot;
         if (mark != Pin1Mark.None)
         {
@@ -302,6 +346,71 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-hx, -hy, 0), new Vec3(hx, hy, a))), terminals);
+    }
+
+    /// <summary>
+    /// Chamfers the inner-end corner of each row's first and last terminal that faces the
+    /// package's corner, where it comes closest to the next row round; a row of one has both.
+    /// </summary>
+    private void ChamferRowEnds(double size, List<(PackageSide Side, double Offset)> places, List<Solid> pins, List<Profile> outlines, double a3)
+    {
+        if (RoundedTerminals)
+        {
+            throw new ArgumentException($"{Kind}: a corner chamfer needs square inner ends, not RoundedTerminals.");
+        }
+
+        for (int i = 0; i < places.Count; i++)
+        {
+            (PackageSide side, double offset) = places[i];
+            bool first = i == 0 || places[i - 1].Side != side, last = i == places.Count - 1 || places[i + 1].Side != side;
+            if (!first && !last)
+            {
+                continue;
+            }
+
+            // Toward +X or +Y along the row (as its offset says), or both for a row of one; at the inner end.
+            var corners = new List<LandCorner>();
+            foreach (int along in first && last ? new[] { -1, 1 } : new[] { Math.Sign(offset) })
+            {
+                PackageCorner corner = (side, along > 0) switch
+                {
+                    (PackageSide.Left, true) => PackageCorner.TopRight,
+                    (PackageSide.Left, false) => PackageCorner.BottomRight,
+                    (PackageSide.Right, true) => PackageCorner.TopLeft,
+                    (PackageSide.Right, false) => PackageCorner.BottomLeft,
+                    (PackageSide.Bottom, true) => PackageCorner.TopRight,
+                    (PackageSide.Bottom, false) => PackageCorner.TopLeft,
+                    (_, true) => PackageCorner.BottomRight,
+                    _ => PackageCorner.BottomLeft,
+                };
+                corners.Add(new LandCorner(corner, LandCornerShape.Chamfer, size));
+            }
+
+            (Vec2 min, Vec2 max) = outlines[i].Bounds;
+            outlines[i] = Shaped(min.X, min.Y, max.X, max.Y, corners, $"terminal {i + 1}");
+            pins[i] = Feature.Extrude(outlines[i], Workplane.XY, a3, new ExtrudeOptions(Name: "terminal"));
+        }
+    }
+
+    /// <summary>The step cut out of a terminal's outer end for a wettable flank: <paramref name="depth"/> in from the edge, <paramref name="height"/> up from the underside.</summary>
+    private Solid FlankStep(Profile outline, PackageSide exit, double depth, double height, double hx, double hy, int pin)
+    {
+        (Vec2 min, Vec2 max) = outline.Bounds;
+        double run = exit is PackageSide.Left or PackageSide.Right ? max.X - min.X : max.Y - min.Y;
+        if (!(depth < run))
+        {
+            throw new ArgumentException($"{Kind}: the wettable flank ({depth} deep) must stop short of terminal {pin}'s inner end ({run:0.####} in).");
+        }
+
+        // Overrun the edge, the sides and the underside, so no face of the cut lies on the terminal's.
+        const double Over = 0.01;
+        return exit switch
+        {
+            PackageSide.Left => Primitives.Box(new Vec3(-hx - Over, min.Y - Over, -Over), new Vec3(-hx + depth, max.Y + Over, height), name: "flank"),
+            PackageSide.Right => Primitives.Box(new Vec3(hx - depth, min.Y - Over, -Over), new Vec3(hx + Over, max.Y + Over, height), name: "flank"),
+            PackageSide.Bottom => Primitives.Box(new Vec3(min.X - Over, -hy - Over, -Over), new Vec3(max.X + Over, -hy + depth, height), name: "flank"),
+            _ => Primitives.Box(new Vec3(min.X - Over, hy - depth, -Over), new Vec3(max.X + Over, hy + Over, height), name: "flank"),
+        };
     }
 
     /// <summary>A listed terminal's outline, checked: inside the body, its exit end at the edge (less the pull-back).</summary>

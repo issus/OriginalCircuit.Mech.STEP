@@ -128,6 +128,22 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel WettableFlankQfn()
+    {
+        // example: WettableFlankQfn
+        // An 8 x 8 QFN-56 with wettable flanks: each terminal's outer end step-cut 0.10 in and
+        // 0.10 up, and each row's end terminals chamfered 0.17 at the inner corner.
+        FlatNoLead qfn = FlatNoLead.Qfn(56, 8, 0.50) with
+        {
+            WettableFlankDepth = 0.10,
+            WettableFlankHeight = 0.10,
+            CornerChamfer = 0.17,
+        };
+        ComponentModel model = qfn.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel CentreTerminalCapacitor()
     {
         // example: CentreTerminalCapacitor
