@@ -25,7 +25,7 @@ the anode (`"+"`), pin 2 the cathode (`"-"`).
 
 | `Mounting` | Holes | Body |
 | --- | --- | --- |
-| `Vertical` (the default) | On the X axis, F apart: the anode (pin 1) at −X, the cathode at +X | Standing on its base, centred on the origin. The stripe faces +X. |
+| `Vertical` (the default) | On the X axis, F apart (or `FormedPitch` apart, with formed leads): the anode (pin 1) at −X, the cathode at +X | Standing on its base, centred on the origin. The stripe faces +X. |
 | `Right` | On the Y axis, F apart: the anode (pin 1) north (+Y), the cathode south | Lying along +X, its base `BendOffset` from the holes and its axis at the body's radius above the board. The stripe faces south. |
 | `Left` | As `Right` | The mirror image of `Right`: lying along −X |
 
@@ -69,9 +69,11 @@ the terminals' positions and the wire size from their contacts.
 | `F` | F | Lead pitch | Required |
 | `LeadDiameter` | ϕd | Lead diameter | Required |
 | `LeadProtrusion` | | How far the leads reach below the seating plane | 3.0 (a 1.6 board and 1.4 beyond) |
-| `Standoff` | | Gap between the body and the board | 0 |
+| `Standoff` | | Gap between the body and the board | 0; 2.5 with formed leads |
 | `BendOffset` | | Lying mounts: from the holes' centres to the body's base | max(1.5, 3ϕd) |
-| `BendRadius` | | Lying mounts: the leads' bend radius, to the wire's centre line | ϕd |
+| `BendRadius` | | Lying mounts and formed leads: the leads' bend radius, to the wire's centre line | ϕd |
+| `FormedPitch` | | Standing mounts: the pitch the leads are formed to, the holes' spacing (see [Formed leads](#formed-leads)) | None: straight leads |
+| `FormHeight` | | Formed leads: the height above the board where the joggle ends | Just under the base: `Standoff` less the joggle's drop |
 | `StripeAngle` | | Width of the polarity stripe round the sleeve, degrees (0 for none) | 70 |
 | `TopRound` | | Radius of the sleeve's rolled top edge | min(0.4, 0.08ϕD) |
 | `TopRim` | | How far the sleeve's top lip reaches in from the outside | max(`TopRound` + 0.15, min(0.8, 0.1ϕD)) |
@@ -83,10 +85,33 @@ the terminals' positions and the wire size from their contacts.
 | `GrooveHeight` | | Height of the groove's centre above the base | max(2 × `GrooveRadius` + `BottomRound` + 0.1, min(1.5, 0.2L)) |
 | `Vent` | | The vent scored into the top: `VentShape.None`, `Cross`, `Y` or `K` (shaped as on [V-chips](aluminium-electrolytic.md#vents)) | `Cross` for ϕD of 6.3 and more, else `None` |
 | `VentWidth` | | Width of the vent's arms | 0.03ϕD, 0.1 to 0.4 |
-| `Name` | | The part name | IPC-7351 style: `CAPPRD{F}W{ϕd}D{ϕD}H{L}`, in hundredths, with `-L` or `-R` when lying, for example `CAPPRD250W50D630H1100-R` |
+| `Name` | | The part name | IPC-7351 style: `CAPPRD{F}W{ϕd}D{ϕD}H{L}`, in hundredths, with `-L` or `-R` when lying, for example `CAPPRD250W50D630H1100-R`. With formed leads F is the formed pitch, followed by `-F` and the bulk pitch: `CAPPRD500W50D500H1100-F200` |
 
 The body length is L whichever way the part is mounted: lying down, it reaches from
 `BendOffset` to `BendOffset` + L along X and stands ϕD (plus any standoff) high.
+
+## Formed leads
+
+Makers sell the same can with its leads formed out to a wider pitch (Rubycon's "TA" forming,
+for example), and the can stands above the board on the kinks. Set `FormedPitch` to the holes'
+spacing on a standing part. The leads leave the seal at F, joggle across through two bends of
+`BendRadius`, and run straight down through the holes. The joggle leans at 45°, or less where
+the two bends alone cover the distance. Forming in, to a pitch narrower than F, works the same
+way.
+
+By default the joggle sits just under the base, so the can rests on the kinks, and the can
+stands 2.5 above the board. `FormHeight` moves the joggle down towards the board. The terminals
+are at the formed pitch, where the holes are.
+
+![A ϕ5 can with its leads formed out to 5.0 from six views](images/radial-formed.png)
+
+<!-- example: FormedLeadElectrolytic -->
+```csharp
+// A ϕ5 can (bulk pitch 2.0) with its leads formed out to holes 5.0 apart, Rubycon TA style:
+// the can rests on the kinks, 2.5 above the board.
+RadialCapacitor formed = RadialCapacitor.Electrolytic(5, 11) with { FormedPitch = 5.0, Standoff = 2.5 };
+ComponentModel model = formed.Build();
+```
 
 ## Presets
 
@@ -193,11 +218,15 @@ a bend of `BendRadius` that ends over the hole, and goes straight down through t
 - Lying mounts: a bend no wider than half the wire, or wider than the room between the holes
   and the seal.
 - A vent too wide for the top.
+- Formed leads on a lying mount, formed leads as thick as their formed pitch, or a bend no wider
+  than half the wire.
+- A joggle that does not fit between the board and the base: `FormHeight` below 0, or
+  `FormHeight` plus the joggle's drop above `Standoff`.
 - A diameter with no standard pitch, in the preset.
 
 ## Not yet inputtable
 
-- The leads leave the base straight; kinked (snap-in or stand-off) leads are not modelled.
+- Formed leads are a smooth joggle; crimped snap-in kinks are not modelled.
 - A lying part's leads leave the seal at the body's axis height; leads formed lower (offset
   towards the board) are not modelled.
 - The stripe carries no printed minus signs, and the sleeve no printing.

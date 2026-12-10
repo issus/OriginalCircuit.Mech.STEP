@@ -138,6 +138,54 @@ public sealed class RadialCapacitorTests
     }
 
     [Fact]
+    public void Formed_leads_joggle_out_under_the_base_to_the_holes()
+    {
+        // Rubycon TA style: a ϕ5 can, leads out of the seal at 2.0, formed out to holes 5.0 apart,
+        // the can resting on the kinks 2.5 above the board.
+        RadialCapacitor p = RadialCapacitor.Electrolytic(5, 11) with { FormedPitch = 5.0 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("CAPPRD500W50D500H1100-F200", m.Part.Name);
+        Assert.Equal(2.5, m.Body("sleeve").Bounds.Min.Z, 9);
+
+        // The terminals are at the holes: the formed pitch.
+        Checks.AssertPinAt(m, "1", -2.5, 0, 1e-6);
+        Checks.AssertPinAt(m, "2", 2.5, 0, 1e-6);
+
+        // Each lead leaves the seal at the bulk pitch, reaches the hole and runs on below the board.
+        Box3 lead = m.Body("pin2").Bounds;
+        Assert.Equal(1.0 - 0.25, lead.Min.X, 6);
+        Assert.Equal(2.5 + 0.25, lead.Max.X, 6);
+        Assert.Equal(-3.0, lead.Min.Z, 9);
+        Assert.Equal(-lead.Max.X, m.Body("pin1").Bounds.Min.X, 6);
+        Assert.Contains(m.Body("pin2").Faces, f => f.Surface is TorusGeom);
+
+        // Standing higher, the joggle stays under the base unless formed near the board: then the
+        // lead is as long but runs further at the bulk pitch.
+        ComponentModel high = Checks.AssertClean((p with { Standoff = 4.0 }).Build(), export: false);
+        ComponentModel low = Checks.AssertClean((p with { Standoff = 4.0, FormHeight = 0.3 }).Build(), export: false);
+        Assert.Equal(high.Body("pin2").MassProperties.Volume, low.Body("pin2").MassProperties.Volume, 9);
+        Assert.True(low.Body("pin2").MassProperties.Centroid.X < high.Body("pin2").MassProperties.Centroid.X - 0.1);
+
+        // Formed in works too.
+        ComponentModel inward = Checks.AssertClean((RadialCapacitor.Electrolytic(10, 12.5) with { FormedPitch = 3.5, Standoff = 2.0 }).Build(), export: false);
+        Checks.AssertPinAt(inward, "2", 1.75, 0, 1e-6);
+        Assert.Equal(2.5 + 0.3, inward.Body("pin2").Bounds.Max.X, 6);
+        Assert.Equal(1.75 - 0.3, inward.Body("pin2").Bounds.Min.X, 6);
+    }
+
+    [Fact]
+    public void Formed_leads_that_do_not_fit_are_refused()
+    {
+        RadialCapacitor p = RadialCapacitor.Electrolytic(5, 11) with { FormedPitch = 5.0 };
+        Assert.Throws<ArgumentException>(() => (p with { Standoff = 1.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FormHeight = 1.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FormHeight = -0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Mounting = RadialMounting.Left }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FormedPitch = 0.4 }).Build());
+    }
+
+    [Fact]
     public void Without_a_stripe_or_groove_the_sleeve_is_one_turned_body()
     {
         RadialCapacitor p = RadialCapacitor.Electrolytic(10, 12.5) with { StripeAngle = 0, GrooveRadius = 0, Vent = VentShape.None };

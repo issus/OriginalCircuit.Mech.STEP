@@ -65,13 +65,26 @@ public sealed record RadialCapacitor : PackageTemplate
     /// <summary>How far the leads reach below the seating plane (default 3.0: through a 1.6 board and on 1.4).</summary>
     public Dim? LeadProtrusion { get; init; }
 
-    /// <summary>The gap between the body and the board (default 0: the body rests on it).</summary>
+    /// <summary>The gap between the body and the board (default 0: the body rests on it; 2.5 on formed leads).</summary>
     public Dim? Standoff { get; init; }
+
+    /// <summary>
+    /// Standing mounts: the pitch the leads are formed out (or in) to, the holes' spacing. The
+    /// leads leave the seal at <see cref="F"/>, joggle across just under the base, so the body
+    /// rests on the kinks, and run straight down through the holes (null: straight leads).
+    /// </summary>
+    public Dim? FormedPitch { get; init; }
+
+    /// <summary>
+    /// Formed leads: the height above the board where the joggle ends and the leads run straight
+    /// down (default just under the base, the body resting on the kinks).
+    /// </summary>
+    public Dim? FormHeight { get; init; }
 
     /// <summary>Lying mounts: the distance from the holes' centres to the body's base (default max(1.5, 3ϕd)).</summary>
     public Dim? BendOffset { get; init; }
 
-    /// <summary>Lying mounts: the radius of the leads' 90° bend, to their centre line (default ϕd).</summary>
+    /// <summary>Lying mounts and formed leads: the radius of the leads' bends, to their centre line (default ϕd).</summary>
     public Dim? BendRadius { get; init; }
 
     /// <summary>The width round the circumference of the polarity stripe, in degrees (default 70; 0 for none).</summary>
@@ -116,7 +129,15 @@ public sealed record RadialCapacitor : PackageTemplate
         double dia = ctx.Positive("D", D), l = ctx.Positive("L", L), f = ctx.Positive("F", F), d = ctx.Positive("d", LeadDiameter);
         double r = dia / 2;
         double protrusion = ctx.Positive("lead protrusion", LeadProtrusion ?? Dim.Assumed(3.0, "through a 1.6 board and 1.4 beyond"));
-        double gap = ctx.Use("standoff", Standoff, 0, "the body rests on the board");
+        bool lying = Mounting != RadialMounting.Vertical;
+        if (lying && FormedPitch is not null)
+        {
+            throw new ArgumentException($"{kind}: formed leads are for standing mounts only.");
+        }
+
+        double? formed = FormedPitch is Dim fp ? ctx.Positive("formed pitch", fp) : null;
+        double gap = formed is null ? ctx.Use("standoff", Standoff, 0, "the body rests on the board")
+            : ctx.Use("standoff", Standoff, 2.5, "the body resting on the kinks");
         double rt = ctx.Use("top round", TopRound, Math.Min(0.4, 0.08 * dia), "rolled can edge");
         double rimT = ctx.Use("top rim", TopRim, Math.Max(rt + 0.15, Math.Min(0.8, 0.1 * dia)), "sleeve lip over the top");
         double recessT = ctx.Use("top recess", TopRecess, Math.Min(0.3, 0.04 * l), "top below the sleeve lip");
@@ -168,7 +189,6 @@ public sealed record RadialCapacitor : PackageTemplate
         Profile meridian = m.LineTo(new Vec2(r - rimT, l), "top lip").LineTo(new Vec2(r - rimT, floorT), "lip").LineTo(new Vec2(0, floorT), "top floor").Close("axis");
 
         // The stripe faces the cathode: +X standing (pin 2 on the right), −Y lying (anode to the north).
-        bool lying = Mounting != RadialMounting.Vertical;
         double cathode = lying ? -90 : 0;
         Solid Sector(double from, double sweep, string name) =>
             Feature.Revolve(meridian, Workplane.XZ, Vec2.Zero, Vec2.UnitY, sweep >= 360 ? null : Angle.Deg(sweep), name)
@@ -204,6 +224,25 @@ public sealed record RadialCapacitor : PackageTemplate
         // Place the body: standing on the board, or lying with its base facing the holes.
         double bend = 0, bendR = 0;
         Func<Solid, Solid> place;
+        Joggle? joggle = null;
+        double formHeight = 0;
+        if (formed is double ff)
+        {
+            bendR = ctx.Use("bend radius", BendRadius, d, "one wire diameter");
+            if (!(ff > d) || !(bendR > d / 2))
+            {
+                throw new ArgumentException($"{kind}: formed leads ϕ{d} at pitch {ff} must be apart, and their bends (radius {bendR}) wider than half the wire.");
+            }
+
+            joggle = Joggle.Across((ff - f) / 2, bendR);
+            double drop = joggle.Value.Drop;
+            formHeight = FormHeight is null ? ctx.Derive("form height", gap - drop, "the joggle just under the base") : ctx.Use("form height", FormHeight.Value);
+            if (!(formHeight >= 0) || !(formHeight + drop <= gap + 1e-9))
+            {
+                throw new ArgumentException($"{kind}: the leads' joggle from pitch {f} to {ff} drops {drop:0.###}; it must end at or above the board ({formHeight:0.###}) and start at or below the base ({gap}).");
+            }
+        }
+
         if (lying)
         {
             bend = ctx.Use("bend offset", BendOffset, Math.Max(1.5, 3 * d), "leads bent clear of the seal");
@@ -228,7 +267,7 @@ public sealed record RadialCapacitor : PackageTemplate
         }
 
         string name = Name ?? string.Create(CultureInfo.InvariantCulture,
-            $"{kind}{Math.Round(f * 100):0}W{Math.Round(d * 100):0}D{Math.Round(dia * 100):0}H{Math.Round(l * 100):0}{Mounting switch { RadialMounting.Left => "-L", RadialMounting.Right => "-R", _ => "" }}");
+            $"{kind}{Math.Round((formed ?? f) * 100):0}W{Math.Round(d * 100):0}D{Math.Round(dia * 100):0}H{Math.Round(l * 100):0}{Mounting switch { RadialMounting.Left => "-L", RadialMounting.Right => "-R", _ => "" }}{(formed is null ? "" : string.Create(CultureInfo.InvariantCulture, $"-F{Math.Round(f * 100):0}"))}");
         var part = new Part(name);
         foreach ((string bodyName, Solid solid, Appearance colour) in bodies)
         {
@@ -236,11 +275,13 @@ public sealed record RadialCapacitor : PackageTemplate
         }
 
         // The leads: pin 1 (anode) on the left standing, to the north lying.
-        Vec2[] holes = lying ? [new(0, f / 2), new(0, -f / 2)] : [new(-f / 2, 0), new(f / 2, 0)];
+        double pitch = formed ?? f;
+        Vec2[] holes = lying ? [new(0, f / 2), new(0, -f / 2)] : [new(-pitch / 2, 0), new(pitch / 2, 0)];
         var terminals = new List<TerminalSpec>();
         for (int i = 0; i < 2; i++)
         {
             Solid lead = lying ? BentLead(holes[i].Y, bend + recessB, bendR, gap + r, protrusion, d, Mounting == RadialMounting.Right)
+                : joggle is Joggle j ? FormedLead(i == 0 ? -1 : 1, f / 2, j, gap + recessB, formHeight, protrusion, d)
                 : Feature.Extrude(Profile.Circle(d / 2, holes[i]), Workplane.XY.Offset(-protrusion), protrusion + gap + recessB, new ExtrudeOptions(Name: "lead"));
             string pin = (i + 1).ToString(CultureInfo.InvariantCulture);
             part = part.Add($"pin{pin}", lead, ctx.Palette.Tin);
@@ -248,7 +289,7 @@ public sealed record RadialCapacitor : PackageTemplate
         }
 
         // The envelope: the body and the leads, down to their ends below the board.
-        double halfLeads = (f / 2) + (d / 2);
+        double halfLeads = (Math.Max(f, pitch) / 2) + (d / 2);
         Box3 bounds = Mounting switch
         {
             RadialMounting.Right => new Box3(new Vec3(-d / 2, -Math.Max(r, halfLeads), -protrusion), new Vec3(bend + l, Math.Max(r, halfLeads), gap + dia)),
@@ -275,6 +316,56 @@ public sealed record RadialCapacitor : PackageTemplate
         // Heading −X a left (counter-clockwise) turn points it down; heading +X a right turn does.
         path = path.Arc(bendR, Angle.Deg(s * 90)).Line(axis - bendR + protrusion);
         return Feature.Sweep(Profile.Circle(d / 2), path, "lead").Translated(new Vec3(0, y, 0));
+    }
+
+    /// <summary>
+    /// A formed lead's joggle: two equal bends of radius <see cref="Radius"/> turning by
+    /// <see cref="Angle"/> out and back, joined by a straight <see cref="Run"/>, taking the lead
+    /// <see cref="Shift"/> across as it drops <see cref="Drop"/>.
+    /// </summary>
+    private readonly record struct Joggle(double Shift, double Radius, double Angle, double Run, double Drop)
+    {
+        /// <summary>
+        /// The joggle across <paramref name="shift"/> (negative: inwards): at 45°, or less where two
+        /// bends alone already go that far (1 − cos α = |shift| / 2R).
+        /// </summary>
+        public static Joggle Across(double shift, double radius)
+        {
+            double s = Math.Abs(shift), alpha = Math.Min(Math.PI / 4, Math.Acos(1 - Math.Min(1, s / (2 * radius))));
+            double run = s > 0 ? (s - (2 * radius * (1 - Math.Cos(alpha)))) / Math.Sin(alpha) : 0;
+            return new Joggle(shift, radius, alpha, Math.Max(0, run), s > 0 ? (2 * radius * Math.Sin(alpha)) + (Math.Max(0, run) * Math.Cos(alpha)) : 0);
+        }
+    }
+
+    /// <summary>
+    /// A formed lead on side <paramref name="side"/> (−1 left, +1 right): from inside the seal at
+    /// height <paramref name="start"/> down at x = side × <paramref name="half"/>, across the
+    /// joggle to end <paramref name="formHeight"/> above the board, and straight down through it to
+    /// <paramref name="protrusion"/> below.
+    /// </summary>
+    private static Solid FormedLead(int side, double half, Joggle j, double start, double formHeight, double protrusion, double d)
+    {
+        PlanarPath path = PlanarPath.Begin(Workplane.XZ, new Vec2(side * half, start), new Vec2(0, -1));
+        double above = start - formHeight - j.Drop;
+        if (above > 1e-9)
+        {
+            path = path.Line(above);
+        }
+
+        if (Math.Abs(j.Shift) > 1e-9)
+        {
+            // Heading down, a left (counter-clockwise) turn swings the lead towards +X.
+            double outwards = side * Math.Sign(j.Shift);
+            path = path.Arc(j.Radius, Angle.Rad(outwards * j.Angle));
+            if (j.Run > 1e-9)
+            {
+                path = path.Line(j.Run);
+            }
+
+            path = path.Arc(j.Radius, Angle.Rad(-outwards * j.Angle));
+        }
+
+        return Feature.Sweep(Profile.Circle(d / 2), path.Line(formHeight + protrusion), "lead");
     }
 
     /// <summary>A lead's cross-section on the seating plane, as a 32-sided polygon (counter-clockwise).</summary>
