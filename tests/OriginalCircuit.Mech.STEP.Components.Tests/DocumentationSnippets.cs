@@ -90,6 +90,17 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel FormedLeadElectrolytic()
+    {
+        // example: FormedLeadElectrolytic
+        // A ϕ5 can (bulk pitch 2.0) with its leads formed out to holes 5.0 apart, Rubycon TA style:
+        // the can rests on the kinks, 2.5 above the board.
+        RadialCapacitor formed = RadialCapacitor.Electrolytic(5, 11) with { FormedPitch = 5.0, Standoff = 2.5 };
+        ComponentModel model = formed.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel VentedElectrolytic()
     {
         // example: VentedElectrolytic
