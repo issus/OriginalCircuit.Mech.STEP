@@ -25,6 +25,7 @@ them. Set `Standoff` to the termination thickness to have it sit on the plates i
 | --- | --- |
 | `body` | The moulding, with the polarity band printed on its top |
 | `pin1`, `pin2` | The terminations |
+| `pin3` | The centre terminal, where there is one |
 
 ## Parameters
 
@@ -43,6 +44,9 @@ them. Set `Standoff` to the termination thickness to have it sit on the plates i
 | `ExitHeight` | | Height at which the terminations leave the body's ends. Bottom-only: the moulding's parting line. | Wraparound c + 0.35 (H − c); bottom-only the standoff |
 | `BandWidth` | | Width of the anode band on the top (0 for none) | 15 % of the body length |
 | `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(W, H)) |
+| `CentreTerminalLength` | | A centre terminal under the body: its length along it (X) | None: no centre terminal |
+| `CentreTerminalWidth` | | The centre terminal's width across the body (Y) | F |
+| `CentreTerminalOffset` | | The centre terminal's centre along X, from the body's centre | 0 |
 | `Name` | | The part name | `CAPMP-{CaseCode}`, or `CAPMP-{L}x{W}x{H}` |
 
 ## Presets
@@ -107,6 +111,29 @@ var polymer = new MouldedCapacitor
 ComponentModel model = polymer.Build();
 ```
 
+## Centre terminal
+
+Some polymer chips carry a third terminal, a second cathode plate in the middle of the
+underside (the anode at one end, cathodes at the other end and in the middle). Set
+`CentreTerminalLength` to add it. It is a plate the thickness of the terminations, flush in
+the underside like bottom-only plates (or under the body where the body stands off it), and is
+reported as terminal 3, function `-`.
+
+![A V-case polymer capacitor with a centre terminal, from six views](images/centre-terminal-capacitor.png)
+
+<!-- example: CentreTerminalCapacitor -->
+```csharp
+// A V-case (7343-20) polymer chip with a second cathode plate in the middle of its underside
+// (the three-terminal layout of Panasonic's SP-Cap GX-L).
+var polymer = MouldedCapacitor.Case("V", CapacitorDielectric.Polymer) with
+{
+    Terminations = CapacitorTerminations.BottomOnly,
+    CentreTerminalLength = 1.6,
+    CentreTerminalWidth = 2.4,
+};
+ComponentModel model = polymer.Build();
+```
+
 ## What the build rejects
 
 - Terminations that do not fit: the run out of the end, the drop down it and the fold under it
@@ -115,6 +142,8 @@ ComponentModel model = polymer.Build();
 - Bottom-only plates that meet (2S not less than L) or are wider than the body, a standoff
   below 0 or above the termination thickness, or a `Standoff` given with wraparound
   terminations.
+- A centre terminal within 0.05 of an end terminal, wider than the body, or given a width or
+  offset without a length.
 
 ## Not yet inputtable
 
