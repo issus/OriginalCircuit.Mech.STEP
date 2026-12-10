@@ -10,7 +10,7 @@ Each part is built the way these capacitors are made:
 - a printed **sleeve** over the can. It wraps round the rolled top edge and in under the base,
   has a rolled **sealing groove** near the base, and carries a light **polarity stripe** on the
   cathode side;
-- an **aluminium top** inside the sleeve's top lip, with a cross-shaped **vent** score;
+- an **aluminium top** inside the sleeve's top lip, with a **vent** score: a cross, Y or K;
 - a **rubber seal** in the base, set in from the sleeve's bottom lip;
 - two **leads** through the seal, straight down through the board, or bent down onto the holes
   when the part lies down.
@@ -81,7 +81,7 @@ the terminals' positions and the wire size from their contacts.
 | `SealRecess` | | How far the rubber seal lies inside the bottom lip | min(0.3, 0.04L) |
 | `GrooveRadius` | | Radius of the rolled sealing groove (0 for none) | min(0.3, 0.04ϕD) |
 | `GrooveHeight` | | Height of the groove's centre above the base | max(2 × `GrooveRadius` + `BottomRound` + 0.1, min(1.5, 0.2L)) |
-| `Vent` | | Whether the top carries a vent cross | For ϕD of 6.3 and more |
+| `Vent` | | The vent scored into the top: `VentShape.None`, `Cross`, `Y` or `K` (shaped as on [V-chips](aluminium-electrolytic.md#vents)) | `Cross` for ϕD of 6.3 and more, else `None` |
 | `VentWidth` | | Width of the vent's arms | 0.03ϕD, 0.1 to 0.4 |
 | `Name` | | The part name | IPC-7351 style: `CAPPRD{F}W{ϕd}D{ϕD}H{L}`, in hundredths, with `-L` or `-R` when lying, for example `CAPPRD250W50D630H1100-R` |
 
@@ -139,7 +139,7 @@ var capacitor = new RadialCapacitor
     SealRecess = 0.30,
     GrooveRadius = 0.30,
     GrooveHeight = 1.50,
-    Vent = true,
+    Vent = VentShape.Cross,
     VentWidth = 0.30,
 };
 ComponentModel model = capacitor.Build();
@@ -174,7 +174,7 @@ var capacitor = new RadialCapacitor
     SealRecess = 0.30,
     GrooveRadius = 0.30,
     GrooveHeight = 1.50,
-    Vent = true,
+    Vent = VentShape.Cross,
     VentWidth = 0.25,
 };
 ComponentModel model = capacitor.Build();

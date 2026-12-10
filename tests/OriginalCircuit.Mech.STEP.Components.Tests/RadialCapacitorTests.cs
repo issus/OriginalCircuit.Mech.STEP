@@ -110,10 +110,26 @@ public sealed class RadialCapacitorTests
         Assert.Equal(4.5, lying.Envelope.Height, 12);
     }
 
+    [Theory]
+    [InlineData(VentShape.Y)]
+    [InlineData(VentShape.K)]
+    public void Radial_vents_take_the_v_chip_shapes(VentShape shape)
+    {
+        ComponentModel m = Checks.AssertClean((RadialCapacitor.Electrolytic(10, 12.5) with { Vent = shape }).Build());
+        Face[] vent = [.. m.Body("top").Faces.Where(f => f.Lineage?.Feature == "vent")];
+        Assert.NotEmpty(vent);
+        Assert.All(vent, f => Assert.Equal(Palette.Default.CanMarking, f.Appearance));
+
+        // A Y has nine corners: three per arm. A K has eleven: the stem's four, the arms' four tips,
+        // and where the arms meet the stem and each other.
+        int corners = vent.SelectMany(f => f.Loops).SelectMany(l => l.Coedges).Select(c => c.Edge.Start).Distinct().Count();
+        Assert.Equal(shape == VentShape.Y ? 9 : 11, corners);
+    }
+
     [Fact]
     public void Without_a_stripe_or_groove_the_sleeve_is_one_turned_body()
     {
-        RadialCapacitor p = RadialCapacitor.Electrolytic(10, 12.5) with { StripeAngle = 0, GrooveRadius = 0, Vent = false };
+        RadialCapacitor p = RadialCapacitor.Electrolytic(10, 12.5) with { StripeAngle = 0, GrooveRadius = 0, Vent = VentShape.None };
         ComponentModel m = Checks.AssertClean(p.Build(), export: false);
         Assert.DoesNotContain(m.Part.Bodies, b => b.Name == "stripe");
         Assert.DoesNotContain(m.Report.Dimensions, d => d.Name is "groove height" or "vent width");

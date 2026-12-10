@@ -1190,7 +1190,7 @@ internal static class DocumentationExamples
             SealRecess = 0.30,
             GrooveRadius = 0.30,
             GrooveHeight = 1.50,
-            Vent = true,
+            Vent = VentShape.Cross,
             VentWidth = 0.30,
         };
         ComponentModel model = capacitor.Build();
@@ -1224,7 +1224,7 @@ internal static class DocumentationExamples
             SealRecess = 0.30,
             GrooveRadius = 0.30,
             GrooveHeight = 1.50,
-            Vent = true,
+            Vent = VentShape.Cross,
             VentWidth = 0.25,
         };
         ComponentModel model = capacitor.Build();
