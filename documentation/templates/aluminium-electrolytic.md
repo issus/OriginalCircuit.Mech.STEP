@@ -79,8 +79,9 @@ ComponentModel model = electrolytic.Build();
 
 ## Vents
 
-The vent is scored into the flat of the top and printed dark like the marking, so it shows on the
-bare aluminium half. Its arms reach 0.7 of the way from the centre to the edge of the flat:
+The vent is scored into the flat of the top. On the bare aluminium half it is printed dark like the
+marking; within the polarity mark the print does not fill the score, so there it shows bare
+metal. Either way it stays visible. Its arms reach 0.7 of the way from the centre to the edge of the flat:
 
 - `Cross`: four arms at right angles, along X and Y.
 - `Y`: three arms 120° apart, one pointing along +Y.
