@@ -110,6 +110,17 @@ public sealed class RadialCapacitorTests
         Assert.Equal(4.5, lying.Envelope.Height, 12);
     }
 
+    [Fact]
+    public void A_cross_vent_lands_exactly_on_its_arm_ends_and_half_widths()
+    {
+        // Written point by point, not turned with sines, so the file carries no rounding noise.
+        ComponentModel m = (RadialCapacitor.Electrolytic(10, 20) with { VentWidth = 0.3 }).Build();
+        double[] corners = [.. m.Body("top").Faces.Where(f => f.Lineage?.Feature == "vent").SelectMany(f => f.Loops).SelectMany(l => l.Coedges)
+            .SelectMany(c => (double[])[Math.Abs(c.Edge.Start.Point.X), Math.Abs(c.Edge.Start.Point.Y)]).Distinct()];
+        Assert.Equal(2, corners.Length);
+        Assert.Contains(0.15, corners);
+    }
+
     [Theory]
     [InlineData(VentShape.Y)]
     [InlineData(VentShape.K)]

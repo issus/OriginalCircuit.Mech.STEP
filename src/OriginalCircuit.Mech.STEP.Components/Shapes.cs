@@ -411,32 +411,40 @@ internal static class Shapes
         double h = width / 2;
         if (shape == VentShape.K)
         {
-            // An upright stem left of centre and two arms from its middle out to the right.
-            static Profile Bar(Vec2 from, Vec2 to, double w)
+            // An upright stem left of centre and two arms from its middle out to the right, each
+            // a bar whose corners sit half the width either side of its centreline.
+            static Profile Bar(Vec2 from, Vec2 to, double half)
             {
-                Vec2 along = to - from;
-                return Profile.Rect(along.Length, w).Rotated(Angle.Rad(Math.Atan2(along.Y, along.X))).Translated((from + to) * 0.5);
+                Vec2 along = to - from, across = new Vec2(-along.Y, along.X) * (half / along.Length);
+                return Profile.Polygon([from - across, to - across, to + across, from + across]);
             }
 
             double x0 = -0.4 * arm, y = 0.9 * arm;
             var junction = new Vec2(x0, 0);
-            return Bar(new Vec2(x0, -y), new Vec2(x0, y), width)
-                .Union(Bar(junction, new Vec2(0.5 * arm, y), width))
-                .Union(Bar(junction, new Vec2(0.5 * arm, -y), width));
+            return Profile.Rect(width, 2 * y, junction)
+                .Union(Bar(junction, new Vec2(0.5 * arm, y), h))
+                .Union(Bar(junction, new Vec2(0.5 * arm, -y), h));
         }
 
-        // Equal arms round the centre: each arm's two tip corners, then the corner where its
-        // edge meets the next arm's, on the bisector h / sin(half the angle between) out.
-        int n = shape == VentShape.Y ? 3 : 4;
-        double step = 2 * Math.PI / n, first = Math.PI / 2, inner = h / Math.Sin(step / 2);
-        var points = new List<Vec2>();
-        for (int i = 0; i < n; i++)
+        if (shape == VentShape.Cross)
         {
-            double a = first + (i * step);
-            Vec2 u = new(Math.Cos(a), Math.Sin(a)), across = new(-u.Y, u.X);
+            return Profile.Polygon([new(-arm, -h), new(-h, -h), new(-h, -arm), new(h, -arm), new(h, -h), new(arm, -h),
+                new(arm, h), new(h, h), new(h, arm), new(-h, arm), new(-h, h), new(-arm, h)]);
+        }
+
+        // A Y: arms up (+Y) and down-left and down-right, 120° apart. Each arm gives its two tip
+        // corners, then the corner where its edge meets the next arm's, on the bisector
+        // h / sin 60° out. Unit vectors written exactly, so the points carry no rounding noise.
+        double c = Math.Sqrt(3) / 2, inner = h / c;
+        Vec2[] arms = [new(0, 1), new(-c, -0.5), new(c, -0.5)];
+        Vec2[] between = [new(-c, 0.5), new(0, -1), new(c, 0.5)];
+        var points = new List<Vec2>();
+        for (int i = 0; i < 3; i++)
+        {
+            Vec2 u = arms[i], across = new(-u.Y, u.X);
             points.Add((u * arm) - (across * h));
             points.Add((u * arm) + (across * h));
-            points.Add(new Vec2(Math.Cos(a + (step / 2)), Math.Sin(a + (step / 2))) * inner);
+            points.Add(between[i] * inner);
         }
 
         return Profile.Polygon(points);
