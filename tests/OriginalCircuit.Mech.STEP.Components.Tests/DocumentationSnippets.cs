@@ -90,6 +90,16 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel VentedElectrolytic()
+    {
+        // example: VentedElectrolytic
+        // A 10 × 10.2 V-chip whose drawing shows a Y-shaped vent rather than the default cross.
+        AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with { Vent = VentShape.Y, VentWidth = 0.3 };
+        ComponentModel model = can.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel UncoatedChipCoil()
     {
         // example: UncoatedChipCoil

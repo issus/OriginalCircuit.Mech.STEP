@@ -15,7 +15,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Chip passives](chip-passive.md) | `ChipPassive` | Chip resistors, MLCCs, chip inductors and ferrite beads, 01005 to 2512 |
 | [Chip arrays](chip-array.md) | `ChipArray` | Resistor and capacitor arrays, convex and concave |
 | [Moulded capacitors](moulded-capacitor.md) | `MouldedCapacitor` | Tantalum, niobium-oxide and polymer chip capacitors (EIA cases), wraparound or undertab |
-| [Aluminium electrolytics](aluminium-electrolytic.md) | `AluminiumElectrolytic` | V-chip cans on a seat plate |
+| [Aluminium electrolytics](aluminium-electrolytic.md) | `AluminiumElectrolytic` | V-chip cans on a seat plate, with a cross, Y or K top vent |
 | [Radial electrolytics](radial-capacitor.md) | `RadialCapacitor` | Through-hole radial electrolytics, standing or lying left or right of their holes |
 | [Wire-wound inductors](wire-wound-inductor.md) | `WireWoundInductor` | Shielded and unshielded (drum-core) power inductors |
 | [Wire-wound chip inductors](wire-wound-chip-inductor.md) | `WireWoundChipInductor` | RF chip coils: a ceramic former with flanges on the terminals, the winding round its barrel, an optional top coat |

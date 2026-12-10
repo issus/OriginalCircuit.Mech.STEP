@@ -4,6 +4,22 @@ using OriginalCircuit.Mech.STEP.Modeling;
 
 namespace OriginalCircuit.Mech.STEP.Components;
 
+/// <summary>The safety vent stamped into the top of an aluminium electrolytic's can.</summary>
+public enum VentShape
+{
+    /// <summary>A plain top.</summary>
+    None,
+
+    /// <summary>A cross: four arms at right angles.</summary>
+    Cross,
+
+    /// <summary>A Y: three arms 120° apart, one pointing along +Y.</summary>
+    Y,
+
+    /// <summary>A K: an upright stem on the left, with two arms from its middle to the right.</summary>
+    K,
+}
+
 /// <summary>
 /// Surface-mount aluminium electrolytic capacitors (V-chip): an aluminium can of diameter
 /// <see cref="D"/> on a square plastic seat plate <see cref="A"/> wide, with two flat terminals
@@ -48,6 +64,12 @@ public sealed record AluminiumElectrolytic : PackageTemplate
 
     /// <summary>The radius of the sealing groove rolled round the can near its foot (0 for none).</summary>
     public Dim? GrooveRadius { get; init; }
+
+    /// <summary>The vent stamped into the can's top (default a cross for ϕD of 8 and more, else none).</summary>
+    public VentShape? Vent { get; init; }
+
+    /// <summary>The width of the vent's scored arms (default 0.03ϕD, 0.1 to 0.4).</summary>
+    public Dim? VentWidth { get; init; }
 
     private protected override PackageBuild Construct(BuildContext ctx)
     {
@@ -96,11 +118,66 @@ public sealed record AluminiumElectrolytic : PackageTemplate
                 .Paint(Faces.Of("polarity mark").Role(FaceRole.Imprint), ctx.Palette.CanMarking));
         }
 
+        // The vent: scored arms within the flat of the top, printed dark like the marking.
+        VentShape vent = Vent ?? (d >= 8 - 1e-9 ? VentShape.Cross : VentShape.None);
+        if (vent != VentShape.None)
+        {
+            double vw = ctx.Use("vent width", VentWidth, Math.Clamp(0.03 * d, 0.1, 0.4), "pressed score"), arm = 0.7 * (r - round);
+            if (!(vw > 0) || !(vw < arm / 2))
+            {
+                throw new ArgumentException($"CAPAE: a vent {vw} wide does not fit on the top (ϕ{2 * (r - round):0.###} flat).");
+            }
+
+            Profile score = VentOutline(vent, arm, vw);
+            can = ctx.Cosmetic("vent", can, x => x.Imprint(score, Workplane.XY.Offset(top), "vent")
+                .Paint(Faces.Of("vent").Role(FaceRole.Imprint), ctx.Palette.CanMarking));
+        }
+
         Part part = new Part(name).Add("can", can, ctx.Palette.Aluminium).Add("seat plate", seat, ctx.Palette.SeatPlate)
             .Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
         double halfX = Math.Max(c, Math.Max(a, d)) / 2, halfY = Math.Max(a, d) / 2;
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, -halfY, 0), new Vec3(halfX, halfY, h))),
             [new("1", "pin1", "+"), new("2", "pin2", "-")]);
+    }
+
+    /// <summary>
+    /// A vent's outline, centred on the top: arms <paramref name="arm"/> long from the centre
+    /// (the K's strokes reach as far) and <paramref name="width"/> wide.
+    /// </summary>
+    private static Profile VentOutline(VentShape shape, double arm, double width)
+    {
+        double h = width / 2;
+        if (shape == VentShape.K)
+        {
+            // An upright stem left of centre and two arms from its middle out to the right.
+            static Profile Bar(Vec2 from, Vec2 to, double w)
+            {
+                Vec2 along = to - from;
+                return Profile.Rect(along.Length, w).Rotated(Angle.Rad(Math.Atan2(along.Y, along.X))).Translated((from + to) * 0.5);
+            }
+
+            double x0 = -0.4 * arm, y = 0.9 * arm;
+            var junction = new Vec2(x0, 0);
+            return Bar(new Vec2(x0, -y), new Vec2(x0, y), width)
+                .Union(Bar(junction, new Vec2(0.5 * arm, y), width))
+                .Union(Bar(junction, new Vec2(0.5 * arm, -y), width));
+        }
+
+        // Equal arms round the centre: each arm's two tip corners, then the corner where its
+        // edge meets the next arm's, on the bisector h / sin(half the angle between) out.
+        int n = shape == VentShape.Y ? 3 : 4;
+        double step = 2 * Math.PI / n, first = Math.PI / 2, inner = h / Math.Sin(step / 2);
+        var points = new List<Vec2>();
+        for (int i = 0; i < n; i++)
+        {
+            double a = first + (i * step);
+            Vec2 u = new(Math.Cos(a), Math.Sin(a)), across = new(-u.Y, u.X);
+            points.Add((u * arm) - (across * h));
+            points.Add((u * arm) + (across * h));
+            points.Add(new Vec2(Math.Cos(a + (step / 2)), Math.Sin(a + (step / 2))) * inner);
+        }
+
+        return Profile.Polygon(points);
     }
 
     /// <summary>
