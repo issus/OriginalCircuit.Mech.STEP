@@ -97,6 +97,14 @@ internal static class Checks
         Assert.True(Math.Abs(crossing - (tip - l)) < 2e-3, $"{m.Part.Name} pin {pin} crosses the gauge plane {tip - crossing:0.####} from the tip, expected L = {l}");
     }
 
+    /// <summary>
+    /// The report gives every dimension its unit: drafts and angles in degrees, turns as a count,
+    /// everything else in millimetres.
+    /// </summary>
+    public static void AssertUnits(ComponentModel m) => Assert.All(m.Report.Dimensions, d =>
+        Assert.True(d.Unit == (d.Name.Contains("draft", StringComparison.Ordinal) || d.Name.Contains("angle", StringComparison.Ordinal) ? DimensionUnit.Degree
+            : d.Name == "turns" ? DimensionUnit.Count : DimensionUnit.Millimetre), $"{m.Part.Name}: {d.Name} is in {d.Unit}"));
+
     /// <summary>The part fills its envelope exactly.</summary>
     public static void AssertFillsEnvelope(ComponentModel m, double tolerance = 1e-9)
     {

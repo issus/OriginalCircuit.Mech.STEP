@@ -107,7 +107,7 @@ public sealed record Sot89 : PackageTemplate
         }
 
         double depth = ctx.Use("lead depth", LeadDepth, e1 / 4, "a quarter of the body under its lead side");
-        double draft = ctx.Use("draft", Draft, 8, "typical mould draft");
+        double draft = ctx.Use("draft", Draft, 8, "typical mould draft", DimensionUnit.Degree);
         double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(e1, a)), "proportional to the body");
         double xTip = -(e1 / 2) - l, xTab = (e1 / 2) + tabOut, xPaddle = (-e1 / 2) + depth;
 
@@ -275,7 +275,7 @@ public sealed record PowerTabPackage : PackageTemplate
             throw new ArgumentException($"{Kind}: the leads must leave the body between the tab ({c2}) and the top ({a}), and the tab's underside must end inside the body.");
         }
 
-        double draft = ctx.Use("draft", Draft, 7, "typical mould draft");
+        double draft = ctx.Use("draft", Draft, 7, "typical mould draft", DimensionUnit.Degree);
         double topRound = ctx.Use("top round", TopRound, Math.Min(0.2, 0.05 * Math.Min(d, a)), "proportional to the body");
         double bend = ctx.Use("bend radius", BendRadius, c, "the lead thickness");
         double inset = Math.Min(0.2, d / 10);

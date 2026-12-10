@@ -106,7 +106,7 @@ public sealed record QuadFlatPack : PackageTemplate
             throw new ArgumentException($"{Kind}: {ND} × {NE} leads at {pitch} pitch do not fit along the {e1} × {d1} body's sides.");
         }
 
-        double draft = ctx.Use("draft", Draft, 12, "typical mould draft for a thin quad pack");
+        double draft = ctx.Use("draft", Draft, 12, "typical mould draft for a thin quad pack", DimensionUnit.Degree);
         double exit = ctx.Use("exit height", ExitHeight, a1 + (0.4 * (a - a1)), "parting line 40 % up the body");
         double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(Math.Min(e1, d1), 2 * (a - a1))), "proportional to the body");
         double bend = ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness");

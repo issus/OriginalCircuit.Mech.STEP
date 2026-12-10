@@ -191,7 +191,7 @@ public sealed record Dip : PackageTemplate
         }
 
         // The body, drafted both ways from the parting line; the notch at the pin-1 end (+Y).
-        double draft = ctx.Use("draft", Draft, 8, "typical mould draft");
+        double draft = ctx.Use("draft", Draft, 8, "typical mould draft", DimensionUnit.Degree);
         double topRound = ctx.Use("top round", TopRound, Math.Min(0.2, 0.05 * Math.Min(Math.Min(e1, d), a2)), "proportional to the body");
         double bottomRound = ctx.Use("bottom round", BottomRound, topRound / 2, "half the top round");
         double notch = ctx.Use("notch diameter", NotchDiameter, Math.Min(1.6, 0.25 * e1), "typical pin-1 notch");

@@ -26,8 +26,11 @@ public sealed class BuildContext
     /// <summary>Whether cosmetic detail is built.</summary>
     public bool FullDetail => Options.Detail == DetailLevel.Full;
 
-    /// <summary>The value of <paramref name="value"/> for the build's variant, recorded under <paramref name="name"/>.</summary>
-    public double Use(string name, Dim value)
+    /// <summary>
+    /// The value of <paramref name="value"/> for the build's variant, recorded under
+    /// <paramref name="name"/> in <paramref name="unit"/> (millimetres unless said otherwise).
+    /// </summary>
+    public double Use(string name, Dim value, DimensionUnit unit = DimensionUnit.Millimetre)
     {
         double v = value.At(Options.Variant);
         if (!double.IsFinite(v))
@@ -35,21 +38,22 @@ public sealed class BuildContext
             throw new ArgumentOutOfRangeException(name, v, $"{name} must be a finite number.");
         }
 
-        Report.Add(new UsedDimension(name, value, v));
+        Report.Add(new UsedDimension(name, value, v, unit));
         return v;
     }
 
     /// <summary>The given value if there is one, else <paramref name="assumed"/> recorded as an assumption with <paramref name="note"/>.</summary>
-    public double Use(string name, Dim? given, double assumed, string note) => Use(name, given ?? Dim.Assumed(assumed, note));
+    public double Use(string name, Dim? given, double assumed, string note, DimensionUnit unit = DimensionUnit.Millimetre) =>
+        Use(name, given ?? Dim.Assumed(assumed, note), unit);
 
     /// <summary>A value computed from others, recorded as derived.</summary>
-    public double Derive(string name, double value, string note) => Use(name, Dim.Derived(value, note));
+    public double Derive(string name, double value, string note, DimensionUnit unit = DimensionUnit.Millimetre) => Use(name, Dim.Derived(value, note), unit);
 
     /// <summary>A positive value: as <see cref="Use(string, Dim)"/>, rejecting zero or negative values.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
-    public double Positive(string name, Dim value)
+    public double Positive(string name, Dim value, DimensionUnit unit = DimensionUnit.Millimetre)
     {
-        double v = Use(name, value);
+        double v = Use(name, value, unit);
         return v > 0 ? v : throw new ArgumentOutOfRangeException(name, v, $"{name} must be positive.");
     }
 

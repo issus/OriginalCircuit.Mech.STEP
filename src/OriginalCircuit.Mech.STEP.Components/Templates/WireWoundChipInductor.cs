@@ -86,7 +86,7 @@ public sealed record WireWoundChipInductor : PackageTemplate
         // The turns: spread along the barrel, a little more than a wire apart, each leaning so its
         // underside run crosses half a pitch (the side runs stay upright).
         double lb = l - (2 * f), room = lb - (1.5 * d);
-        int turns = (int)ctx.Use("turns", Turns is int n ? n : null, Math.Max(1, Math.Floor((room / (1.8 * d)) + 0.5)), "as many as fit 1.8 wire diameters apart");
+        int turns = (int)ctx.Use("turns", Turns is int n ? n : null, Math.Max(1, Math.Floor((room / (1.8 * d)) + 0.5)), "as many as fit 1.8 wire diameters apart", DimensionUnit.Count);
 
         double pitch = Math.Min(2.5 * d, turns > 1 ? room / (turns - 0.5) : 2 * room);
         if (turns < 1 || !(room > 0) || !(pitch >= 1.1 * d))
