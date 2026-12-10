@@ -41,7 +41,11 @@ public sealed class OutlineOptions
     /// <summary>Remove edges hidden behind geometry from this view (true = visible edges only).</summary>
     public bool HiddenLineRemoval { get; init; } = true;
 
-    /// <summary>Include smooth-surface silhouette/outline edges (e.g. a cylinder's profile).</summary>
+    /// <summary>
+    /// Include smooth-surface silhouette/outline edges (e.g. a cylinder's profile). On meshes
+    /// with vertex normals the contour is traced through the triangles, where the normal turns
+    /// edge-on to the view, so it stays smooth however the surface was triangulated.
+    /// </summary>
     public bool IncludeSilhouette { get; init; } = true;
 
     /// <summary>
@@ -139,6 +143,13 @@ public static class OutlineRenderer
         var weldMap = new Dictionary<(long, long, long), int>();
         var edges = new Dictionary<(int, int), List<(int FaceKey, Vec3 Normal, bool Front)>>();
         int faceKeyCounter = 0;
+        var segments = new List<Seg2>();
+
+        // Smooth surfaces carry vertex normals: their silhouette is traced through the triangles
+        // where n·(towards the viewer) changes sign, interpolated along the edges, so it follows
+        // the true contour instead of zig-zagging along whichever triangle edges flip facing.
+        // Meshes without normals fall back to the facing-flip edges.
+        var contour = new List<(Vec3 A, Vec3 B)>();
 
         foreach ((TriangleMesh mesh, Matrix4 world) in meshes)
         {
@@ -153,8 +164,14 @@ public static class OutlineRenderer
                 }
             }
 
+            bool smooth = opts.IncludeSilhouette && mesh.Normals.Count == mesh.Positions.Count;
             for (int t = 0; t + 2 < mesh.Indices.Count; t += 3)
             {
+                if (smooth)
+                {
+                    TraceContour(contour, mesh, world, t, camera);
+                }
+
                 Vec3 p0 = world.TransformPoint(mesh.Positions[mesh.Indices[t]]);
                 Vec3 p1 = world.TransformPoint(mesh.Positions[mesh.Indices[t + 1]]);
                 Vec3 p2 = world.TransformPoint(mesh.Positions[mesh.Indices[t + 2]]);
@@ -173,9 +190,9 @@ public static class OutlineRenderer
                 int w0 = Weld(verts, weldMap, p0);
                 int w1 = Weld(verts, weldMap, p1);
                 int w2 = Weld(verts, weldMap, p2);
-                AddEdge(edges, w0, w1, fk, normal, front);
-                AddEdge(edges, w1, w2, fk, normal, front);
-                AddEdge(edges, w2, w0, fk, normal, front);
+                AddEdge(edges, w0, w1, fk, normal, front, smooth);
+                AddEdge(edges, w1, w2, fk, normal, front, smooth);
+                AddEdge(edges, w2, w0, fk, normal, front, smooth);
             }
         }
 
@@ -183,7 +200,11 @@ public static class OutlineRenderer
         // when disabled so the test never fires (dot is always >= -1).
         double creaseCos = opts.CreaseAngleDegrees > 0 ? SMath.Cos(opts.CreaseAngleDegrees * SMath.PI / 180) : -2;
 
-        var segments = new List<Seg2>();
+        foreach ((Vec3 a, Vec3 b) in contour)
+        {
+            EmitVisible(segments, a, b, camera, depth, w, h, opts);
+        }
+
         foreach (((int A, int B) key, List<(int FaceKey, Vec3 Normal, bool Front)> tris) in edges)
         {
             if (!IsFeatureEdge(tris, creaseCos, opts.IncludeSilhouette))
@@ -212,9 +233,9 @@ public static class OutlineRenderer
             return true; // edge between two B-rep faces = a real model edge
         }
 
-        if (includeSilhouette && a.Front != b.Front)
+        if (includeSilhouette && a.Front != b.Front && a.FaceKey >= 0)
         {
-            return true; // smooth-surface silhouette (front/back transition)
+            return true; // silhouette of a mesh without normals (front/back transition)
         }
 
         return a.Normal.Dot(b.Normal) < creaseCos; // optional sharp crease within a face
@@ -319,8 +340,58 @@ public static class OutlineRenderer
         return idx;
     }
 
-    private static void AddEdge(Dictionary<(int, int), List<(int, Vec3, bool)>> edges, int a, int b, int faceKey, Vec3 n, bool front)
+    /// <summary>
+    /// The piece of the smooth silhouette inside triangle <paramref name="t"/>, if it has one: with
+    /// g = n·v at each corner (n the vertex normal, v towards the viewer), the contour crosses each
+    /// edge whose corners differ in sign at the linearly interpolated zero of g.
+    /// </summary>
+    private static void TraceContour(List<(Vec3 A, Vec3 B)> contour, TriangleMesh mesh, Matrix4 world, int t, Camera camera)
     {
+        Span<Vec3> p = stackalloc Vec3[3];
+        Span<Vec3> n = stackalloc Vec3[3];
+        Span<double> g = stackalloc double[3];
+        for (int k = 0; k < 3; k++)
+        {
+            int i = mesh.Indices[t + k];
+            p[k] = world.TransformPoint(mesh.Positions[i]);
+            n[k] = world.TransformDirection(mesh.Normals[i]);
+        }
+
+        // A flat triangle (all its normals alike) has no contour of its own inside it.
+        if (n[0].Dot(n[1]) > (1 - 1e-12) * n[0].Length * n[1].Length && n[0].Dot(n[2]) > (1 - 1e-12) * n[0].Length * n[2].Length)
+        {
+            return;
+        }
+
+        for (int k = 0; k < 3; k++)
+        {
+            g[k] = n[k].Dot(camera.TowardViewer(p[k]).Normalized());
+        }
+
+        Vec3? first = null;
+        for (int k = 0; k < 3; k++)
+        {
+            int j = (k + 1) % 3;
+            if ((g[k] > 0) != (g[j] > 0))
+            {
+                Vec3 x = p[k] + ((p[j] - p[k]) * (g[k] / (g[k] - g[j])));
+                if (first is Vec3 a)
+                {
+                    contour.Add((a, x));
+                    return;
+                }
+
+                first = x;
+            }
+        }
+    }
+
+    private static void AddEdge(Dictionary<(int, int), List<(int, Vec3, bool)>> edges, int a, int b, int faceKey, Vec3 n, bool front, bool smooth)
+    {
+        // An edge of a mesh with normals takes no part in the facing-flip silhouette: its
+        // contour is traced through the triangles. Its face key is stored negated (minus one) to
+        // say so, which still keeps faces apart.
+        faceKey = smooth ? -faceKey - 1 : faceKey;
         (int, int) key = a < b ? (a, b) : (b, a);
         if (!edges.TryGetValue(key, out List<(int, Vec3, bool)>? list))
         {

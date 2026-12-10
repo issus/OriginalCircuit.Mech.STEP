@@ -1,6 +1,9 @@
 using OriginalCircuit.Mech.STEP.Geometry;
 using OriginalCircuit.Mech.STEP.Render;
 using OriginalCircuit.Mech.STEP.Schema;
+using OriginalCircuit.Mech.STEP.Tessellation;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace OriginalCircuit.Mech.STEP.Render.Tests;
 
@@ -73,6 +76,62 @@ public sealed class OutlineTests
 
         Assert.True(all > 0);
         Assert.True(visible < all, $"HLR should remove hidden edges: visible {visible} vs all {all}");
+    }
+
+    [Fact]
+    public void A_smooth_silhouette_follows_the_true_contour_not_the_triangle_edges()
+    {
+        // A coarse UV sphere (16 bands, 24 sectors) seen obliquely: its contour crosses the
+        // triangles. Traced through them from the vertex normals, every point of the outline lies
+        // on the sphere's true outline circle to within the facets' sag; drawn along the triangle
+        // edges whose facing flips, it zig-zags in by up to a band.
+        const double r = 1;
+        const int bands = 16, sectors = 24;
+        var positions = new List<Vec3>();
+        var indices = new List<int>();
+        for (int i = 0; i <= bands; i++)
+        {
+            double phi = Math.PI * i / bands;
+            for (int j = 0; j <= sectors; j++)
+            {
+                double theta = 2 * Math.PI * j / sectors;
+                positions.Add(new Vec3(r * Math.Sin(phi) * Math.Cos(theta), r * Math.Sin(phi) * Math.Sin(theta), r * Math.Cos(phi)));
+            }
+        }
+
+        for (int i = 0; i < bands; i++)
+        {
+            for (int j = 0; j < sectors; j++)
+            {
+                int a = (i * (sectors + 1)) + j, b = a + sectors + 1;
+                indices.AddRange([a, b, a + 1, a + 1, b, b + 1]);
+            }
+        }
+
+        var mesh = new TriangleMesh(positions, [.. positions.Select(p => p.Normalized())], indices, [new MeshPart(0, indices.Count, null, 1)]);
+        var scene = new SceneNode("sphere", Matrix4.Identity, mesh, []);
+        Vec3 view = new Vec3(1, 0.7, -0.4).Normalized();
+        Camera camera = Camera.FitOrthographic(new Vec3(-1.2, -1.2, -1.2), new Vec3(1.2, 1.2, 1.2), view, Vec3.UnitZ, 1);
+        string svg = OutlineRenderer.RenderSvg(scene, new OutlineOptions { Width = 800, Height = 800, Camera = camera, HiddenLineRemoval = false });
+
+        Assert.True(camera.Project(Vec3.Zero, 800, 800, out double cx, out double cy, out _));
+        Vec3 side = view.Cross(Vec3.UnitZ).Normalized();
+        Assert.True(camera.Project(side * r, 800, 800, out double sx, out double sy, out _));
+        double radius = Math.Sqrt(((sx - cx) * (sx - cx)) + ((sy - cy) * (sy - cy)));
+
+        // The facets sag by r(1 − cos(π/16)) ≈ 0.019r at most; allow that and a pixel.
+        double sag = radius * (1 - Math.Cos(Math.PI / bands)) + 1;
+        MatchCollection lines = Regex.Matches(svg, "x1=\"([-\\d.]+)\" y1=\"([-\\d.]+)\" x2=\"([-\\d.]+)\" y2=\"([-\\d.]+)\"");
+        Assert.True(lines.Count > 20, $"expected a traced outline, got {lines.Count} lines");
+        foreach (Match line in lines)
+        {
+            for (int k = 1; k <= 3; k += 2)
+            {
+                double x = double.Parse(line.Groups[k].Value, CultureInfo.InvariantCulture), y = double.Parse(line.Groups[k + 1].Value, CultureInfo.InvariantCulture);
+                double d = Math.Sqrt(((x - cx) * (x - cx)) + ((y - cy) * (y - cy)));
+                Assert.True(d > radius - sag && d < radius + 1, $"outline point {d:0.##} px from the centre; the sphere's outline is {radius:0.##}");
+            }
+        }
     }
 
     private static int LineCount(string svg)
