@@ -144,6 +144,37 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel TabbedPadDfn()
+    {
+        // example: TabbedPadDfn
+        // A 3.5 x 3.5 DFN-14 whose 2.05 pad has a tie-bar tab out to the top and bottom edges:
+        // solid and 0.75 wide to 1.35 from the centre, then two 0.20 prongs to the edge with a
+        // 0.35 notch between them.
+        var dfn = new FlatNoLead
+        {
+            Kind = "DFN", D = 3.50, E = 3.50, A = 0.75,
+            ND = 7, Pitch = 0.50, LeadWidth = 0.25, L = 0.40,
+            Pads =
+            [
+                new FlatNoLeadPad(0, 0, 2.05, 2.05)
+                {
+                    Tabs =
+                    [
+                        new FlatNoLeadTab(0, 1.1875, 0.75, 0.325),
+                        new FlatNoLeadTab(-0.275, 1.55, 0.20, 0.40),
+                        new FlatNoLeadTab(0.275, 1.55, 0.20, 0.40),
+                        new FlatNoLeadTab(0, -1.1875, 0.75, 0.325),
+                        new FlatNoLeadTab(-0.275, -1.55, 0.20, 0.40),
+                        new FlatNoLeadTab(0.275, -1.55, 0.20, 0.40),
+                    ],
+                },
+            ],
+        };
+        ComponentModel model = dfn.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel CentreTerminalCapacitor()
     {
         // example: CentreTerminalCapacitor

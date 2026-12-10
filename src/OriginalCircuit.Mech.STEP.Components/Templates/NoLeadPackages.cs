@@ -48,7 +48,26 @@ public sealed record FlatNoLeadPad(double X, double Y, double Width, double Leng
     /// each of them, and they meet. Their bodies stay separate, so each keeps its own contact.
     /// </summary>
     public IReadOnlyList<int>? Joins { get; init; }
+
+    /// <summary>
+    /// Rectangles that are one piece with the pad, such as tie-bar tabs running out to the body's
+    /// edge: each must meet the pad or an earlier tab, and they become part of the pad's one body
+    /// and contact. Placed from the body's centre, not turned with the pad.
+    /// </summary>
+    public IReadOnlyList<FlatNoLeadTab>? Tabs { get; init; }
 }
+
+/// <summary>
+/// A tab of a flat no-lead package's exposed pad, as seen from above: a rectangle centred at
+/// (<paramref name="X"/>, <paramref name="Y"/>) from the body's centre, <paramref name="Width"/>
+/// along X and <paramref name="Length"/> along Y. A side within 0.001 of the body's edge (less
+/// any pull-back) is put exactly on it.
+/// </summary>
+/// <param name="X">The tab centre's X.</param>
+/// <param name="Y">The tab centre's Y.</param>
+/// <param name="Width">Its size along X.</param>
+/// <param name="Length">Its size along Y.</param>
+public sealed record FlatNoLeadTab(double X, double Y, double Width, double Length);
 
 /// <summary>
 /// One terminal of a flat no-lead package placed explicitly, as seen from above: a rectangle
@@ -255,7 +274,7 @@ public sealed record FlatNoLead : PackageTemplate
 
             for (int k = 0; k < given.Count; k++)
             {
-                pads.Add(PadOutline(given[k], k + 1, outlines, joined, hx, hy));
+                pads.Add(PadOutline(given[k], k + 1, outlines, joined, hx, hy, pullBack));
             }
 
             for (int k = 0; k < pads.Count; k++)
@@ -452,7 +471,7 @@ public sealed record FlatNoLead : PackageTemplate
     /// which it must reach. Returns the pad (less the terminals it joins) and the lead frame it is
     /// one piece with (the pad and those terminals).
     /// </summary>
-    private (Profile Pad, Profile Frame) PadOutline(FlatNoLeadPad p, int index, List<Profile> terminals, HashSet<int> joined, double hx, double hy)
+    private (Profile Pad, Profile Frame) PadOutline(FlatNoLeadPad p, int index, List<Profile> terminals, HashSet<int> joined, double hx, double hy, double pullBack)
     {
         if (!(p.Width > 0) || !(p.Length > 0) || !double.IsFinite(p.Rotation))
         {
@@ -467,6 +486,11 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         pad = pad.Translated(new Vec2(p.X, p.Y));
+        for (int k = 0; k < (p.Tabs?.Count ?? 0); k++)
+        {
+            pad = WithTab(pad, p.Tabs![k], index, k + 1, hx - pullBack, hy - pullBack);
+        }
+
         (Vec2 min, Vec2 max) = pad.Bounds;
         if (min.X < -hx - 1e-9 || max.X > hx + 1e-9 || min.Y < -hy - 1e-9 || max.Y > hy + 1e-9)
         {
@@ -511,6 +535,29 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         return (pad, frame);
+    }
+
+    /// <summary>
+    /// The pad with a tab added: inside the body less the pull-back (a side within a thousandth
+    /// of that edge is put on it), and meeting what there is of the pad so far.
+    /// </summary>
+    private Profile WithTab(Profile pad, FlatNoLeadTab t, int index, int tab, double ex, double ey)
+    {
+        static double Snap(double v, double edge) => Math.Abs(Math.Abs(v) - edge) <= 1e-3 ? Math.CopySign(edge, v) : v;
+        double x0 = Snap(t.X - (t.Width / 2), ex), x1 = Snap(t.X + (t.Width / 2), ex), y0 = Snap(t.Y - (t.Length / 2), ey), y1 = Snap(t.Y + (t.Length / 2), ey);
+        if (!(t.Width > 0) || !(t.Length > 0) || x0 < -ex - 1e-9 || x1 > ex + 1e-9 || y0 < -ey - 1e-9 || y1 > ey + 1e-9)
+        {
+            throw new ArgumentException($"{Kind}: pad {index}'s tab {tab} ({t.Width} × {t.Length} at {t.X}, {t.Y}) must have a size and reach no further than the body's edge, less any pull-back.");
+        }
+
+        Profile rect = Profile.Rect(x1 - x0, y1 - y0, new Vec2((x0 + x1) / 2, (y0 + y1) / 2));
+        IReadOnlyList<Profile> whole = Touch(pad, rect) ? Profile.Boolean(pad, rect, ProfileBooleanOp.Union) : [];
+        if (whole.Count != 1)
+        {
+            throw new ArgumentException($"{Kind}: pad {index}'s tab {tab} ({t.Width} × {t.Length} at {t.X}, {t.Y}) must meet the pad or an earlier tab.");
+        }
+
+        return whole[0];
     }
 
     /// <summary>The rectangle <paramref name="x0"/>…<paramref name="x1"/> × <paramref name="y0"/>…<paramref name="y1"/> with its corners shaped.</summary>

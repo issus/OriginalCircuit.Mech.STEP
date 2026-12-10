@@ -167,6 +167,50 @@ public sealed class ExposedPadTests
         Checks.AssertClean((son with { Pads = [high with { Rotation = 0 }] }).Build());
     }
 
+    [Fact]
+    public void Pad_tabs_are_one_piece_with_the_pad_out_to_the_edge()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.TabbedPadDfn());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(15, m.Terminals.Count);
+
+        // One pad body and one contact: the square, the solid tabs and the prongs.
+        Assert.Single(m.Part.Bodies, b => b.Name.StartsWith("pad", StringComparison.Ordinal));
+        double area = (2.05 * 2.05) + (2 * ((0.75 * 0.325) + (2 * 0.20 * 0.40)));
+        Assert.Equal(area, m.Pin("15").ContactArea, 9);
+        Assert.Single(m.Pin("15").SeatingContact);
+        Box3 pad = m.Body("pad").Bounds;
+        Assert.Equal(1.75, pad.Max.Y, 12);
+        Assert.Equal(-1.75, pad.Min.Y, 12);
+        Assert.Equal(1.025, pad.Max.X, 12);
+
+        FlatNoLead dfn = Tabbed();
+        FlatNoLeadPad p = dfn.Pads![0];
+
+        // A prong a hair short of the edge is put on it; one past it, or one past the pulled-back edge, is refused.
+        FlatNoLeadTab[] hair = [p.Tabs![0], p.Tabs[1] with { Length = 0.3995, Y = 1.54975 }];
+        Assert.Equal(1.75, Checks.AssertClean((dfn with { Pads = [p with { Tabs = hair }] }).Build(), export: false).Body("pad").Bounds.Max.Y, 12);
+        Assert.Throws<ArgumentException>(() => (dfn with { Pads = [p with { Tabs = [p.Tabs[0], p.Tabs[1] with { Length = 0.42, Y = 1.56 }] }] }).Build());
+        Assert.Throws<ArgumentException>(() => (dfn with { PullBack = 0.05 }).Build());
+
+        // A tab must meet the pad or an earlier tab, and keep clear of the terminals.
+        Assert.Throws<ArgumentException>(() => (dfn with { Pads = [p with { Tabs = [p.Tabs[1]] }] }).Build());
+        Assert.Throws<ArgumentException>(() => (dfn with { Pads = [p with { Tabs = [new FlatNoLeadTab(1.2, 0, 0.4, 0.3)] }] }).Build());
+    }
+
+    private static FlatNoLead Tabbed() => new()
+    {
+        Kind = "DFN", D = 3.50, E = 3.50, A = 0.75,
+        ND = 7, Pitch = 0.50, LeadWidth = 0.25, L = 0.40,
+        Pads =
+        [
+            new FlatNoLeadPad(0, 0, 2.05, 2.05)
+            {
+                Tabs = [new FlatNoLeadTab(0, 1.1875, 0.75, 0.325), new FlatNoLeadTab(-0.275, 1.55, 0.20, 0.40)],
+            },
+        ],
+    };
+
     /// <summary>The X2SON-4 of the documentation, at its nominal sizes.</summary>
     private static FlatNoLead Son() => new()
     {
