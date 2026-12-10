@@ -90,6 +90,12 @@ public sealed record RadialCapacitor : PackageTemplate
     /// <summary>The width round the circumference of the polarity stripe, in degrees (default 70; 0 for none).</summary>
     public Dim? StripeAngle { get; init; }
 
+    /// <summary>
+    /// Whether the stripe is printed on both sides, as on bipolar parts: a second stripe of
+    /// <see cref="StripeAngle"/> centred opposite the first, over the anode (default false).
+    /// </summary>
+    public bool StripeBothSides { get; init; }
+
     /// <summary>The radius of the sleeve's rolled top edge (default min(0.4, 0.08ϕD)).</summary>
     public Dim? TopRound { get; init; }
 
@@ -193,13 +199,22 @@ public sealed record RadialCapacitor : PackageTemplate
         Solid Sector(double from, double sweep, string name) =>
             Feature.Revolve(meridian, Workplane.XZ, Vec2.Zero, Vec2.UnitY, sweep >= 360 ? null : Angle.Deg(sweep), name)
                 .Rotated(Vec3.Zero, Vec3.UnitZ, Angle.Deg(from));
-        var bodies = new List<(string Name, Solid Solid, Appearance Colour)>
+        var bodies = new List<(string Name, Solid Solid, Appearance Colour)>();
+        if (stripe > 0 && StripeBothSides)
         {
-            ("sleeve", stripe > 0 ? Sector(cathode + (stripe / 2), 360 - stripe, "sleeve") : Sector(0, 360, "sleeve"), ctx.Palette.Sleeve),
-        };
-        if (stripe > 0)
-        {
+            // Two stripes, cathode side and anode side, split the sleeve into two halves.
+            bodies.Add(("sleeve", Sector(cathode + (stripe / 2), 180 - stripe, "sleeve"), ctx.Palette.Sleeve));
+            bodies.Add(("sleeve 2", Sector(cathode + 180 + (stripe / 2), 180 - stripe, "sleeve"), ctx.Palette.Sleeve));
             bodies.Add(("stripe", Sector(cathode - (stripe / 2), stripe, "stripe"), ctx.Palette.SleeveStripe));
+            bodies.Add(("stripe 2", Sector(cathode + 180 - (stripe / 2), stripe, "stripe"), ctx.Palette.SleeveStripe));
+        }
+        else
+        {
+            bodies.Add(("sleeve", stripe > 0 ? Sector(cathode + (stripe / 2), 360 - stripe, "sleeve") : Sector(0, 360, "sleeve"), ctx.Palette.Sleeve));
+            if (stripe > 0)
+            {
+                bodies.Add(("stripe", Sector(cathode - (stripe / 2), stripe, "stripe"), ctx.Palette.SleeveStripe));
+            }
         }
 
         // The aluminium top, its vent score imprinted; the rubber seal in the base.
