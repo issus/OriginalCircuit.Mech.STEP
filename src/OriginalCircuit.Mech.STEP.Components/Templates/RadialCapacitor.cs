@@ -81,6 +81,13 @@ public sealed record RadialCapacitor : PackageTemplate
     /// </summary>
     public Dim? FormHeight { get; init; }
 
+    /// <summary>
+    /// Formed leads: how far the joggle leans from vertical, in degrees, up to 85 (default 45, or
+    /// steeper, up to 85, where 45 does not fit between the form height and the base). Less
+    /// where the two bends alone cover the distance.
+    /// </summary>
+    public Dim? JoggleAngle { get; init; }
+
     /// <summary>Lying mounts: the distance from the holes' centres to the body's base (default max(1.5, 3ϕd)).</summary>
     public Dim? BendOffset { get; init; }
 
@@ -125,6 +132,9 @@ public sealed record RadialCapacitor : PackageTemplate
 
     /// <summary>The width of the vent score's arms (default 0.03ϕD, 0.1 to 0.4).</summary>
     public Dim? VentWidth { get; init; }
+
+    /// <summary>The steepest joggle a formed lead takes, in degrees from vertical.</summary>
+    private const double MaxJoggle = 85;
 
     /// <summary>The aluminium top's thickness under its visible face: hidden, inside the sleeve.</summary>
     private const double TopDisc = 0.1;
@@ -249,12 +259,40 @@ public sealed record RadialCapacitor : PackageTemplate
                 throw new ArgumentException($"{kind}: formed leads ϕ{d} at pitch {ff} must be apart, and their bends (radius {bendR}) wider than half the wire.");
             }
 
-            joggle = Joggle.Across((ff - f) / 2, bendR);
+            // The lean: as given, else 45°, else the shallowest lean (up to 85°) whose drop fits
+            // between the form height (or the board) and the base. The drop falls as the lean grows.
+            double shift = (ff - f) / 2, room = gap - (FormHeight is Dim fh ? fh.At(ctx.Options.Variant) : 0);
+            double lean;
+            if (JoggleAngle is Dim given)
+            {
+                lean = ctx.Use("joggle angle", given, DimensionUnit.Degree);
+                if (!(lean > 0) || !(lean <= MaxJoggle))
+                {
+                    throw new ArgumentException($"{kind}: the joggle angle ({lean}°) must be more than 0° and at most {MaxJoggle}° from vertical.");
+                }
+            }
+            else if (Joggle.Across(shift, bendR, 45).Drop <= room + 1e-9 || Joggle.Across(shift, bendR, MaxJoggle).Drop > room + 1e-9)
+            {
+                lean = ctx.Use("joggle angle", null, 45, "a 45° joggle", DimensionUnit.Degree);
+            }
+            else
+            {
+                double lo = 45, hi = MaxJoggle;
+                for (int k = 0; k < 60; k++)
+                {
+                    double mid = (lo + hi) / 2;
+                    (Joggle.Across(shift, bendR, mid).Drop > room ? ref lo : ref hi) = mid;
+                }
+
+                lean = ctx.Derive("joggle angle", hi, "steep enough to fit between the board and the base", DimensionUnit.Degree);
+            }
+
+            joggle = Joggle.Across(shift, bendR, lean);
             double drop = joggle.Value.Drop;
             formHeight = FormHeight is null ? ctx.Derive("form height", gap - drop, "the joggle just under the base") : ctx.Use("form height", FormHeight.Value);
             if (!(formHeight >= 0) || !(formHeight + drop <= gap + 1e-9))
             {
-                throw new ArgumentException($"{kind}: the leads' joggle from pitch {f} to {ff} drops {drop:0.###}; it must end at or above the board ({formHeight:0.###}) and start at or below the base ({gap}).");
+                throw new ArgumentException($"{kind}: the leads' joggle from pitch {f} to {ff} drops {drop:0.###} at {lean:0.#}°; it must end at or above the board ({formHeight:0.###}) and start at or below the base ({gap}).");
             }
         }
 
@@ -341,12 +379,13 @@ public sealed record RadialCapacitor : PackageTemplate
     private readonly record struct Joggle(double Shift, double Radius, double Angle, double Run, double Drop)
     {
         /// <summary>
-        /// The joggle across <paramref name="shift"/> (negative: inwards): at 45°, or less where two
-        /// bends alone already go that far (1 − cos α = |shift| / 2R).
+        /// The joggle across <paramref name="shift"/> (negative: inwards), leaning
+        /// <paramref name="degrees"/> from vertical, or less where two bends alone already go that
+        /// far (1 − cos α = |shift| / 2R).
         /// </summary>
-        public static Joggle Across(double shift, double radius)
+        public static Joggle Across(double shift, double radius, double degrees)
         {
-            double s = Math.Abs(shift), alpha = Math.Min(Math.PI / 4, Math.Acos(1 - Math.Min(1, s / (2 * radius))));
+            double s = Math.Abs(shift), alpha = Math.Min(degrees * Math.PI / 180, Math.Acos(1 - Math.Min(1, s / (2 * radius))));
             double run = s > 0 ? (s - (2 * radius * (1 - Math.Cos(alpha)))) / Math.Sin(alpha) : 0;
             return new Joggle(shift, radius, alpha, Math.Max(0, run), s > 0 ? (2 * radius * Math.Sin(alpha)) + (Math.Max(0, run) * Math.Cos(alpha)) : 0);
         }

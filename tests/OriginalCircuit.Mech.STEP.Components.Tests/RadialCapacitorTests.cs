@@ -175,11 +175,39 @@ public sealed class RadialCapacitorTests
     }
 
     [Fact]
+    public void A_joggle_steepens_to_fit_a_low_standoff()
+    {
+        // Panasonic ECE-A figure A: 2.0 formed out to 5.0 within a 1.5 standoff. At 45° the joggle
+        // drops about 1.91, so it leans further, just enough to fit, and says so.
+        RadialCapacitor p = RadialCapacitor.Electrolytic(5, 11) with { FormedPitch = 5.0, Standoff = 1.5 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        UsedDimension angle = Assert.Single(m.Report.Dimensions, d => d.Name == "joggle angle");
+        Assert.Equal(Provenance.Derived, angle.Value.Source);
+        Assert.Equal(DimensionUnit.Degree, angle.Unit);
+        Assert.InRange(angle.Used, 55, 65);
+        Assert.Equal(0, m.Report.Dimensions.Single(d => d.Name == "form height").Used, 6);
+        Checks.AssertPinAt(m, "2", 2.5, 0, 1e-6);
+        Assert.Equal(1.5, m.Body("sleeve").Bounds.Min.Z, 9);
+
+        // Where 45° fits it stays at 45°, as an assumption; a given angle is used as given.
+        Assert.Equal(45, (p with { Standoff = 2.5 }).Build().Report.Dimensions.Single(d => d.Name == "joggle angle").Used);
+        ComponentModel steep = Checks.AssertClean((p with { JoggleAngle = 80 }).Build(), export: false);
+        Assert.Equal(Provenance.Datasheet, steep.Report.Dimensions.Single(d => d.Name == "joggle angle").Value.Source);
+        Assert.True(steep.Report.Dimensions.Single(d => d.Name == "form height").Used > 0.3, "a steeper joggle drops less, so ends higher");
+
+        // No lean up to 85° fits under a 0.8 standoff, and a given angle must fit too.
+        Assert.Throws<ArgumentException>(() => (p with { Standoff = 0.8 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { JoggleAngle = 45 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { JoggleAngle = 90 }).Build());
+    }
+
+    [Fact]
     public void Formed_leads_that_do_not_fit_are_refused()
     {
         RadialCapacitor p = RadialCapacitor.Electrolytic(5, 11) with { FormedPitch = 5.0 };
         Assert.Throws<ArgumentException>(() => (p with { Standoff = 1.0 }).Build());
-        Assert.Throws<ArgumentException>(() => (p with { FormHeight = 1.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FormHeight = 1.0, JoggleAngle = 45 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FormHeight = 1.8 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { FormHeight = -0.1 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { Mounting = RadialMounting.Left }).Build());
         Assert.Throws<ArgumentException>(() => (p with { FormedPitch = 0.4 }).Build());

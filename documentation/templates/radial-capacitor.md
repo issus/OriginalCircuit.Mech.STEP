@@ -75,6 +75,7 @@ the terminals' positions and the wire size from their contacts.
 | `BendRadius` | | Lying mounts and formed leads: the leads' bend radius, to the wire's centre line | ϕd |
 | `FormedPitch` | | Standing mounts: the pitch the leads are formed to, the holes' spacing (see [Formed leads](#formed-leads)) | None: straight leads |
 | `FormHeight` | | Formed leads: the height above the board where the joggle ends | Just under the base: `Standoff` less the joggle's drop |
+| `JoggleAngle` | | Formed leads: the joggle's lean from vertical, degrees, at most 85 | 45, or steeper where 45 does not fit |
 | `StripeAngle` | | Width of the polarity stripe round the sleeve, degrees (0 for none) | 70 |
 | `StripeBothSides` | | Print a second stripe opposite the first, as bipolar parts are marked | `false` |
 | `TopRound` | | Radius of the sleeve's rolled top edge | min(0.4, 0.08ϕD) |
@@ -98,7 +99,9 @@ Makers sell the same can with its leads formed out to a wider pitch (Rubycon's "
 for example), and the can stands above the board on the kinks. Set `FormedPitch` to the holes'
 spacing on a standing part. The leads leave the seal at F, joggle across through two bends of
 `BendRadius`, and run straight down through the holes. The joggle leans at 45°, or less where
-the two bends alone cover the distance. Forming in, to a pitch narrower than F, works the same
+the two bends alone cover the distance. Where a 45° joggle drops too far to fit between
+`FormHeight` (or the board) and the base, it leans further, up to 85°, just far enough to fit,
+and the report gives the angle as a derived value. `JoggleAngle` sets the lean outright. Forming in, to a pitch narrower than F, works the same
 way.
 
 By default the joggle sits just under the base, so the can rests on the kinks, and the can
@@ -222,8 +225,9 @@ a bend of `BendRadius` that ends over the hole, and goes straight down through t
 - A vent too wide for the top.
 - Formed leads on a lying mount, formed leads as thick as their formed pitch, or a bend no wider
   than half the wire.
-- A joggle that does not fit between the board and the base: `FormHeight` below 0, or
-  `FormHeight` plus the joggle's drop above `Standoff`.
+- A joggle that does not fit between the board and the base, even at 85°: `FormHeight` below 0,
+  or `FormHeight` plus the joggle's drop above `Standoff`.
+- A `JoggleAngle` of 0° or less, or more than 85°.
 - A diameter with no standard pitch, in the preset.
 
 ## Not yet inputtable
