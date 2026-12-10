@@ -197,6 +197,37 @@ public sealed class RadialCapacitorTests
         Checks.AssertUnits(m);
     }
 
+    [Theory]
+    [InlineData(RadialMounting.Vertical)]
+    [InlineData(RadialMounting.Right)]
+    public void A_bipolar_part_can_carry_its_stripe_on_both_sides(RadialMounting mounting)
+    {
+        ComponentModel m = Checks.AssertClean((RadialCapacitor.Electrolytic(8, 11.5, mounting) with { StripeBothSides = true }).Build(), export: mounting == RadialMounting.Vertical);
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(["sleeve", "sleeve 2", "stripe", "stripe 2", "top", "seal", "pin1", "pin2"], m.Part.Bodies.Select(b => b.Name));
+
+        // Two 70° stripes opposite each other, over the cathode and the anode, and two 110° halves of sleeve.
+        double s1 = m.Body("stripe").MassProperties.Volume, s2 = m.Body("stripe 2").MassProperties.Volume;
+        double total = s1 + s2 + m.Body("sleeve").MassProperties.Volume + m.Body("sleeve 2").MassProperties.Volume;
+        Assert.Equal(s1, s2, 9);
+        Assert.Equal(70.0 / 360, s1 / total, 9);
+        Assert.Equal(110.0 / 360, m.Body("sleeve 2").MassProperties.Volume / total, 9);
+        Assert.Equal(Palette.Default.SleeveStripe, m.Body("stripe 2").Appearance);
+        Vec3 c1 = m.Body("stripe").MassProperties.Centroid, c2 = m.Body("stripe 2").MassProperties.Centroid;
+        if (mounting == RadialMounting.Vertical)
+        {
+            Assert.True(c1.X > 2 && c2.X < -2, $"stripes at {c1} and {c2}");
+        }
+        else
+        {
+            Assert.True(c1.Y < -2 && c2.Y > 2, $"stripes at {c1} and {c2}");
+        }
+
+        // Without a stripe the option changes nothing.
+        ComponentModel plain = (RadialCapacitor.Electrolytic(8, 11.5) with { StripeAngle = 0, StripeBothSides = true }).Build();
+        Assert.Equal(["sleeve", "top", "seal", "pin1", "pin2"], plain.Part.Bodies.Select(b => b.Name));
+    }
+
     [Fact]
     public void Without_a_stripe_or_groove_the_sleeve_is_one_turned_body()
     {

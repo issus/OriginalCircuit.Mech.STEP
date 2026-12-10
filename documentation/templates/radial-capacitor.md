@@ -45,6 +45,7 @@ three in quarter turns from there.
 | --- | --- |
 | `sleeve` | The sleeve, less the stripe |
 | `stripe` | The polarity stripe: a sector of the sleeve on the cathode side (none with `StripeAngle = 0`) |
+| `sleeve 2`, `stripe 2` | With `StripeBothSides`: the second stripe, over the anode, and the sleeve split into two halves between the stripes |
 | `top` | The aluminium top, with the vent |
 | `seal` | The rubber seal |
 | `pin1`, `pin2` | The leads: the anode and the cathode |
@@ -75,6 +76,7 @@ the terminals' positions and the wire size from their contacts.
 | `FormedPitch` | | Standing mounts: the pitch the leads are formed to, the holes' spacing (see [Formed leads](#formed-leads)) | None: straight leads |
 | `FormHeight` | | Formed leads: the height above the board where the joggle ends | Just under the base: `Standoff` less the joggle's drop |
 | `StripeAngle` | | Width of the polarity stripe round the sleeve, degrees (0 for none) | 70 |
+| `StripeBothSides` | | Print a second stripe opposite the first, as bipolar parts are marked | `false` |
 | `TopRound` | | Radius of the sleeve's rolled top edge | min(0.4, 0.08ϕD) |
 | `TopRim` | | How far the sleeve's top lip reaches in from the outside | max(`TopRound` + 0.15, min(0.8, 0.1ϕD)) |
 | `TopRecess` | | How far the aluminium top lies below the lip | min(0.3, 0.04L) |
@@ -230,5 +232,6 @@ a bend of `BendRadius` that ends over the hole, and goes straight down through t
 - A lying part's leads leave the seal at the body's axis height; leads formed lower (offset
   towards the board) are not modelled.
 - The stripe carries no printed minus signs, and the sleeve no printing.
-- Only polarised aluminium electrolytics: bipolar parts, which have no stripe, can be had with
-  `StripeAngle = 0`, but film and ceramic radial capacitors need templates of their own.
+- Only aluminium electrolytics: bipolar parts can be had with no stripe (`StripeAngle = 0`) or a
+  stripe on both sides (`StripeBothSides`), but film and ceramic radial capacitors need templates
+  of their own.
