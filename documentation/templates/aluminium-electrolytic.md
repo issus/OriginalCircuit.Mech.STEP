@@ -1,9 +1,10 @@
 # Aluminium electrolytics: `AluminiumElectrolytic`
 
 Surface-mount aluminium electrolytic capacitors (V-chip). An aluminium can of diameter D sits on
-a square plastic seat plate A wide. Two flat terminals run out under the plate to an overall
+a plastic seat plate A wide (and B long, square unless B is given). Two flat terminals run out under the plate to an overall
 length C. Pin 1 (`+`) is on the left, where the plate's corners are chamfered. The can's top is
-printed dark over the negative half, and cans of ϕ8 and up have a vent stamped into it. The symbols follow the Panasonic drawings, with H the
+printed dark over the negative half, and cans of ϕ8 and up have a vent stamped into it. The anti-vibration form adds a holder
+and four dummy terminals (see below). The symbols follow the Panasonic drawings, with H the
 overall height.
 
 ![A 6.3 × 5.4 V-chip from six views](images/electrolytic.png)
@@ -18,8 +19,9 @@ the largest of C, A and D along X, the larger of A and D along Y, and H in heigh
 | Body | Contents |
 | --- | --- |
 | `can` | The aluminium can, with the polarity marking printed on its top and the vent stamped into it |
-| `seat plate` | The plastic seat plate |
+| `seat plate` | The plastic seat plate (with the holder's corner posts, anti-vibration) |
 | `pin1`, `pin2` | The terminals |
+| `dummy1` … `dummy4` | Anti-vibration only: the dummy terminals, terminals `D1` … `D4` |
 
 ## Parameters
 
@@ -27,7 +29,8 @@ the largest of C, A and D along X, the larger of A and D along Y, and H in heigh
 | --- | --- | --- | --- |
 | `D` | D | Can diameter | Required |
 | `H` | H (L) | Overall height above the seating plane | Required |
-| `A` | A | The seat plate's side (square) | Required |
+| `A` | A | The seat plate's width across the terminals (Y) | Required |
+| `B` | B | The seat plate's length along the terminals (X) | `A`: a square plate |
 | `C` | C | Overall length over the terminals (X) | Required |
 | `W` | W | Terminal width | Required |
 | `P` | P | Gap between the terminals' inner ends | Required |
@@ -38,7 +41,13 @@ the largest of C, A and D along X, the larger of A and D along Y, and H in heigh
 | `GrooveRadius` | | Radius of the sealing groove near the can's foot (0 for none) | min(0.25, 0.04 D) |
 | `Vent` | | The vent stamped into the top: `VentShape.None`, `Cross`, `Y` or `K` | `Cross` for D of 8 and more, else `None` |
 | `VentWidth` | | Width of the vent's scored arms | 0.03 D, from 0.1 to 0.4 |
-| `Name` | | The part name | `CAPAE{A×100}X{H×100}`, for example `CAPAE660X540` |
+| `AntiVibration` | | The anti-vibration (vibration-proof) form: holder and dummy terminals | `false` |
+| `HolderHeight` | | Anti-vibration: height of the holder's corner posts above the seating plane | 0.4 H |
+| `DummyWidth` | T (Panasonic) | Anti-vibration: each dummy terminal's width across the terminals (Y) | 0.13 A, or to fill `DummySpan` |
+| `DummyLength` | R (Panasonic) | Anti-vibration: each dummy terminal's length along the terminals (X) | 0.07 B, at least 0.5 |
+| `DummySpan` | J (KEMET) | Anti-vibration: across the two dummies beside a terminal, outer edge to outer edge | W + 0.3 + 2 `DummyWidth` |
+| `DummyGap` | S (Panasonic) | Anti-vibration: between the inner ends of the dummies at the two ends | 0.8 B − 2 `DummyLength` |
+| `Name` | | The part name | `CAPAE{A×100}X{H×100}`, with `V` added for anti-vibration; for example `CAPAE660X540` |
 
 ## Presets
 
@@ -88,6 +97,33 @@ AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with { Vent = Ve
 ComponentModel model = can.Build();
 ```
 
+## Anti-vibration
+
+Makers sell vibration-proof versions of the larger cans: Panasonic's vibration-proof products, KEMET's
+`V` suffix. Their plate holds the can's foot in a **holder**, four posts at its corners rising
+to `HolderHeight`, cut away in the middle of each side. Beside each terminal, one on either side, lies a **dummy
+terminal**, flush in the plate's underside like the terminals: soldered for strength but not
+connected. They are reported as terminals `D1` … `D4` (function `dummy`): `D1` and `D2` beside pin 1
+(−X), `D3` and `D4` beside pin 2, `D1` and `D3` on −Y. Their outer ends lie `DummyGap / 2 + DummyLength`
+from the centre. These plates are often longer along the terminals than across, so set `B`, and
+the overall height usually grows a little.
+
+![A KEMET A783 MN anti-vibration V-chip from six views](images/electrolytic-anti-vibration.png)
+
+<!-- example: AntiVibrationElectrolytic -->
+```csharp
+// KEMET A783 MN, anti-vibration (V): a 10.3 × 10.8 plate, 10.4 high, the dummies 3.2 across (J).
+AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with
+{
+    AntiVibration = true,
+    B = Dim.Range(10.6, 11.0, 10.8),
+    H = Dim.Range(10.2, 10.6, 10.4),
+    C = Dim.Range(11.0, 11.4, 11.2),
+    DummySpan = 3.2,
+};
+ComponentModel model = can.Build();
+```
+
 ## Colours
 
 The can is `Aluminium` and the plate `SeatPlate`. The vent and the polarity mark are printed in
@@ -96,11 +132,14 @@ palette's `PolarityMark`.
 
 ## What the build rejects
 
-- P not smaller than A, or C not larger than P.
+- P not smaller than B, or C not larger than P.
 - A height too small for the plate, the top round and the groove.
 - Terminals as wide as the plate between its chamfers.
 - A vent at least half as wide as its arms are long.
+- Anti-vibration: a holder no higher than the plate, or reaching the can's top round; a can too
+  big to leave room for the posts; dummy terminals that reach the terminals or leave the plate.
 
 ## Not yet inputtable
 
-- The seat plate is square: there is no separate B for a rectangular plate.
+- The holder's posts are cut to a fixed shape: the slots between them are 0.3 of the plate wide.
+- Dummy terminals always come in fours, one each side of each terminal.

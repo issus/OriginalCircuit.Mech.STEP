@@ -26,6 +26,8 @@ public enum VentShape
 /// running out under the plate to an overall length <see cref="C"/>. Pin 1 (positive) is on the
 /// left, where the plate's corners are chamfered; the can's top is printed dark over the
 /// negative half. Names follow the Panasonic drawings, with <see cref="H"/> the overall height.
+/// The anti-vibration (vibration-proof) form adds a holder, posts at the plate's corners that
+/// clasp the can's foot, and four dummy terminals, one each side of each terminal.
 /// </summary>
 public sealed record AluminiumElectrolytic : PackageTemplate
 {
@@ -38,8 +40,11 @@ public sealed record AluminiumElectrolytic : PackageTemplate
     /// <summary>H: the overall height above the seating plane.</summary>
     public Dim H { get; init; }
 
-    /// <summary>A: the seat plate's side (square).</summary>
+    /// <summary>A: the seat plate's width across the terminals (Y).</summary>
     public Dim A { get; init; }
+
+    /// <summary>B: the seat plate's length along the terminals (X; default <see cref="A"/>, a square plate).</summary>
+    public Dim? B { get; init; }
 
     /// <summary>C: the overall length over the terminals (X).</summary>
     public Dim C { get; init; }
@@ -71,29 +76,117 @@ public sealed record AluminiumElectrolytic : PackageTemplate
     /// <summary>The width of the vent's scored arms (default 0.03ϕD, 0.1 to 0.4).</summary>
     public Dim? VentWidth { get; init; }
 
+    /// <summary>
+    /// The anti-vibration (vibration-proof) form: a holder whose corner posts clasp the can's
+    /// foot, and dummy terminals beside the two terminals, soldered but not connected.
+    /// </summary>
+    public bool AntiVibration { get; init; }
+
+    /// <summary>Anti-vibration: the height of the holder's corner posts above the seating plane (default 0.4H).</summary>
+    public Dim? HolderHeight { get; init; }
+
+    /// <summary>Anti-vibration: each dummy terminal's width across the terminals (Y; Panasonic T; default 0.13A).</summary>
+    public Dim? DummyWidth { get; init; }
+
+    /// <summary>Anti-vibration: each dummy terminal's length along the terminals (X; Panasonic R; default 0.07B, at least 0.5).</summary>
+    public Dim? DummyLength { get; init; }
+
+    /// <summary>
+    /// Anti-vibration: J, the span across a terminal's pair of dummies, outer edge to outer edge
+    /// (Y; KEMET J; default W + 0.3 + twice <see cref="DummyWidth"/>). Given without
+    /// <see cref="DummyWidth"/>, the dummies fill it 0.15 clear of the terminal.
+    /// </summary>
+    public Dim? DummySpan { get; init; }
+
+    /// <summary>
+    /// Anti-vibration: S, the distance between the inner ends of the dummies at the two ends
+    /// (X; Panasonic S; default 0.8B less twice <see cref="DummyLength"/>).
+    /// </summary>
+    public Dim? DummyGap { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), h = ctx.Positive("H", H), a = ctx.Positive("A", A), c = ctx.Positive("C", C);
+        double b = B is Dim givenB ? ctx.Positive("B", givenB) : a;
         double w = ctx.Positive("W", W), p = ctx.Positive("P", P);
         double t = ctx.Use("terminal thickness", TerminalThickness, 0.15, "typical terminal strip");
         double plate = ctx.Use("plate height", PlateHeight, Math.Min(1.0, 0.12 * h), "12 % of the height, at most 1.0");
         double chamfer = ctx.Use("plate chamfer", PlateChamfer, 0.12 * a, "12 % of the plate");
         double r = d / 2, round = ctx.Use("top round", TopRound, Math.Min(0.4, 0.06 * d), "rolled can edge");
         double groove = ctx.Use("groove radius", GrooveRadius, Math.Min(0.25, 0.04 * d), "sealing groove");
-        if (!(p / 2 < a / 2) || !(c / 2 > p / 2) || !(h > plate + (2 * round) + (4 * groove)) || !(w < a - (2 * chamfer)))
+        if (!(p / 2 < b / 2) || !(c / 2 > p / 2) || !(h > plate + (2 * round) + (4 * groove)) || !(w < a - (2 * chamfer)))
         {
-            throw new ArgumentException("CAPAE: the terminals, plate and can do not fit together (check P < A < C, W and the height).");
+            throw new ArgumentException("CAPAE: the terminals, plate and can do not fit together (check P < B < C, W and the height).");
         }
 
-        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"CAPAE{Math.Round(a * 100):0}X{Math.Round(h * 100):0}");
+        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"CAPAE{Math.Round(a * 100):0}X{Math.Round(h * 100):0}{(AntiVibration ? "V" : "")}");
 
         // The seat plate, its positive (left) corners chamfered, with the terminals flush in its underside.
-        double s = a / 2;
-        Solid seat = Feature.Extrude(Profile.Polygon([new(-s + chamfer, -s), new(s, -s), new(s, s), new(-s + chamfer, s), new(-s, s - chamfer), new(-s, -s + chamfer)]),
-            Workplane.XY, plate, new ExtrudeOptions(Name: "seat plate"));
+        double sx = b / 2, sy = a / 2;
+        Profile outline = Profile.Polygon([new(-sx + chamfer, -sy), new(sx, -sy), new(sx, sy), new(-sx + chamfer, sy), new(-sx, sy - chamfer), new(-sx, -sy + chamfer)]);
+        Solid seat = Feature.Extrude(outline, Workplane.XY, plate, new ExtrudeOptions(Name: "seat plate"));
         Solid terminal = Shapes.FlatLead(p / 2, c / 2, t, w, "terminal");
         Solid pin1 = Shapes.Place(terminal, PackageSide.Left, 0), pin2 = terminal;
         seat = seat.Subtract(pin1).Subtract(pin2);
+        var terminals = new List<TerminalSpec> { new("1", "pin1", "+"), new("2", "pin2", "-") };
+        var dummies = new List<(string Name, Solid Solid)>();
+        if (AntiVibration)
+        {
+            // The holder: the plate's outline carried up to the posts' tops, less the can and a
+            // slot across each middle, leaves four posts in the corners hugging the can's foot.
+            double holder = ctx.Use("holder height", HolderHeight, 0.4 * h, "corner posts to 40 % of the height");
+            double slot = 0.3 * Math.Min(a, b), r0 = d / 2;
+            double thinnest = Math.Min(sx, sy) - Math.Sqrt(Math.Max(0, (r0 * r0) - (slot * slot / 4)));
+            if (!(holder > plate) || !(holder < h - (2 * round)) || !(thinnest > 0.05))
+            {
+                throw new ArgumentException($"CAPAE: the holder's posts ({holder:0.###} high) must rise above the plate ({plate:0.###}), stop below the can's top, and have room beside the can.");
+            }
+
+            Solid ring = Feature.Extrude(outline, Workplane.XY.Offset(plate), holder - plate, new ExtrudeOptions(Name: "holder"))
+                .Subtract(Feature.Extrude(Profile.Circle(r0), Workplane.XY.Offset(plate - 0.1), holder - plate + 0.2, new ExtrudeOptions(Name: "can")));
+            Solid slots = Primitives.Box(new Vec3(-sx - 1, -slot / 2, plate - 0.1), new Vec3(sx + 1, slot / 2, holder + 0.1), "slot")
+                .Union(Primitives.Box(new Vec3(-slot / 2, -sy - 1, plate - 0.1), new Vec3(slot / 2, sy + 1, holder + 0.1), "slot"));
+            foreach (Solid post in Booleans.Subtract(ring, slots))
+            {
+                seat = seat.Union(post);
+            }
+
+            // The dummy terminals: one each side of each terminal, flush in the plate's underside.
+            // Given the span alone, the dummies fill it 0.15 clear of the terminal.
+            double dw, span;
+            if (DummySpan is Dim givenSpan && DummyWidth is null)
+            {
+                span = ctx.Use("dummy span", givenSpan);
+                dw = ctx.Derive("dummy width", (span - w - 0.3) / 2, "filling the span 0.15 clear of the terminal");
+            }
+            else
+            {
+                dw = ctx.Use("dummy width", DummyWidth, 0.13 * a, "13 % of the plate");
+                span = ctx.Use("dummy span", DummySpan, w + 0.3 + (2 * dw), "0.15 clear of the terminal");
+            }
+
+            double dl = ctx.Use("dummy length", DummyLength, Math.Max(0.5, 0.07 * b), "7 % of the plate, at least 0.5");
+            double inner = ctx.Use("dummy gap", DummyGap, (0.8 * b) - (2 * dl), "ending a tenth of the plate in from its ends");
+            if (!(dw > 0) || !(dl > 0) || !(span / 2 - dw > w / 2) || !(span / 2 < sy) || !(inner / 2 >= 0) || !(inner / 2 + dl < sx))
+            {
+                throw new ArgumentException($"CAPAE: the dummy terminals ({dw:0.###} × {dl:0.###}, {span:0.###} across, {inner:0.###} apart) must clear the terminals and lie on the plate.");
+            }
+
+            int k = 0;
+            foreach (double xs in (ReadOnlySpan<double>)[-1, 1])
+            {
+                foreach (double ys in (ReadOnlySpan<double>)[-1, 1])
+                {
+                    k++;
+                    double xa = xs * inner / 2, xb = xs * ((inner / 2) + dl), ya = ys * ((span / 2) - dw), yb = ys * span / 2;
+                    Solid dummy = Primitives.Box(new Vec3(Math.Min(xa, xb), Math.Min(ya, yb), 0), new Vec3(Math.Max(xa, xb), Math.Max(ya, yb), t), "dummy terminal");
+                    seat = seat.Subtract(dummy);
+                    string body = $"dummy{k}";
+                    dummies.Add((body, dummy));
+                    terminals.Add(new TerminalSpec($"D{k}", body, "dummy"));
+                }
+            }
+        }
 
         // The can: revolved from its meridian, with a rounded foot, the sealing groove and the rolled top.
         double foot = Math.Min(0.2, round), zg = plate + Math.Max(0.15 * (h - plate), (2 * groove) + foot + 0.05), top = h;
@@ -135,9 +228,13 @@ public sealed record AluminiumElectrolytic : PackageTemplate
 
         Part part = new Part(name).Add("can", can, ctx.Palette.Aluminium).Add("seat plate", seat, ctx.Palette.SeatPlate)
             .Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
-        double halfX = Math.Max(c, Math.Max(a, d)) / 2, halfY = Math.Max(a, d) / 2;
-        return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, -halfY, 0), new Vec3(halfX, halfY, h))),
-            [new("1", "pin1", "+"), new("2", "pin2", "-")]);
+        foreach ((string body, Solid dummy) in dummies)
+        {
+            part = part.Add(body, dummy, ctx.Palette.Tin);
+        }
+
+        double halfX = Math.Max(c, Math.Max(b, d)) / 2, halfY = Math.Max(a, d) / 2;
+        return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, -halfY, 0), new Vec3(halfX, halfY, h))), terminals);
     }
 
     /// <summary>

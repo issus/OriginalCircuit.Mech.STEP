@@ -75,6 +75,60 @@ public sealed class WoundPackageTests
     }
 
     [Fact]
+    public void Anti_vibration_electrolytics_have_a_holder_and_four_dummy_terminals()
+    {
+        // KEMET A783 MN (anti-vibration): plate 10.3 across, 10.8 along, 10.4 high, J 3.2.
+        AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with
+        {
+            AntiVibration = true, B = Dim.Range(10.6, 11.0, 10.8), H = Dim.Range(10.2, 10.6, 10.4), C = Dim.Range(11.0, 11.4, 11.2), DummySpan = 3.2,
+        };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("CAPAE1030X1040V", m.Part.Name);
+        Assert.Equal(["1", "2", "D1", "D2", "D3", "D4"], m.Terminals.Select(x => x.Name));
+        Assert.All(m.Terminals.Skip(2), x => Assert.Equal("dummy", x.Function));
+
+        // Each dummy is flush in the plate's underside, beside a terminal, within the span J;
+        // D1 and D2 beside pin 1 (−X), D3 and D4 beside pin 2.
+        double dw = (3.2 - 0.9 - 0.3) / 2;
+        Assert.Equal(dw, m.Report.Dimensions.Single(d => d.Name == "dummy width").Used, 9);
+        foreach ((string name, double sx, double sy) in (ReadOnlySpan<(string, double, double)>)[("D1", -1, -1), ("D2", -1, 1), ("D3", 1, -1), ("D4", 1, 1)])
+        {
+            Terminal d = m.Pin(name);
+            Assert.True(Math.Sign(d.Position.X) == sx && Math.Sign(d.Position.Y) == sy, $"{name} at {d.Position}");
+            Assert.Equal(1.6 - (dw / 2), Math.Abs(d.Position.Y), 9);
+            Assert.True(d.ContactArea > 0.5, $"{name} has {d.ContactArea}");
+            Box3 bounds = m.Body(d.Body).Bounds;
+            Assert.Equal(0, bounds.Min.Z, 9);
+            Assert.True(bounds.Max.X < 5.4 && bounds.Min.X > -5.4);
+        }
+
+        // The holder's four corner posts rise to 0.4H beside the can, which still stands on the plate.
+        Solid seat = m.Body("seat plate");
+        Face[] underside = [.. seat.Faces.Where(f => f.Surface is PlaneGeom && f.Loops.SelectMany(l => l.Coedges).All(c => Math.Abs(c.Edge.Start.Point.Z) < 1e-9))];
+        Assert.Equal(4, underside.Sum(f => f.Loops.Count - 1));
+        Assert.Equal(0.4 * 10.4, seat.Bounds.Max.Z, 9);
+        Assert.Equal(10.8, seat.Bounds.Size.X, 9);
+        Assert.Equal(10.3, seat.Bounds.Size.Y, 9);
+        Assert.Equal(1.0, m.Body("can").Bounds.Min.Z, 9);
+
+        // The plain can is unchanged by the new options' defaults.
+        Assert.Equal(["1", "2"], AluminiumElectrolytic.Can(10, 10.2).Build().Terminals.Select(x => x.Name));
+    }
+
+    [Fact]
+    public void Anti_vibration_parts_that_do_not_fit_are_refused()
+    {
+        AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with { AntiVibration = true };
+        Checks.AssertClean(p.Build(), export: false);
+        Assert.Throws<ArgumentException>(() => (p with { HolderHeight = 0.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { HolderHeight = 10 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { DummySpan = 1.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { DummySpan = 11 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { DummyGap = 9.5 }).Build());
+    }
+
+    [Fact]
     public void The_polarity_mark_can_take_its_own_colour()
     {
         Appearance red = Appearance.FromHex("#C0282D", "red mark");

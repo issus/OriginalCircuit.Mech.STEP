@@ -111,6 +111,23 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel AntiVibrationElectrolytic()
+    {
+        // example: AntiVibrationElectrolytic
+        // KEMET A783 MN, anti-vibration (V): a 10.3 × 10.8 plate, 10.4 high, the dummies 3.2 across (J).
+        AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with
+        {
+            AntiVibration = true,
+            B = Dim.Range(10.6, 11.0, 10.8),
+            H = Dim.Range(10.2, 10.6, 10.4),
+            C = Dim.Range(11.0, 11.4, 11.2),
+            DummySpan = 3.2,
+        };
+        ComponentModel model = can.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel UncoatedChipCoil()
     {
         // example: UncoatedChipCoil
