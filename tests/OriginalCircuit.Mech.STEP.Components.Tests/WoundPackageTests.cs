@@ -28,13 +28,50 @@ public sealed class WoundPackageTests
         Solid can = m.Body("can");
         Assert.Equal(diameter, can.Bounds.Size.X, 9);
         Assert.Equal(height, can.Bounds.Max.Z, 9);
-        Face mark = Assert.Single(can.Faces, f => f.Appearance == Palette.Default.CanMarking);
+        Face mark = Assert.Single(can.Faces, f => f.Appearance == Palette.Default.CanMarking && f.Lineage?.Feature == "polarity mark");
         Assert.True(mark.Loops[0].Coedges.Min(x => x.Edge.Start.Point.X) > 0);
+
+        // Cans of ϕ8 and up have a cross vent stamped into the top; smaller ones are plain.
+        Assert.Equal(diameter >= 8, can.Faces.Any(f => f.Lineage?.Feature == "vent" && f.Appearance == Palette.Default.CanMarking));
 
         // The seat plate's chamfered corners are on the positive side.
         Solid seat = m.Body("seat plate");
         Assert.Equal(6, seat.Faces.Count(f => f.Lineage?.Role == FaceRole.Side && f.Surface is PlaneGeom));
         Assert.Contains(seat.Vertices, v => v.Point.X < -p.A.Nominal / 2 + 1e-9 && Math.Abs(v.Point.Y) < p.A.Nominal / 2 - 0.1);
+    }
+
+    [Theory]
+    [InlineData(VentShape.Cross)]
+    [InlineData(VentShape.Y)]
+    [InlineData(VentShape.K)]
+    public void Electrolytic_vents_are_stamped_within_the_flat_of_the_top(VentShape shape)
+    {
+        AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with { Vent = shape, VentWidth = 0.3 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Face[] vent = [.. m.Body("can").Faces.Where(f => f.Lineage?.Feature == "vent")];
+        Assert.NotEmpty(vent);
+        Assert.All(vent, f => Assert.Equal(Palette.Default.CanMarking, f.Appearance));
+
+        // Every corner of the score lies on the top, inside its flat (ϕ10 less the top round).
+        double flat = 5 - Math.Min(0.4, 0.06 * 10);
+        Assert.All(vent.SelectMany(f => f.Loops).SelectMany(l => l.Coedges), c =>
+        {
+            Vec3 q = c.Edge.Start.Point;
+            Assert.Equal(10.2, q.Z, 9);
+            Assert.True(Math.Sqrt((q.X * q.X) + (q.Y * q.Y)) < flat, $"{shape}: {q} is off the flat");
+        });
+    }
+
+    [Fact]
+    public void Electrolytic_vents_can_be_left_off_or_refused_when_too_wide()
+    {
+        ComponentModel plain = Checks.AssertClean((AluminiumElectrolytic.Can(10, 10.2) with { Vent = VentShape.None }).Build(), export: false);
+        Assert.DoesNotContain(plain.Body("can").Faces, f => f.Lineage?.Feature == "vent");
+        Assert.DoesNotContain(plain.Report.Dimensions, d => d.Name == "vent width");
+
+        ComponentModel small = Checks.AssertClean((AluminiumElectrolytic.Can(4, 5.4) with { Vent = VentShape.Cross }).Build(), export: false);
+        Assert.Contains(small.Body("can").Faces, f => f.Lineage?.Feature == "vent");
+        Assert.Throws<ArgumentException>(() => (AluminiumElectrolytic.Can(4, 5.4) with { Vent = VentShape.Y, VentWidth = 0.8 }).Build());
     }
 
     [Fact]

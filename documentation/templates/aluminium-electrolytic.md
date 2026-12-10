@@ -3,7 +3,7 @@
 Surface-mount aluminium electrolytic capacitors (V-chip). An aluminium can of diameter D sits on
 a square plastic seat plate A wide. Two flat terminals run out under the plate to an overall
 length C. Pin 1 (`+`) is on the left, where the plate's corners are chamfered. The can's top is
-printed dark over the negative half. The symbols follow the Panasonic drawings, with H the
+printed dark over the negative half, and cans of ϕ8 and up have a vent stamped into it. The symbols follow the Panasonic drawings, with H the
 overall height.
 
 ![A 6.3 × 5.4 V-chip from six views](images/electrolytic.png)
@@ -17,7 +17,7 @@ the largest of C, A and D along X, the larger of A and D along Y, and H in heigh
 
 | Body | Contents |
 | --- | --- |
-| `can` | The aluminium can, with the polarity marking printed on its top |
+| `can` | The aluminium can, with the polarity marking printed on its top and the vent stamped into it |
 | `seat plate` | The plastic seat plate |
 | `pin1`, `pin2` | The terminals |
 
@@ -36,6 +36,8 @@ the largest of C, A and D along X, the larger of A and D along Y, and H in heigh
 | `PlateChamfer` | | Size of the chamfers on the plate's positive corners | 0.12 A |
 | `TopRound` | | Radius rounding the can's top edge | min(0.4, 0.06 D) |
 | `GrooveRadius` | | Radius of the sealing groove near the can's foot (0 for none) | min(0.25, 0.04 D) |
+| `Vent` | | The vent stamped into the top: `VentShape.None`, `Cross`, `Y` or `K` | `Cross` for D of 8 and more, else `None` |
+| `VentWidth` | | Width of the vent's scored arms | 0.03 D, from 0.1 to 0.4 |
 | `Name` | | The part name | `CAPAE{A×100}X{H×100}`, for example `CAPAE660X540` |
 
 ## Presets
@@ -66,11 +68,32 @@ var electrolytic = new AluminiumElectrolytic
 ComponentModel model = electrolytic.Build();
 ```
 
+## Vents
+
+The vent is scored into the flat of the top and printed dark like the marking, so it shows on the
+bare aluminium half. Its arms reach 0.7 of the way from the centre to the edge of the flat:
+
+- `Cross`: four arms at right angles, along X and Y.
+- `Y`: three arms 120° apart, one pointing along +Y.
+- `K`: an upright stem left of centre, with two arms from its middle out to the right.
+
+Where the drawing shows another vent, or none, set `Vent`:
+
+![A 10 × 10.2 V-chip with a Y vent from six views](images/electrolytic-y-vent.png)
+
+<!-- example: VentedElectrolytic -->
+```csharp
+// A 10 × 10.2 V-chip whose drawing shows a Y-shaped vent rather than the default cross.
+AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with { Vent = VentShape.Y, VentWidth = 0.3 };
+ComponentModel model = can.Build();
+```
+
 ## What the build rejects
 
 - P not smaller than A, or C not larger than P.
 - A height too small for the plate, the top round and the groove.
 - Terminals as wide as the plate between its chamfers.
+- A vent at least half as wide as its arms are long.
 
 ## Not yet inputtable
 
