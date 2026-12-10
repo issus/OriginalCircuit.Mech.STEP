@@ -187,6 +187,31 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel ChipCoil()
+    {
+        // example: ChipCoil
+        // Murata JELF243A, 1.5 to 23 nH: the winding stands out to W* = 0.6 over a 0.5 former.
+        var coil = new WireWoundChipInductor
+        {
+            Name = "INDC1005X50N",
+            L = Dim.Range(0.90, 1.10, 1.00),
+            W = Dim.Range(0.40, 0.60, 0.50),
+            H = Dim.Range(0.40, 0.60, 0.50),
+            TerminalLength = Dim.Range(0.10, 0.30, 0.20),
+            TerminalThickness = Dim.Range(0.05, 0.15, 0.10),
+            WindingWidth = Dim.Range(0.50, 0.70, 0.60),
+            WireDiameter = 0.05,
+            FlangeLength = 0.20,
+            BarrelBottom = 0.18,
+            BarrelRound = 0.035,
+            CoatThickness = 0.12,
+            Turns = 6,
+        };
+        ComponentModel model = coil.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Sod123()
     {
         // example: Sod123

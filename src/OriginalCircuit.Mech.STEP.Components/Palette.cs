@@ -100,4 +100,13 @@ public sealed record Palette
 
     /// <summary>A printed cathode mark on an LED: green, so it shows on a white housing.</summary>
     public Appearance CathodeMark { get; init; } = Appearance.FromHex("#2E8B57", "cathode mark");
+
+    /// <summary>The ceramic former of a wire-wound chip inductor.</summary>
+    public Appearance CoilCore { get; init; } = Appearance.FromHex("#ECEBE6", "ceramic core");
+
+    /// <summary>The resin coated over the top of a wire-wound chip inductor, its pick-up face.</summary>
+    public Appearance CoilCoat { get; init; } = Appearance.FromHex("#5C5E62", "resin top coat");
+
+    /// <summary>Enamelled copper winding wire.</summary>
+    public Appearance MagnetWire { get; init; } = Appearance.FromHex("#D4A64A", "enamelled wire");
 }
