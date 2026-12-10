@@ -90,6 +90,24 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel UncoatedChipCoil()
+    {
+        // example: UncoatedChipCoil
+        // A 1608 coil with no top coat: the flanges stand proud of four open turns.
+        var coil = new WireWoundChipInductor
+        {
+            L = Dim.Range(1.45, 1.75, 1.60),
+            W = Dim.Range(0.65, 0.95, 0.80),
+            H = Dim.Range(0.65, 0.95, 0.80),
+            TerminalLength = 0.30,
+            CoatThickness = 0,
+            Turns = 4,
+        };
+        ComponentModel model = coil.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel BgaBareDie()
     {
         // example: BgaBareDie
