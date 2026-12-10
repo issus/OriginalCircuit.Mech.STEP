@@ -167,7 +167,10 @@ public sealed record AluminiumElectrolytic : PackageTemplate
 
             double dl = ctx.Use("dummy length", DummyLength, Math.Max(0.5, 0.07 * b), "7 % of the plate, at least 0.5");
             double inner = ctx.Use("dummy gap", DummyGap, (0.8 * b) - (2 * dl), "ending a tenth of the plate in from its ends");
-            if (!(dw > 0) || !(dl > 0) || !(span / 2 - dw > w / 2) || !(span / 2 < sy) || !(inner / 2 >= 0) || !(inner / 2 + dl < sx))
+            // The dummies may reach the plate's edges, but not into the chamfers on its positive corners.
+            double reach = (inner / 2) + dl, edge = 1e-9;
+            if (!(dw > 0) || !(dl > 0) || !(span / 2 - dw > w / 2) || !(span / 2 <= sy + edge) || !(inner / 2 >= 0) || !(reach <= sx + edge)
+                || !((sx - reach) + (sy - (span / 2)) >= chamfer - edge))
             {
                 throw new ArgumentException($"CAPAE: the dummy terminals ({dw:0.###} × {dl:0.###}, {span:0.###} across, {inner:0.###} apart) must clear the terminals and lie on the plate.");
             }
@@ -178,7 +181,7 @@ public sealed record AluminiumElectrolytic : PackageTemplate
                 foreach (double ys in (ReadOnlySpan<double>)[-1, 1])
                 {
                     k++;
-                    double xa = xs * inner / 2, xb = xs * ((inner / 2) + dl), ya = ys * ((span / 2) - dw), yb = ys * span / 2;
+                    double xa = xs * inner / 2, xb = xs * Math.Min(reach, sx), ya = ys * ((span / 2) - dw), yb = ys * Math.Min(span / 2, sy);
                     Solid dummy = Primitives.Box(new Vec3(Math.Min(xa, xb), Math.Min(ya, yb), 0), new Vec3(Math.Max(xa, xb), Math.Max(ya, yb), t), "dummy terminal");
                     seat = seat.Subtract(dummy);
                     string body = $"dummy{k}";

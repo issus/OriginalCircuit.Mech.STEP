@@ -106,7 +106,8 @@ to `HolderHeight`, cut away in the middle of each side. Beside each terminal, on
 terminal**, flush in the plate's underside like the terminals: soldered for strength but not
 connected. They are reported as terminals `D1` … `D4` (function `dummy`): `D1` and `D2` beside pin 1
 (−X), `D3` and `D4` beside pin 2, `D1` and `D3` on −Y. Their outer ends lie `DummyGap / 2 + DummyLength`
-from the centre. These plates are often longer along the terminals than across, so set `B`, and
+from the centre, and may reach the plate's edges (flush, as Nichicon draws them) but not
+into the chamfers on its positive corners. These plates are often longer along the terminals than across, so set `B`, and
 the overall height usually grows a little.
 
 ![A KEMET A783 MN anti-vibration V-chip from six views](images/electrolytic-anti-vibration.png)
@@ -138,7 +139,8 @@ palette's `PolarityMark`.
 - Terminals as wide as the plate between its chamfers.
 - A vent at least half as wide as its arms are long.
 - Anti-vibration: a holder no higher than the plate, or reaching the can's top round; a can too
-  big to leave room for the posts; dummy terminals that reach the terminals or leave the plate.
+  big to leave room for the posts; dummy terminals that reach the terminals, pass the plate's edges,
+  or cut into its chamfers.
 
 ## Not yet inputtable
 
