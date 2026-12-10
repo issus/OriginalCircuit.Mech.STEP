@@ -99,6 +99,72 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (lga with { E = 2 }).Build());
     }
 
+    [Fact]
+    public void Wettable_flanks_step_cut_each_terminal_and_corner_terminals_are_chamfered()
+    {
+        // A QFN-56 8 × 8 (Skyworks SKY62101A): the row ends chamfered 0.17 at their inner corners.
+        FlatNoLead p = FlatNoLead.Qfn(56, 8, 0.5) with { WettableFlankDepth = 0.1, WettableFlankHeight = 0.1, CornerChamfer = 0.17 };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        Checks.AssertFillsEnvelope(m);
+        double b = 0.25, l = 0.40, depth = 0.1, c = 0.17, step = b * (l - depth);
+
+        // The seating face stops the step's depth short of the edge, but the terminal still reaches it above the step.
+        Assert.Equal(step, m.Pin("2").ContactArea, 9);
+        Assert.Equal(-4 + depth, m.Pin("2").ContactBounds.Min.X, 9);
+        Assert.Equal(-4, m.Body("pin2").Bounds.Min.X, 9);
+        Assert.Contains(m.Body("pin2").Faces, f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Z.Z) > 0.99 && Math.Abs(pl.Frame.Origin.Z - 0.1) < 1e-9);
+
+        // Each row's first and last terminal lose the inner corner facing the package corner.
+        int[] ends = [1, 14, 15, 28, 29, 42, 43, 56];
+        Assert.All(ends, n => Assert.Equal(step - (c * c / 2), m.Pin($"{n}").ContactArea, 9));
+        Assert.All(Enumerable.Range(1, 56).Except(ends), n => Assert.Equal(step, m.Pin($"{n}").ContactArea, 9));
+        double inner = -4 + l, top = (13 * 0.25) + (b / 2);
+        Assert.Contains(m.Pin("1").SeatingContact[0], v => Near(v, new Vec2(inner, top - c)));
+        Assert.Contains(m.Pin("1").SeatingContact[0], v => Near(v, new Vec2(inner - c, top)));
+        Assert.Contains(m.Pin("56").SeatingContact[0], v => Near(v, new Vec2(-top + c, 4 - l)));
+
+        // The exposed pad is left alone.
+        double pad = p.E2!.Value.Nominal, k = p.PadChamfer!.Value.Nominal;
+        Assert.Equal((pad * pad) - (k * k / 2), m.Pin("57").ContactArea, 9);
+
+        // Placed terminals take the step too, on whichever side they run out to.
+        var placed = new FlatNoLead
+        {
+            Kind = "DFN", D = 2, E = 2, A = 0.75,
+            Terminals = [new FlatNoLeadTerminal(PackageSide.Left, -0.8, 0.5, 0.4, 0.3), new FlatNoLeadTerminal(PackageSide.Top, 0.5, 0.8, 0.3, 0.4)],
+            WettableFlankDepth = 0.1,
+        };
+        ComponentModel q = Checks.AssertClean(placed.Build());
+        Assert.Equal(0.3 * 0.3, q.Pin("1").ContactArea, 9);
+        Assert.Equal(-0.9, q.Pin("1").ContactBounds.Min.X, 9);
+        Assert.Equal(0.9, q.Pin("2").ContactBounds.Max.Y, 9);
+        Assert.Contains(q.Report.Dimensions, d => d.Name == "wettable flank height" && Math.Abs(d.Used - 0.1) < 1e-12);
+
+        static bool Near(Vec2 a, Vec2 b) => Math.Abs(a.X - b.X) < 1e-9 && Math.Abs(a.Y - b.Y) < 1e-9;
+    }
+
+    [Fact]
+    public void Wettable_flanks_and_corner_chamfers_that_cannot_be_made_are_refused()
+    {
+        FlatNoLead qfn = FlatNoLead.Qfn(24, 4, 0.5);
+        Assert.Throws<ArgumentException>(() => (qfn with { WettableFlankDepth = 0.1, PullBack = 0.05 }).Build());
+        Assert.Throws<ArgumentException>(() => (qfn with { WettableFlankDepth = 0.1, WettableFlankHeight = 0.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (qfn with { WettableFlankDepth = 0.4 }).Build());
+        Assert.Throws<ArgumentException>(() => (qfn with { WettableFlankHeight = 0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (qfn with { CornerChamfer = 0.25 }).Build());
+        Assert.Throws<ArgumentException>(() => (qfn with { CornerChamfer = 0.1, RoundedTerminals = true }).Build());
+        var placed = new FlatNoLead
+        {
+            D = 2, E = 2, A = 0.75, CornerChamfer = 0.1,
+            Terminals = [new FlatNoLeadTerminal(PackageSide.Left, -0.8, 0.5, 0.4, 0.3)],
+        };
+        Assert.Throws<ArgumentException>(() => placed.Build());
+
+        // A row of one has both inner corners chamfered.
+        var single = new FlatNoLead { E = 2, D = 2, A = 0.75, ND = 1, Pitch = 0.5, LeadWidth = 0.4, L = 0.4, CornerChamfer = 0.1 };
+        Assert.All(Checks.AssertClean(single.Build()).Terminals, t => Assert.Equal((0.4 * 0.4) - 0.01, t.ContactArea, 9));
+    }
+
     [Theory]
     [InlineData(0, 0, "A1")]
     [InlineData(7, 3, "H4")]

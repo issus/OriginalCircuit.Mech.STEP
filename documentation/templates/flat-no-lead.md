@@ -44,6 +44,9 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `Pads` | | Exposed pads placed explicitly (see below); in place of `D2`, `E2` and `PadChamfer` | None |
 | `PullBack` | | How far the terminals stop short of the body's edge | 0 (flush with the sides) |
 | `RoundedTerminals` | | Whether the terminals' inner ends are half round (not with `Terminals`) | `false` |
+| `CornerChamfer` | | A 45° chamfer on the inner corner of each row's end terminals that faces the package corner (not with `Terminals` or `RoundedTerminals`) | None |
+| `WettableFlankDepth` | | How far in from the body's edge each terminal's wettable-flank step reaches | No step |
+| `WettableFlankHeight` | | How high the step reaches, up from the terminal's underside | A3 / 2 |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.5, 0.15 × min(E, D)) |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
@@ -87,6 +90,37 @@ pitch. Each `FlatNoLeadTerminal(Exit, X, Y, Width, Length)` is a rectangle centr
 `Width` along X and `Length` along Y, as seen from above. `Exit` is the side it runs out to: its
 end there must be at the body's edge, less `PullBack`. Within 0.001, it is put exactly on the
 edge. A terminal can have shaped `Corners`, as a pad can. Terminals must not overlap or touch.
+
+## Wettable flanks and corner chamfers
+
+`WettableFlankDepth` step-cuts each terminal's outer end from underneath, as JEDEC and AEC-Q100
+wettable-flank QFNs are drawn. The step is `WettableFlankDepth` in from the body's edge and
+`WettableFlankHeight` up from the terminal's underside. Above the step, the terminal still
+reaches the edge, so its flank there stands back over an open step that the solder fillet can
+climb. The seating face, and so the terminal's contact, stops the step's depth short of the
+edge. The step applies to uniform rows and to terminals placed one by one. The exposed pads are
+left alone, and the terminals must be flush with the sides (no `PullBack`).
+
+`CornerChamfer` bevels the first and last terminal of each uniform row at 45°. The chamfer is
+on the inner-end corner that faces the package's corner, where that terminal comes closest to
+the end terminal of the next row round. A row of one terminal has both inner corners
+chamfered. Terminals placed one by one take their own `Corners` instead.
+
+![A wettable-flank QFN-56's step-cut terminals at pin 1's corner, from below](images/qfn-wettable-flank.png)
+![The same corner from straight below, its end terminals chamfered toward the corner](images/qfn-corner-chamfer.png)
+
+<!-- example: WettableFlankQfn -->
+```csharp
+// An 8 x 8 QFN-56 with wettable flanks: each terminal's outer end step-cut 0.10 in and
+// 0.10 up, and each row's end terminals chamfered 0.17 at the inner corner.
+FlatNoLead qfn = FlatNoLead.Qfn(56, 8, 0.50) with
+{
+    WettableFlankDepth = 0.10,
+    WettableFlankHeight = 0.10,
+    CornerChamfer = 0.17,
+};
+ComponentModel model = qfn.Build();
+```
 
 ## Full parameter set: QFN
 
@@ -327,10 +361,13 @@ ComponentModel model = son.Build();
   pad, not reaching a terminal they join, or split in two by it. Joins to a terminal that does
   not exist, or to one already joined to another pad. Pads given with `D2` and `E2`.
 - A corner shaped twice, or a chamfer or notch as large as the shorter side, or a round as
-  large as half of it.
+  large as half of it. A `CornerChamfer` as large as the terminal's width or length, or given
+  with `Terminals` or `RoundedTerminals`.
+- A wettable flank with pulled-back terminals, a step height that is not under A3, a step as
+  deep as a terminal is long, or a step height given without its depth.
 
 ## Not yet inputtable
 
-- No side-wettable flank step.
+- Wettable flanks are step-cut only; no dimpled (half-etched pocket) flanks.
 - Terminals and pads are rectangles with shaped corners (pads may be turned); no other outlines.
 - Leads that stand out of the moulding's sides (PowerPAK, LFPAK).
