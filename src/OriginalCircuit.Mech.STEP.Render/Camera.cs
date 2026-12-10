@@ -21,7 +21,16 @@ public sealed class Camera
         Matrix4 invView = view.Inverse();
         Eye = invView.TransformPoint(Vec3.Zero);
         Forward = invView.TransformDirection(new Vec3(0, 0, -1)).Normalized();
+
+        // An orthographic projection leaves w alone; a perspective one sets it from the depth.
+        IsOrthographic = System.Math.Abs(projection.Transform4(new Vec3(0, 0, -1)).W - projection.Transform4(new Vec3(0, 0, -2)).W) < 1e-12;
     }
+
+    /// <summary>Whether the projection is orthographic (parallel rays along <see cref="Forward"/>).</summary>
+    public bool IsOrthographic { get; }
+
+    /// <summary>The direction from <paramref name="point"/> towards the viewer: back along the rays.</summary>
+    public Vec3 TowardViewer(Vec3 point) => IsOrthographic ? -Forward : Eye - point;
 
     /// <summary>The world→view transform.</summary>
     public Matrix4 View { get; }
