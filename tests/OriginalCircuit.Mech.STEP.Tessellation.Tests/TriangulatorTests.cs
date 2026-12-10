@@ -154,6 +154,37 @@ public sealed class TriangulatorTests
         AssertValid(verts, tris, 12.0);
     }
 
+    [Fact]
+    public void Inverted_triangles_cannot_pass_as_a_valid_cover()
+    {
+        // The same plate as the modeller hands it over, its coordinates carrying rounding noise:
+        // that noise once left the bridged ear clip with no ear, so it clipped reflex corners into
+        // inverted triangles whose negative area cancelled triangles laid over the pockets, and
+        // the area check passed it.
+        (double, double)[] verts =
+        [
+            (-4.164000000000001, 5.15), (-5.4, 3.9140000000000006), (-5.4, 0.44999999999999934), (-2.3, 0.44999999999999973), (-2.3, -0.4500000000000003),
+            (-5.4, -0.4500000000000007), (-5.4, -3.9140000000000006), (-4.164000000000001, -5.15), (5.4, -5.15), (5.4, -0.45), (2.3, -0.45), (2.3, 0.45), (5.4, 0.45), (5.4, 5.15),
+            (-4.32, 1.6), (-3.564, 1.6), (-3.564, 0.5999999999999999), (-4.32, 0.5999999999999999),
+            (-4.32, -0.5999999999999999), (-3.564, -0.5999999999999999), (-3.564, -1.6), (-4.32, -1.6),
+            (3.564, 1.6), (4.32, 1.6), (4.32, 0.5999999999999999), (3.564, 0.5999999999999999),
+            (3.564, -0.5999999999999999), (4.32, -0.5999999999999999), (4.32, -1.6), (3.564, -1.6),
+        ];
+        int[] outer = [.. Enumerable.Range(0, 14)];
+        int[][] holes = [[14, 15, 16, 17], [18, 19, 20, 21], [22, 23, 24, 25], [26, 27, 28, 29]];
+        double area = (10.8 * 10.3) - (1.236 * 1.236) - (2 * 3.1 * 0.9) - (4 * 0.756 * 1.0);
+        List<int> tris = Triangulator2D.Triangulate(verts, outer, holes.Select(h => (IReadOnlyList<int>)h).ToList());
+        double sum = 0;
+        for (int t = 0; t < tris.Count; t += 3)
+        {
+            double c = Cross(verts[tris[t]], verts[tris[t + 1]], verts[tris[t + 2]]);
+            Assert.True(c > -1e-9, $"triangle {t / 3} is inverted ({c})");
+            sum += c / 2;
+        }
+
+        Assert.Equal(area, sum, 6);
+    }
+
     private static void AssertValidTriangulation((double, double)[] verts, int[] outer, int[][] holes, double expectedArea)
     {
         List<int> tris = Triangulator2D.Triangulate(verts, outer, holes.Select(h => (IReadOnlyList<int>)h).ToList());

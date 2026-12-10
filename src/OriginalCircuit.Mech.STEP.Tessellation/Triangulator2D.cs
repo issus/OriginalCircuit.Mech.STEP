@@ -198,8 +198,11 @@ internal static class Triangulator2D
     /// failure on hard inputs), every edge is either matched by its reverse or is a boundary
     /// segment (so a zero-width crack is caught: a long edge on one side of a row of collinear
     /// vertices facing the short edges between them on the other, which covers the right area but
-    /// welds into an open mesh), and the net signed area matches the polygon-with-holes area (so a
-    /// gap is caught too). Edges are keyed by quantized position to survive bridge-doubled indices.
+    /// welds into an open mesh), no triangle is inverted, and the net signed area matches the
+    /// polygon-with-holes area (so a gap is caught too). The inversion check matters because the
+    /// area is signed: an ear clip that runs out of ears clips reflex corners into inverted
+    /// triangles, whose negative area can cancel triangles laid over a hole exactly. Edges are
+    /// keyed by quantized position to survive bridge-doubled indices.
     /// </summary>
     internal static bool IsValidTriangulation(
         IReadOnlyList<(double U, double V)> verts,
@@ -225,7 +228,13 @@ internal static class Triangulator2D
                 return false; // a directed edge repeated -> overlapping/duplicate triangle
             }
 
-            sum += (((b.U - a.U) * (c.V - a.V)) - ((b.V - a.V) * (c.U - a.U))) / 2;
+            double cross = ((b.U - a.U) * (c.V - a.V)) - ((b.V - a.V) * (c.U - a.U));
+            if (cross < -1e-9 * SMath.Max(Dist2(a, b), SMath.Max(Dist2(b, c), Dist2(c, a))))
+            {
+                return false; // an inverted triangle: its negative area may be hiding an overlap
+            }
+
+            sum += cross / 2;
         }
 
         var boundary = new HashSet<((long, long), (long, long))>();
