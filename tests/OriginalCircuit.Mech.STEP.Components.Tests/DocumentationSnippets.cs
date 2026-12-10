@@ -128,6 +128,22 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel CentreTerminalCapacitor()
+    {
+        // example: CentreTerminalCapacitor
+        // A V-case (7343-20) polymer chip with a second cathode plate in the middle of its underside
+        // (the three-terminal layout of Panasonic's SP-Cap GX-L).
+        var polymer = MouldedCapacitor.Case("V", CapacitorDielectric.Polymer) with
+        {
+            Terminations = CapacitorTerminations.BottomOnly,
+            CentreTerminalLength = 1.6,
+            CentreTerminalWidth = 2.4,
+        };
+        ComponentModel model = polymer.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel UncoatedChipCoil()
     {
         // example: UncoatedChipCoil

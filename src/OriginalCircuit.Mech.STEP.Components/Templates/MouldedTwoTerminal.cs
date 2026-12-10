@@ -7,7 +7,11 @@ namespace OriginalCircuit.Mech.STEP.Components;
 internal sealed record TwoTerminalSpec(
     string Name, double BodyLength, double BodyWidth, double Overall, double Height, double Standoff,
     double LeadWidth, double LeadThickness, double Contact, LeadForm Form, double Draft, double Exit,
-    double TopRound, double BandWidth, Appearance Body, Appearance Band, string Function1, string Function2, bool Undertab = false);
+    double TopRound, double BandWidth, Appearance Body, Appearance Band, string Function1, string Function2, bool Undertab = false,
+    CentrePlate? Centre = null);
+
+/// <summary>A third terminal under the middle of the body: <see cref="Length"/> along it (X), <see cref="Width"/> across, centred <see cref="Offset"/> along X.</summary>
+internal readonly record struct CentrePlate(double Length, double Width, double Offset, string Function);
 
 /// <summary>A moulded body with one lead at each end (pin 1 on the left), marked with a polarity band at the pin-1 end.</summary>
 internal static class TwoTerminal
@@ -35,6 +39,24 @@ internal static class TwoTerminal
             body = body.Subtract(pin1).Subtract(pin2);
         }
 
+        // A centre plate: flush in the underside like the end plates (or under the body where it
+        // stands off), clear of both end terminals and within the body's width.
+        Solid? pin3 = null;
+        if (s.Centre is CentrePlate centre)
+        {
+            double x0 = centre.Offset - (centre.Length / 2), x1 = centre.Offset + (centre.Length / 2);
+            if (!(centre.Length > 0) || !(centre.Width > 0) || !(centre.Width <= s.BodyWidth + 1e-9) || !(x0 > pin1.Bounds.Max.X + 0.05) || !(x1 < pin2.Bounds.Min.X - 0.05))
+            {
+                throw new ArgumentException($"{s.Name}: the centre terminal ({centre.Length} × {centre.Width} at {centre.Offset}) must lie under the body, at least 0.05 clear of the end terminals ({pin1.Bounds.Max.X:0.###} to {pin2.Bounds.Min.X:0.###}).");
+            }
+
+            pin3 = Primitives.Box(new Vec3(x0, -centre.Width / 2, 0), new Vec3(x1, centre.Width / 2, c), "centre terminal");
+            if (s.Standoff < c)
+            {
+                body = body.Subtract(pin3);
+            }
+        }
+
         if (s.BandWidth > 0)
         {
             double rise = Math.Max(0, s.Height - s.Exit), margin = 0.05;
@@ -52,6 +74,12 @@ internal static class TwoTerminal
             new("2", "pin2", s.Function2),
         };
         Part part = new Part(s.Name).Add("body", body, s.Body).Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
+        if (pin3 is not null)
+        {
+            part = part.Add("pin3", pin3, ctx.Palette.Tin);
+            terminals.Add(new("3", "pin3", s.Centre!.Value.Function));
+        }
+
         double halfY = Math.Max(s.BodyWidth, s.LeadWidth) / 2;
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-tip, -halfY, 0), new Vec3(tip, halfY, s.Height))), terminals);
     }
@@ -291,6 +319,18 @@ public sealed record MouldedCapacitor : PackageTemplate
     /// <summary>The radius rounding the body's top perimeter.</summary>
     public Dim? TopRound { get; init; }
 
+    /// <summary>
+    /// A third terminal under the middle of the body (pin 3, "−", a second cathode, as on
+    /// Panasonic SP-Cap GX-L parts): its length along the body (X). Null (the default) for none.
+    /// </summary>
+    public Dim? CentreTerminalLength { get; init; }
+
+    /// <summary>The centre terminal's width across the body (Y; default <see cref="F"/>).</summary>
+    public Dim? CentreTerminalWidth { get; init; }
+
+    /// <summary>The centre terminal's centre along the body from the body's centre (X; default 0).</summary>
+    public Dim? CentreTerminalOffset { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double l = ctx.Positive("L", L), w = ctx.Positive("W", W), h = ctx.Positive("H", H);
@@ -312,11 +352,21 @@ public sealed record MouldedCapacitor : PackageTemplate
         double f = ctx.Positive("F", F), s = ctx.Positive("S", S);
         double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(w, h)), "proportional to the body");
         double bandWidth = ctx.Use("band width", BandWidth, 0.15 * body, "15 % of the body length");
+        CentrePlate? centre = null;
+        if (CentreTerminalLength is Dim cl)
+        {
+            centre = new CentrePlate(ctx.Positive("centre terminal length", cl), ctx.Use("centre terminal width", CentreTerminalWidth, f, "as wide as the end terminations"),
+                ctx.Use("centre terminal offset", CentreTerminalOffset, 0, "centred"), "-");
+        }
+        else if (CentreTerminalWidth is not null || CentreTerminalOffset is not null)
+        {
+            throw new ArgumentException($"{name}: the centre terminal's width or offset is given without its length.");
+        }
         if (!under)
         {
             return TwoTerminal.Build(ctx, new TwoTerminalSpec(name, body, w, l, h, c, f, c, s, LeadForm.JBend, 3,
                 ctx.Use("exit height", ExitHeight, c + (0.35 * (h - c)), "terminations leave a third of the way up"),
-                topRound, bandWidth, colour, band, "+", "-"));
+                topRound, bandWidth, colour, band, "+", "-", Centre: centre));
         }
 
         // Plates under the body only, F × S from each end inwards, c thick; the moulding over the
@@ -334,7 +384,7 @@ public sealed record MouldedCapacitor : PackageTemplate
 
         return TwoTerminal.Build(ctx, new TwoTerminalSpec(name, body, w, l, h, standoff, f, c, s, LeadForm.Flat, 3,
             ctx.Use("exit height", ExitHeight, standoff, "parting line at the underside, the ends flush with the plates"),
-            topRound, bandWidth, colour, band, "+", "-", Undertab: true));
+            topRound, bandWidth, colour, band, "+", "-", Undertab: true, Centre: centre));
     }
 
     /// <summary>

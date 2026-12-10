@@ -124,6 +124,44 @@ public sealed class TwoTerminalTests
         Assert.Throws<ArgumentException>(() => (MouldedCapacitor.Case("B") with { Standoff = 0 }).Build());
     }
 
+    [Fact]
+    public void A_moulded_capacitor_can_have_a_centre_cathode_terminal()
+    {
+        // A 7343-19 polymer chip with bottom-only plates and a third, centre cathode plate.
+        MouldedCapacitor p = new()
+        {
+            Dielectric = CapacitorDielectric.Polymer, Terminations = CapacitorTerminations.BottomOnly,
+            L = 7.3, W = 4.3, H = 1.9, F = 2.4, S = 1.3, CentreTerminalLength = 1.6,
+        };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(["1", "2", "3"], m.Terminals.Select(t => t.Name));
+        Assert.Equal("-", m.Pin("3").Function);
+        Checks.AssertPinAt(m, "3", 0, 0);
+        Assert.Equal(1.6 * 2.4, m.Pin("3").ContactArea, 9);
+
+        // Flush in the underside: the moulding has a pocket for it, as for the end plates.
+        Box3 plate = m.Body("pin3").Bounds;
+        Assert.Equal(0, plate.Min.Z, 9);
+        Assert.Equal(2.4, plate.Size.Y, 9);
+        Assert.True(m.Body("body").Bounds.Min.Z < 1e-9);
+        double withCentre = m.Body("body").MassProperties.Volume;
+        double without = (p with { CentreTerminalLength = null }).Build().Body("body").MassProperties.Volume;
+        Assert.Equal(without - (1.6 * 2.4 * 0.10), withCentre, 6);
+
+        // Off centre, narrower, and under a J-bend part standing on its leads.
+        ComponentModel moved = Checks.AssertClean((p with { CentreTerminalOffset = 0.5, CentreTerminalWidth = 1.2 }).Build(), export: false);
+        Checks.AssertPinAt(moved, "3", 0.5, 0);
+        ComponentModel wrapped = Checks.AssertClean((MouldedCapacitor.Case("V", CapacitorDielectric.Polymer) with { CentreTerminalLength = 1.2 }).Build(), export: false);
+        Assert.Equal(0, wrapped.Body("pin3").Bounds.Min.Z, 9);
+
+        // It must clear the end terminals, fit the width, and have a length to go with its width.
+        Assert.Throws<ArgumentException>(() => (p with { CentreTerminalLength = 4.6 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { CentreTerminalOffset = 1.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { CentreTerminalWidth = 4.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { CentreTerminalLength = null, CentreTerminalWidth = 1.0 }).Build());
+    }
+
     private static MouldedCapacitor Undertab() => new()
     {
         Terminations = CapacitorTerminations.BottomOnly,
