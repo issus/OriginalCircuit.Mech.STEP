@@ -50,7 +50,13 @@ public sealed class WoundPackageTests
         ComponentModel m = Checks.AssertClean(p.Build());
         Face[] vent = [.. m.Body("can").Faces.Where(f => f.Lineage?.Feature == "vent")];
         Assert.NotEmpty(vent);
-        Assert.All(vent, f => Assert.Equal(Palette.Default.CanMarking, f.Appearance));
+
+        // Printed dark on the bare half; within the polarity mark (x > 0.1r) the score shows bare
+        // metal, as the print does not fill it, so it stays visible there.
+        static bool InMark(Face f) => f.Loops.SelectMany(l => l.Coedges).All(c => c.StartVertex.Point.X > 0.5 - 1e-9);
+        Assert.Contains(vent, InMark);
+        Assert.Contains(vent, f => !InMark(f));
+        Assert.All(vent, f => Assert.Equal(InMark(f) ? Palette.Default.Aluminium : Palette.Default.CanMarking, f.Appearance));
 
         // Every corner of the score lies on the top, inside its flat (ϕ10 less the top round).
         double flat = 5 - Math.Min(0.4, 0.06 * 10);
@@ -136,7 +142,9 @@ public sealed class WoundPackageTests
         ComponentModel m = p.Build(new ComponentBuildOptions { Palette = Palette.Default with { PolarityMark = red } });
         Solid can = m.Body("can");
         Assert.All(can.Faces.Where(f => f.Lineage?.Feature == "polarity mark" && f.Lineage?.Role == FaceRole.Imprint), f => Assert.Equal(red, f.Appearance));
-        Assert.All(can.Faces.Where(f => f.Lineage?.Feature == "vent" && f.Lineage?.Role == FaceRole.Imprint), f => Assert.Equal(Palette.Default.CanMarking, f.Appearance));
+        Assert.All(can.Faces.Where(f => f.Lineage?.Feature == "vent" && f.Lineage?.Role == FaceRole.Imprint),
+            f => Assert.Contains(f.Appearance, new[] { Palette.Default.CanMarking, Palette.Default.Aluminium }));
+        Assert.Contains(can.Faces, f => f.Lineage?.Feature == "vent" && f.Appearance == Palette.Default.CanMarking);
     }
 
     [Fact]

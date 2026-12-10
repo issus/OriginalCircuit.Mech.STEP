@@ -211,7 +211,8 @@ public sealed record AluminiumElectrolytic : PackageTemplate
                 .Paint(Faces.Of("polarity mark").Role(FaceRole.Imprint), ctx.Palette.PolarityMark ?? ctx.Palette.CanMarking));
         }
 
-        // The vent: scored arms within the flat of the top, printed dark like the marking.
+        // The vent: scored arms within the flat of the top, printed dark like the marking. Within
+        // the polarity mark the print does not fill the score, so there it shows bare metal.
         VentShape vent = Vent ?? (d >= 8 - 1e-9 ? VentShape.Cross : VentShape.None);
         if (vent != VentShape.None)
         {
@@ -222,8 +223,10 @@ public sealed record AluminiumElectrolytic : PackageTemplate
             }
 
             Profile score = Shapes.VentOutline(vent, arm, vw);
+            bool InMark(Face f) => rt > x0 && f.Loops.SelectMany(l => l.Coedges).All(c => c.StartVertex.Point.X > x0 - 1e-9);
             can = ctx.Cosmetic("vent", can, x => x.Imprint(score, Workplane.XY.Offset(top), "vent")
-                .Paint(Faces.Of("vent").Role(FaceRole.Imprint), ctx.Palette.CanMarking));
+                .Paint(Faces.Of("vent").Role(FaceRole.Imprint).Where(f => !InMark(f), "outside the mark"), ctx.Palette.CanMarking)
+                .Paint(Faces.Of("vent").Role(FaceRole.Imprint).Where(InMark, "within the mark"), ctx.Palette.Aluminium));
         }
 
         Part part = new Part(name).Add("can", can, ctx.Palette.Aluminium).Add("seat plate", seat, ctx.Palette.SeatPlate)
