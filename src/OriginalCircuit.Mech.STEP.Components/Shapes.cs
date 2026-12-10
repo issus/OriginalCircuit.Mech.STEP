@@ -401,4 +401,44 @@ internal static class Shapes
 
         return part;
     }
+
+    /// <summary>
+    /// A vent's outline, centred on the top: arms <paramref name="arm"/> long from the centre
+    /// (the K's strokes reach as far) and <paramref name="width"/> wide.
+    /// </summary>
+    public static Profile VentOutline(VentShape shape, double arm, double width)
+    {
+        double h = width / 2;
+        if (shape == VentShape.K)
+        {
+            // An upright stem left of centre and two arms from its middle out to the right.
+            static Profile Bar(Vec2 from, Vec2 to, double w)
+            {
+                Vec2 along = to - from;
+                return Profile.Rect(along.Length, w).Rotated(Angle.Rad(Math.Atan2(along.Y, along.X))).Translated((from + to) * 0.5);
+            }
+
+            double x0 = -0.4 * arm, y = 0.9 * arm;
+            var junction = new Vec2(x0, 0);
+            return Bar(new Vec2(x0, -y), new Vec2(x0, y), width)
+                .Union(Bar(junction, new Vec2(0.5 * arm, y), width))
+                .Union(Bar(junction, new Vec2(0.5 * arm, -y), width));
+        }
+
+        // Equal arms round the centre: each arm's two tip corners, then the corner where its
+        // edge meets the next arm's, on the bisector h / sin(half the angle between) out.
+        int n = shape == VentShape.Y ? 3 : 4;
+        double step = 2 * Math.PI / n, first = Math.PI / 2, inner = h / Math.Sin(step / 2);
+        var points = new List<Vec2>();
+        for (int i = 0; i < n; i++)
+        {
+            double a = first + (i * step);
+            Vec2 u = new(Math.Cos(a), Math.Sin(a)), across = new(-u.Y, u.X);
+            points.Add((u * arm) - (across * h));
+            points.Add((u * arm) + (across * h));
+            points.Add(new Vec2(Math.Cos(a + (step / 2)), Math.Sin(a + (step / 2))) * inner);
+        }
+
+        return Profile.Polygon(points);
+    }
 }

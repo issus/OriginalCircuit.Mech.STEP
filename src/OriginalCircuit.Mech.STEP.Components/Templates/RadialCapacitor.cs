@@ -27,7 +27,7 @@ public enum RadialMounting
 /// Radial through-hole aluminium electrolytic capacitors: a sleeved can of diameter
 /// <see cref="D"/> and length <see cref="L"/> with two leads of diameter <see cref="LeadDiameter"/>
 /// at pitch <see cref="F"/> through a rubber seal in its base. The sleeve wraps over the can's
-/// rolled top edge round an aluminium top (with a vent score), carries a rolled sealing groove
+/// rolled top edge round an aluminium top (with a vent score: a cross, Y or K), carries a rolled sealing groove
 /// near the base and a polarity stripe on the cathode side. Mounted standing, or lying on its side
 /// to the left or right of its holes (see <see cref="RadialMounting"/>).
 /// </summary>
@@ -101,8 +101,8 @@ public sealed record RadialCapacitor : PackageTemplate
     /// <summary>The height of the groove's centre above the base (default max(2 × groove + bottom round + 0.1, min(1.5, 0.2L))).</summary>
     public Dim? GrooveHeight { get; init; }
 
-    /// <summary>Whether the top carries a cross-shaped vent score (default for ϕD of 6.3 and more).</summary>
-    public bool? Vent { get; init; }
+    /// <summary>The vent scored into the top (default a cross for ϕD of 6.3 and more, else none).</summary>
+    public VentShape? Vent { get; init; }
 
     /// <summary>The width of the vent score's arms (default 0.03ϕD, 0.1 to 0.4).</summary>
     public Dim? VentWidth { get; init; }
@@ -126,7 +126,7 @@ public sealed record RadialCapacitor : PackageTemplate
         double groove = ctx.Use("groove radius", GrooveRadius, Math.Min(0.3, 0.04 * dia), "rolled sealing groove");
         double zg = groove > 0 ? ctx.Use("groove height", GrooveHeight, Math.Max((2 * groove) + rb + 0.1, Math.Min(1.5, 0.2 * l)), "near the base") : 0;
         double stripe = ctx.Use("stripe angle", StripeAngle, 70, "typical polarity stripe");
-        bool vent = Vent ?? dia >= 6.3;
+        VentShape vent = Vent ?? (dia >= 6.3 - 1e-9 ? VentShape.Cross : VentShape.None);
         double sealT = Math.Min(0.5, 0.05 * l);
 
         if (gap < 0 || rt < 0 || rb < 0 || groove < 0 || recessT < 0 || recessB < 0 || stripe < 0 || stripe >= 180)
@@ -185,17 +185,16 @@ public sealed record RadialCapacitor : PackageTemplate
         // The aluminium top, its vent score imprinted; the rubber seal in the base.
         double topR = r - rimT;
         Solid top = Feature.Extrude(Profile.Circle(topR), Workplane.XY.Offset(floorT), TopDisc, new ExtrudeOptions(Name: "top"));
-        if (vent)
+        if (vent != VentShape.None)
         {
-            double w = ctx.Use("vent width", VentWidth, Math.Clamp(0.03 * dia, 0.1, 0.4), "pressed score"), arm = 0.7 * topR, h = w / 2;
+            double w = ctx.Use("vent width", VentWidth, Math.Clamp(0.03 * dia, 0.1, 0.4), "pressed score"), arm = 0.7 * topR;
             if (!(w < arm))
             {
                 throw new ArgumentException($"{kind}: a vent {w} wide does not fit on the top (ϕ{2 * topR:0.###}).");
             }
 
-            Profile cross = Profile.Polygon([new(-arm, -h), new(-h, -h), new(-h, -arm), new(h, -arm), new(h, -h), new(arm, -h),
-                new(arm, h), new(h, h), new(h, arm), new(-h, arm), new(-h, h), new(-arm, h)]);
-            top = ctx.Cosmetic("vent", top, s => s.Imprint(cross, Workplane.XY.Offset(l - recessT), "vent")
+            Profile score = Shapes.VentOutline(vent, arm, w);
+            top = ctx.Cosmetic("vent", top, s => s.Imprint(score, Workplane.XY.Offset(l - recessT), "vent")
                 .Paint(Faces.Of("vent").Role(FaceRole.Imprint), ctx.Palette.CanMarking));
         }
 
