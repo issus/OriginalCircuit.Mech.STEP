@@ -96,5 +96,5 @@ ComponentModel model = soic.Build();
 
 ## Not yet inputtable
 
-- No pin-1 edge bevel (JEDEC h × 45°).
+- Bevels on edges other than pin 1's top edge (that one, JEDEC h × 45°, is [`Pin1Bevel`](dual-row-packages.md#a-bevelled-pin-1-edge)).
 - Every lead shares one foot length L.

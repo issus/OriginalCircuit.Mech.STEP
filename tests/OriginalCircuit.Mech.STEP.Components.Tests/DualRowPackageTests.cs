@@ -37,6 +37,42 @@ public sealed class DualRowPackageTests
     }
 
     [Fact]
+    public void A_bevel_along_the_top_edge_can_mark_pin_1()
+    {
+        // NXP's SO8 (SOT96-1): the top edge over pins 1–4 bevelled at 45°, with or without a dot.
+        Soic so8 = Soic.Narrow(8) with { Pin1Bevel = 0.25 };
+        foreach (Pin1Mark mark in new[] { Pin1Mark.None, Pin1Mark.Dot })
+        {
+            ComponentModel m = Checks.AssertClean((so8 with { Pin1 = mark }).Build());
+            Checks.AssertFillsEnvelope(m);
+            Assert.Empty(m.Report.Degradations);
+
+            // One flat face, sloping down at 45° to the −X side, the body's full length.
+            Face bevel = Assert.Single(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1 bevel");
+            Vec3 n = Assert.IsType<PlaneGeom>(bevel.Surface).Frame.Z;
+            Assert.Equal(Math.Sqrt(0.5), Math.Abs(n.X), 9);
+            Assert.Equal(Math.Sqrt(0.5), Math.Abs(n.Z), 9);
+            Assert.Equal(0, n.Y, 12);
+            Vec3[] corners = [.. bevel.Loops.SelectMany(l => l.Coedges).Select(c => c.StartVertex.Point)];
+            Assert.True(corners.All(p => p.X < 0));
+
+            // Its top edge is 0.25 in from where the top and the drafted side would meet.
+            double a = 1.65, exit = m.Report.Dimensions.Single(d => d.Name == "exit height").Used;
+            double draft = m.Report.Dimensions.Single(d => d.Name == "draft").Used;
+            double edge = -1.95 + ((a - exit) * Math.Tan(draft * Math.PI / 180));
+            Assert.Contains(corners, p => Math.Abs(p.Z - a) < 1e-9 && Math.Abs(p.X - (edge + 0.25)) < 1e-9);
+            // End to end: it meets the drafted ends no lower than the top round's foot.
+            double reach = 2.45 - ((a - exit) * Math.Tan(draft * Math.PI / 180));
+            Assert.InRange(corners.Min(p => p.Y), -2.45, -reach + 1e-9);
+            Assert.InRange(corners.Max(p => p.Y), reach - 1e-9, 2.45);
+            Assert.Equal(mark == Pin1Mark.Dot, m.Body("body").Faces.Any(f => f.Lineage?.Feature == "pin1dot"));
+        }
+
+        // Too deep a bevel would cut into the leads.
+        Assert.Throws<ArgumentException>(() => (so8 with { Pin1Bevel = 0.9 }).Build());
+    }
+
+    [Fact]
     public void Max_material_builds_use_the_drawing_maxima()
     {
         // L's 1.27 maximum would not fit between the widest body and the leads' tips: the foot is

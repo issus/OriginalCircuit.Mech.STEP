@@ -57,6 +57,7 @@ height.
 | `PadStandoff` | | Height of the pad's underside above the seating plane | A1: flush with the moulding |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
+| `Pin1Bevel` | | A 45° bevel along the top edge on pin 1's side, this far in across the top (see below) | None |
 | `Name` | | The part name | Per template |
 
 ### How a gull-wing lead is shaped
@@ -137,6 +138,25 @@ Sop sop = Sop.Tssop(20) with { Kind = "HTSSOP", D2 = 4.2, E2 = 3.0, PadStandoff 
 ComponentModel model = sop.Build();
 ```
 
+## A bevelled pin-1 edge
+
+NXP marks pin 1 on its SO packages (SOT96-1, SOT108-1) and on many MS-012 drawings
+with a bevel instead of a dot. `Pin1Bevel` cuts a 45° bevel along the whole top edge on pin 1's
+side (−X), `Pin1Bevel` in across the top from where the top and the drafted side would meet.
+Because the body's ends are drafted, the bevel runs out on them a little short of D. It
+combines with `Pin1`, for parts that have both a bevel and a dot. The dot then moves in across
+the top by the bevel, so it stays on the flat.
+
+![An SO8 with a bevelled pin-1 edge and no dot, from six views](images/so8-pin1-bevel.png)
+
+<!-- example: BevelledSo8 -->
+```csharp
+// NXP's SO8 (SOT96-1): pin 1 marked by a 0.25 bevel along the top edge over pins 1-4,
+// with no dot.
+Soic soic = Soic.Narrow(8) with { Pin1Bevel = 0.25, Pin1 = Pin1Mark.None };
+ComponentModel model = soic.Build();
+```
+
 ## What the build rejects
 
 - E not larger than E1.
@@ -146,3 +166,4 @@ ComponentModel model = sop.Build();
 - A gull-wing lead too long to fit: its foot shortened below half of what it needs.
 - An exposed pad as long as the body or as wide as it (with flat leads, reaching their inner
   ends), or with its underside below the seating plane or above the moulding's.
+- A pin-1 bevel that would reach down the side to the leads, or past the middle of the top.
