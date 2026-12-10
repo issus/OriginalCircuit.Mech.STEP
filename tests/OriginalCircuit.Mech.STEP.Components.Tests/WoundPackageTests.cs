@@ -123,6 +123,22 @@ public sealed class WoundPackageTests
     }
 
     [Fact]
+    public void Anti_vibration_dummies_may_reach_the_plate_edges()
+    {
+        // Nichicon PCR style: the dummies' outer ends on the plate's ends, and a pair's outer
+        // edges on its sides where the span is the plate's width.
+        AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with { AntiVibration = true, DummyLength = 0.8, DummyGap = 10.3 - 1.6, DummyWidth = 1.0 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Assert.Equal(-5.15, m.Body("dummy1").Bounds.Min.X, 9);
+        Assert.Equal(5.15, m.Body("dummy4").Bounds.Max.X, 9);
+        Assert.Equal(0.8 * 1.0, m.Pin("D4").ContactArea, 9);
+
+        // Past the edge, or into the chamfers on the positive corners, is refused.
+        Assert.Throws<ArgumentException>(() => (p with { DummyLength = 0.9 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { DummyWidth = 4.5, DummySpan = 10.3 }).Build());
+    }
+
+    [Fact]
     public void Anti_vibration_parts_that_do_not_fit_are_refused()
     {
         AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with { AntiVibration = true };
