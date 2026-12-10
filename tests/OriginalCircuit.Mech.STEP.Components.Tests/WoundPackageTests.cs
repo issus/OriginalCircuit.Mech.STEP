@@ -75,6 +75,17 @@ public sealed class WoundPackageTests
     }
 
     [Fact]
+    public void The_polarity_mark_can_take_its_own_colour()
+    {
+        Appearance red = Appearance.FromHex("#C0282D", "red mark");
+        AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2);
+        ComponentModel m = p.Build(new ComponentBuildOptions { Palette = Palette.Default with { PolarityMark = red } });
+        Solid can = m.Body("can");
+        Assert.All(can.Faces.Where(f => f.Lineage?.Feature == "polarity mark" && f.Lineage?.Role == FaceRole.Imprint), f => Assert.Equal(red, f.Appearance));
+        Assert.All(can.Faces.Where(f => f.Lineage?.Feature == "vent" && f.Lineage?.Role == FaceRole.Imprint), f => Assert.Equal(Palette.Default.CanMarking, f.Appearance));
+    }
+
+    [Fact]
     public void Shielded_inductors_have_l_shaped_terminals_cut_flush_into_the_ferrite()
     {
         foreach ((double size, double height) in (ReadOnlySpan<(double, double)>)[(3, 1.5), (4, 2), (6, 3), (10, 4), (12, 6)])

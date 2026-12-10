@@ -115,7 +115,7 @@ public sealed record AluminiumElectrolytic : PackageTemplate
             double y0 = Math.Sqrt((rt * rt) - (x0 * x0));
             Profile mark = Profile.Begin(new Vec2(x0, -y0)).ArcTo(new Vec2(x0, y0), Vec2.Zero).Close();
             can = ctx.Cosmetic("polarity mark", can, x => x.Imprint(mark, Workplane.XY.Offset(top), "polarity mark")
-                .Paint(Faces.Of("polarity mark").Role(FaceRole.Imprint), ctx.Palette.CanMarking));
+                .Paint(Faces.Of("polarity mark").Role(FaceRole.Imprint), ctx.Palette.PolarityMark ?? ctx.Palette.CanMarking));
         }
 
         // The vent: scored arms within the flat of the top, printed dark like the marking.

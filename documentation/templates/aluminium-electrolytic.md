@@ -88,6 +88,12 @@ AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with { Vent = Ve
 ComponentModel model = can.Build();
 ```
 
+## Colours
+
+The can is `Aluminium` and the plate `SeatPlate`. The vent and the polarity mark are printed in
+`CanMarking`. Where the mark is printed in another colour (red on some makers' parts) and the vent left dark, set the
+palette's `PolarityMark`.
+
 ## What the build rejects
 
 - P not smaller than A, or C not larger than P.

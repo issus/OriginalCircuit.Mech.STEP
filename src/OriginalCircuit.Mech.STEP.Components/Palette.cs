@@ -62,6 +62,13 @@ public sealed record Palette
     /// <summary>The polarity marking printed on an electrolytic can's top.</summary>
     public Appearance CanMarking { get; init; } = Appearance.FromHex("#1A1A1A", "can marking");
 
+    /// <summary>
+    /// The polarity mark printed on an SMD electrolytic's top, where it differs from the vent's
+    /// <see cref="CanMarking"/> (red on some makers' parts); null (the default) prints it in
+    /// <see cref="CanMarking"/>.
+    /// </summary>
+    public Appearance? PolarityMark { get; init; }
+
     /// <summary>The plastic seat plate under an electrolytic can.</summary>
     public Appearance SeatPlate { get; init; } = Appearance.FromHex("#2A2A2A", "seat plate");
 
