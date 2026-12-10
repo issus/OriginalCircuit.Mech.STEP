@@ -91,6 +91,27 @@ public class SweepTests
     }
 
     [Fact]
+    public void A_path_back_to_its_start_sweeps_a_closed_ring()
+    {
+        // A turn of wire round a 1 × 0.6 former: four runs and four quarter bends, in the YZ plane,
+        // its centreline (a, b) out from the middle.
+        double d = 0.1, r = 0.15, a = 0.5 + (d / 2), b = 0.3 + (d / 2);
+        PlanarPath loop = PlanarPath.Begin(Workplane.YZ, new Vec2(0, -b), Vec2.UnitX)
+            .Line(a - r).Arc(r, Angle.Deg(90)).Line((2 * b) - (2 * r)).Arc(r, Angle.Deg(90)).Line((2 * a) - (2 * r)).Arc(r, Angle.Deg(90))
+            .Line((2 * b) - (2 * r)).Arc(r, Angle.Deg(90)).Line(a - r);
+        Solid s = Feature.Sweep(Profile.Circle(d / 2), loop, name: "turn");
+        AssertValid(s);
+        Assert.DoesNotContain(s.Faces, f => f.Lineage!.Role is FaceRole.StartCap or FaceRole.EndCap);
+        AssertClose(Math.PI * (d / 2) * (d / 2) * loop.Length, s.MassProperties.Volume);
+        Assert.True(s.Bounds.Max.ApproximatelyEquals(new Vec3(d / 2, a + (d / 2), b + (d / 2)), 1e-12), s.Bounds.Max.ToString());
+
+        // A square section too, and a path that stops short stays open.
+        AssertValid(Feature.Sweep(Profile.Rect(d, d), loop));
+        PlanarPath open = PlanarPath.Begin(Workplane.YZ, Vec2.Zero, Vec2.UnitX).Arc(0.5, Angle.Deg(180)).Arc(0.5, Angle.Deg(170));
+        Assert.Equal(2, Feature.Sweep(Profile.Circle(d / 2), open).Faces.Count(f => f.Lineage!.Role is FaceRole.StartCap or FaceRole.EndCap));
+    }
+
+    [Fact]
     public void Bends_tighter_than_the_section_are_refused()
     {
         PlanarPath tight = PlanarPath.Begin(Workplane.XY, Vec2.Zero, Vec2.UnitX).Arc(0.1, Angle.Deg(90));

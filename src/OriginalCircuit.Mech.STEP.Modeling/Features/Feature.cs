@@ -105,8 +105,10 @@ public static class Feature
     /// Straight runs make planes and cylinders; bends make what a revolve about the bend axis
     /// makes: planes, cylinders, cones, spheres and tori. Faces: <see cref="FaceRole.Swept"/> per
     /// section segment and path piece (bends over 180° are split), plus
-    /// <see cref="FaceRole.StartCap"/> and <see cref="FaceRole.EndCap"/>. With the section's
-    /// centroid on the path, the volume is the section area times the path length (Pappus).
+    /// <see cref="FaceRole.StartCap"/> and <see cref="FaceRole.EndCap"/>. A path that returns to its
+    /// start heading the way it set out (a loop of wire round a former) makes a closed ring with no
+    /// caps. With the section's centroid on the path, the volume is the section area times the
+    /// path length (Pappus).
     /// </remarks>
     /// <exception cref="ArgumentException">An empty path.</exception>
     /// <exception cref="ModelingException">The section reaches the axis of a bend (the bend is too tight).</exception>

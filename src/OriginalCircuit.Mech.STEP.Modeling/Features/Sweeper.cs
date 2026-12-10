@@ -32,6 +32,7 @@ internal sealed class Sweeper
     private readonly double _tol;
     private readonly List<Frame> _stations = [];
     private readonly List<(Vec3 Centre, Vec3 Axis)?> _steps = []; // null: straight run
+    private readonly bool _closed;
 
     public Sweeper(Profile section, PlanarPath path, string? name, ModelingTolerance? tolerance)
     {
@@ -96,6 +97,11 @@ internal sealed class Sweeper
                     throw new NotSupportedException($"Unknown path piece {piece.GetType().Name}.");
             }
         }
+
+        // A path that comes back to its start heading the way it set out closes on itself: the
+        // last station is the first, and the sweep is a ring with no caps.
+        _closed = path.Pieces.Count > 1 && path.End.DistanceTo(path.Start) <= _tol
+            && path.EndDirection.Dot(path.StartDirection) >= 1 - 1e-12;
     }
 
     public Solid Build()
@@ -114,7 +120,7 @@ internal sealed class Sweeper
                 vertices[i] = new Vertex[stations];
                 for (int k = 0; k < stations; k++)
                 {
-                    vertices[i][k] = _b.AddVertex(Place(_stations[k], segs[i].Start));
+                    vertices[i][k] = _closed && k == stations - 1 ? vertices[i][0] : _b.AddVertex(Place(_stations[k], segs[i].Start));
                 }
             }
 
@@ -139,7 +145,7 @@ internal sealed class Sweeper
                 sections[j] = new Edge[stations];
                 for (int k = 0; k < stations; k++)
                 {
-                    sections[j][k] = segs[j] is ArcSegment arc
+                    sections[j][k] = _closed && k == stations - 1 ? sections[j][0] : segs[j] is ArcSegment arc
                         ? _b.AddArc(vertices[j][k], vertices[i1][k], Place(_stations[k], arc.Center), arc.Clockwise ? -_stations[k].Z : _stations[k].Z)
                         : _b.AddLine(vertices[j][k], vertices[i1][k]);
                 }
@@ -161,6 +167,11 @@ internal sealed class Sweeper
             capLoops[0].Add(Revolver.Reverse([.. Enumerable.Range(0, n).Select(j => (sections[j][0], true))]));
             capLoops[1].Add([.. Enumerable.Range(0, n).Select(j => (sections[j][stations - 1], true))]);
             index0 += n;
+        }
+
+        if (_closed)
+        {
+            return _b.Build();
         }
 
         // Start cap faces back along the path (contours reversed), end cap forward.
