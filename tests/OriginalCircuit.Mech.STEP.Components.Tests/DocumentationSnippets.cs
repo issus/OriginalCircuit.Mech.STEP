@@ -248,6 +248,17 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel BevelledSo8()
+    {
+        // example: BevelledSo8
+        // NXP's SO8 (SOT96-1): pin 1 marked by a 0.25 bevel along the top edge over pins 1-4,
+        // with no dot.
+        Soic soic = Soic.Narrow(8) with { Pin1Bevel = 0.25, Pin1 = Pin1Mark.None };
+        ComponentModel model = soic.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel DipPreset()
     {
         // example: DipPreset

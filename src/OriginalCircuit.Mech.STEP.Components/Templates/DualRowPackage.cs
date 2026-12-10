@@ -94,6 +94,13 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>The diameter of the pin-1 mark.</summary>
     public Dim? Pin1Diameter { get; init; }
 
+    /// <summary>
+    /// A 45° bevel along the whole top edge on pin 1's side (−X), this far in from that edge
+    /// across the top (default none), as NXP marks pin 1 on its SO packages. With or without a
+    /// <see cref="Pin1"/> mark.
+    /// </summary>
+    public Dim? Pin1Bevel { get; init; }
+
     private protected virtual double DefaultDraft => 8;
 
     /// <summary>The pin-1 mark used when <see cref="Pin1"/> is not given, for the leads as placed.</summary>
@@ -192,12 +199,35 @@ public abstract record DualRowPackage : PackageTemplate
             padSeated = z0 <= 1e-9;
         }
 
+        // The pin-1 bevel: a 45° cut along the top edge on pin 1's side, from `bevel` in across the
+        // top (from the edge the top and the drafted side would meet in, ignoring the round). It
+        // reaches down the side t = bevel / (1 − tan draft), which must stay above the leads.
+        double slope = Math.Tan(Math.Max(0, draft) * Math.PI / 180), topEdge = (-e1 / 2) + (Math.Max(0, a - exit) * slope);
+        double bevel = 0;
+        if (Pin1Bevel is Dim pin1Bevel)
+        {
+            bevel = ctx.Positive("pin-1 bevel", pin1Bevel);
+            double drop = bevel / (1 - slope);
+            if (!(slope < 1) || !(drop < a - exit - (c / 2)) || !(bevel < -topEdge))
+            {
+                throw new ArgumentException($"{Family}: the pin-1 bevel ({bevel}) must stay above the leads (it reaches {drop:0.###} down the side, and they leave the body {a - exit - (c / 2):0.###} below the top) and short of the top's middle.");
+            }
+
+            const double Over = 0.05;
+            double x0 = topEdge + bevel, outside = (-e1 / 2) - Over - (2 * drop);
+            Profile cut = Profile.Polygon([new(x0 + Over, a + Over), new(x0 - drop - Over, a - drop - Over), new(outside, a - drop - Over), new(outside, a + Over)]);
+            Solid wedge = Feature.Extrude(cut, Workplane.XZ, d + (2 * Over), new ExtrudeOptions(Name: "pin1 bevel")).Translated(new Vec3(0, (d / 2) + Over, 0));
+            body = body.Subtract(wedge);
+        }
+
         Pin1Mark mark = Pin1 ?? DefaultPin1(places);
         if (mark != Pin1Mark.None)
         {
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.8, 0.3 * Math.Min(e1, d)), "proportional to the body");
             double inset = dia / 2 + Math.Max(topRound, 0.1 * dia) + (Math.Max(0, a - exit) * Math.Tan(draft * Math.PI / 180)) + 0.05;
-            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2((-e1 / 2) + inset, (d / 2) - inset), dia, Math.Min(0.05, 0.25 * (a - exit)));
+
+            // Moved in across the top by the bevel, to stay on the flat.
+            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2((-e1 / 2) + inset + bevel, (d / 2) - inset), dia, Math.Min(0.05, 0.25 * (a - exit)));
         }
 
         var terminals = new List<TerminalSpec>();
