@@ -78,10 +78,45 @@ left to right. Each pad can have:
   drain paddle that runs out as leads. The pad must reach each of them. Where it is drawn over
   them, it is cut back to them. The pad and each terminal stay separate bodies, so each terminal
   keeps its own contact.
+- `Tabs`: rectangles that are one piece with the pad, such as the tie-bar tabs of many buck
+  regulator QFNs. Each `FlatNoLeadTab(X, Y, Width, Length)` is placed from the body's centre, as
+  the pad is, and is not turned with it. Each must meet the pad or an earlier tab. Together they
+  make one pad body with one contact. A tab may run out to the body's edge, less any `PullBack`:
+  a side within 0.001 of that edge is put exactly on it.
 
 Every pad must lie inside the body and clear every terminal it does not join, and every other
 pad. The clearance is checked between the outlines themselves, so a turned pad may come closer
 to a bevelled terminal than its bounding box would allow.
+
+![A DFN-14 whose pad has tie-bar tabs to the top and bottom edges, from six views](images/dfn14-tabbed-pad.png)
+
+<!-- example: TabbedPadDfn -->
+```csharp
+// A 3.5 x 3.5 DFN-14 whose 2.05 pad has a tie-bar tab out to the top and bottom edges:
+// solid and 0.75 wide to 1.35 from the centre, then two 0.20 prongs to the edge with a
+// 0.35 notch between them.
+var dfn = new FlatNoLead
+{
+    Kind = "DFN", D = 3.50, E = 3.50, A = 0.75,
+    ND = 7, Pitch = 0.50, LeadWidth = 0.25, L = 0.40,
+    Pads =
+    [
+        new FlatNoLeadPad(0, 0, 2.05, 2.05)
+        {
+            Tabs =
+            [
+                new FlatNoLeadTab(0, 1.1875, 0.75, 0.325),
+                new FlatNoLeadTab(-0.275, 1.55, 0.20, 0.40),
+                new FlatNoLeadTab(0.275, 1.55, 0.20, 0.40),
+                new FlatNoLeadTab(0, -1.1875, 0.75, 0.325),
+                new FlatNoLeadTab(-0.275, -1.55, 0.20, 0.40),
+                new FlatNoLeadTab(0.275, -1.55, 0.20, 0.40),
+            ],
+        },
+    ],
+};
+ComponentModel model = dfn.Build();
+```
 
 ## Terminals placed one by one
 
@@ -360,6 +395,8 @@ ComponentModel model = son.Build();
 - Listed pads outside the body (turned, by their turned outline), overlapping or touching a terminal they do not join or another
   pad, not reaching a terminal they join, or split in two by it. Joins to a terminal that does
   not exist, or to one already joined to another pad. Pads given with `D2` and `E2`.
+- A pad tab with no size, past the body's edge (less any pull-back), or not meeting the pad or
+  an earlier tab. The tabs are part of the pad, so the pad's clearance checks include them.
 - A corner shaped twice, or a chamfer or notch as large as the shorter side, or a round as
   large as half of it. A `CornerChamfer` as large as the terminal's width or length, or given
   with `Terminals` or `RoundedTerminals`.
@@ -369,5 +406,5 @@ ComponentModel model = son.Build();
 ## Not yet inputtable
 
 - Wettable flanks are step-cut only; no dimpled (half-etched pocket) flanks.
-- Terminals and pads are rectangles with shaped corners (pads may be turned); no other outlines.
+- Terminals and pads are rectangles with shaped corners (pads may be turned and carry rectangular tabs); no other outlines.
 - Leads that stand out of the moulding's sides (PowerPAK, LFPAK).
