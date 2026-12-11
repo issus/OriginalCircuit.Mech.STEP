@@ -41,6 +41,8 @@ is the terminal named `TabPin`.
 | `TabThickness` | c2 | The tab's thickness | Required |
 | `TabProtrusion` | L3 | How far the tab stands out of the body's right side (0 allowed) | Required |
 | `TabLength` | D1 | Length of the tab's exposed underside, from its end inwards | L3 + 0.7 D |
+| `TabEndWidth` | | Width of the tab's outer end: narrower than b3, its corners are chamfered in to it | b3 (square) |
+| `TabChamferAngle` | | Degrees between each corner chamfer and the tab's end (only with `TabEndWidth`) | 15 |
 | `StubLength` | | How far a cut lead's stub stands out of the body | min(1.0, 0.3 × (H − D − L3)) |
 | `ExitHeight` | | Height of the leads' centre line where they leave the body | max(0.4 A, c2 + c) |
 | `BendRadius` | | Lead bend radius, to the centre line | c |
@@ -95,6 +97,28 @@ var dpak = new PowerTabPackage
 ComponentModel model = dpak.Build();
 ```
 
+## A chamfered tab end
+
+Some drawings (LTC's DD-Pak, for one) chamfer the tab's outer corners, narrowing it to
+`TabEndWidth` at its end. `TabChamferAngle` is the angle between each chamfer and the end, as
+those drawings give it (15° TYP), so each chamfer runs back (b3 − `TabEndWidth`) / 2 ·
+tan(`TabChamferAngle`) from the end. That must be no further than the tab stands out of the
+body (L3), so the chamfers stay outside the moulding.
+
+![A five-lead D²PAK whose tab narrows to a chamfered end, from six views](images/d2pak5-chamfered-tab.png)
+
+<!-- example: ChamferedTabD2pak -->
+```csharp
+// A five-lead D2PAK whose 8.0 wide tab narrows at 15 degrees to a 6.50 end, as on LTC's
+// DD-Pak drawings.
+PowerTabPackage ddpak = PowerTabPackage.D2pak(5) with
+{
+    TabEndWidth = 6.50,
+    TabChamferAngle = 15,
+};
+ComponentModel model = ddpak.Build();
+```
+
 ## What the build rejects
 
 - A `CutLead` outside the lead places.
@@ -102,9 +126,12 @@ ComponentModel model = dpak.Build();
 - Leads leaving the body below the tab's top (ExitHeight − c/2 must exceed c2) or above the
   body's top.
 - A tab underside that does not end inside the body (L3 < D1 < D + L3).
+- A tab end width of zero or wider than b3, a chamfer angle without an end width or outside 0°
+  to 90°, or chamfers that run back further than L3.
 
 ## Not yet inputtable
 
 - No standoff A1: the tab's underside is the seating plane.
 - No lead shoulder width b2.
-- The tab is a plain slab: no separate underside outline (E1 × D1), notch or exposed top step.
+- The tab is a plain slab, its end square or chamfered: no separate underside outline (E1 × D1),
+  notch or exposed top step.
