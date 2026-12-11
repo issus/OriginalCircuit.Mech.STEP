@@ -25,7 +25,7 @@ bottom right (opposite 3) and 5 at the top right (opposite 1).
 | Property | Symbol | Meaning | If omitted |
 | --- | --- | --- | --- |
 | `Leads` | | The number of leads on the lead side, odd: the centre one carries the tab | 3 |
-| `TabSideLeads` | | Leads on the tab side: 0 or 2, at ±e, b wide, standing out L | 0 |
+| `TabSideLeads` | | Leads on the tab side: 0 or 2, at ±e, b wide, standing out `TabSideLeadLength` | 0 |
 | `D` | D | Body length along the row of leads (Y) | Required |
 | `E1` | E1 | Body width from the lead side to the tab side (X) | Required |
 | `E` | E (HE) | Overall length from the lead tips to the tab's end (X) | Required |
@@ -37,7 +37,9 @@ bottom right (opposite 3) and 5 at the top right (opposite 1).
 | `LeadThickness` | c | Lead and tab thickness | Required |
 | `L` | L | How far the leads stand out of the body | Required |
 | `TabProtrusion` | | How far the tab stands out of the body, where it is cut short between tab-side leads | E − E1 − L, derived |
-| `TabCornerRadius` | | Radius of the tab's outer corners in plan | Square |
+| `TabCornerRadius` | | Radius of the tab's outer corners in plan; with a stub, the stub's | Square |
+| `TabSideLeadLength` | | How far the tab-side leads stand out of the body (only with `TabSideLeads`) | L |
+| `TabStubWidth` | | The tab's width beyond the body's edge: narrower, the tab steps down there to a centred stub | `TabWidth` |
 | `LeadDepth` | | How far the leads and the paddle run in under the body from its lead side | E1 / 4 |
 | `Draft` | | Draft of the body's sides, degrees | 8 |
 | `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(E1, A)) |
@@ -109,6 +111,35 @@ var sot = new Sot89
 ComponentModel model = sot.Build();
 ```
 
+## Full parameter set: shorter tab-side leads and a stub
+
+Some SOT-89-5 drawings (Nisshinbo's, for one) have tab-side leads that stand out less than the
+lead side's: set `TabSideLeadLength`, and E is E1 + L + `TabSideLeadLength`. Their tab may also
+step down at the body's edge from its full width b2 to a narrow stub: set `TabStubWidth`. The
+stub is centred and runs out to `TabProtrusion`, and `TabCornerRadius` then rounds the stub's
+outer corners.
+
+![A SOT-89-5 with shorter tab-side leads and a stubbed tab, from six views](images/sot89-5-stub.png)
+
+<!-- example: NarrowStubSot89Five -->
+```csharp
+// A SOT-89-5 whose tab-side leads stand out 0.85 to the lead side's 1.0, and whose
+// 1.6 wide tab steps down at the body's edge to a 0.42 stub with R0.1 corners.
+Sot89 sot = Sot89.Standard() with
+{
+    Name = "SOT-89-5",
+    TabSideLeads = 2,
+    E = 4.35,
+    TabSideLeadLength = 0.85,
+    TabWidth = 1.60,
+    TabStubWidth = 0.42,
+    TabProtrusion = 0.50,
+    TabCornerRadius = 0.10,
+    LeadDepth = 0.65,
+};
+ComponentModel model = sot.Build();
+```
+
 ## What the build rejects
 
 - An even number of leads.
@@ -116,10 +147,13 @@ ComponentModel model = sot.Build();
 - A tab narrower than the centre lead, or touching the outer leads or the tab-side leads
   (b2/2 + b/2 must be less than the pitch).
 - `TabSideLeads` other than 0 or 2; a tab or tab-side leads standing out further than
-  E − E1 − L.
-- A tab corner radius of half the tab's width or more.
+  E − E1 − L (with `TabSideLeadLength`, that length must fit).
+- A tab corner radius of half the tab's width or more (with a stub, half the stub's width, or
+  as long as the stub stands out).
+- A `TabSideLeadLength` without tab-side leads; a stub wider than the tab, or one that does not
+  stand out of the body.
 - Leads as thick as the body is tall.
 
 ## Not yet inputtable
 
-- The outer leads and the centre lead stand out by the same L.
+- The lead side's outer leads and its centre lead stand out by the same L.

@@ -62,8 +62,20 @@ public sealed record Sot89 : PackageTemplate
     /// <summary>How far the tab stands out of the body (default E − E1 − L). Shorter where the tab is cut to a stub between tab-side leads.</summary>
     public Dim? TabProtrusion { get; init; }
 
-    /// <summary>The radius of the tab's outer corners in plan (default square).</summary>
+    /// <summary>The radius of the tab's outer corners in plan (default square); on a <see cref="TabStubWidth"/> stub, the stub's.</summary>
     public Dim? TabCornerRadius { get; init; }
+
+    /// <summary>
+    /// How far the tab-side leads stand out of the body (default <see cref="L"/>; only with
+    /// <see cref="TabSideLeads"/>). E is then E1 + L + this.
+    /// </summary>
+    public Dim? TabSideLeadLength { get; init; }
+
+    /// <summary>
+    /// The tab's width beyond the body's edge (default <see cref="TabWidth"/>): narrower, the tab
+    /// steps down there to a centred stub that runs out to <see cref="TabProtrusion"/>.
+    /// </summary>
+    public Dim? TabStubWidth { get; init; }
 
     /// <summary>How far the leads and the paddle run in under the body from its lead side.</summary>
     public Dim? LeadDepth { get; init; }
@@ -95,10 +107,16 @@ public sealed record Sot89 : PackageTemplate
             throw new ArgumentException($"SOT-89: the overall length E ({e}) is less than the body E1 ({e1}) plus the leads L ({l}).");
         }
 
-        double tabOut = TabProtrusion is Dim given ? ctx.Use("tab protrusion", given) : ctx.Derive("tab protrusion", reach, "E − E1 − L");
-        if (tabOut < 0 || tabOut > reach + 1e-9 || (TabSideLeads > 0 && l > reach + 1e-9))
+        if (TabSideLeads == 0 && TabSideLeadLength is not null)
         {
-            throw new ArgumentException($"SOT-89: the tab ({tabOut}){(TabSideLeads > 0 ? $" and the tab-side leads ({l})" : "")} must stand out of the body no further than E − E1 − L ({reach:0.###}).");
+            throw new ArgumentException("SOT-89: a tab-side lead length needs tab-side leads.");
+        }
+
+        double l2 = TabSideLeads > 0 && TabSideLeadLength is Dim side ? ctx.Positive("tab-side lead length", side) : l;
+        double tabOut = TabProtrusion is Dim given ? ctx.Use("tab protrusion", given) : ctx.Derive("tab protrusion", reach, "E − E1 − L");
+        if (tabOut < 0 || tabOut > reach + 1e-9 || (TabSideLeads > 0 && l2 > reach + 1e-9))
+        {
+            throw new ArgumentException($"SOT-89: the tab ({tabOut}){(TabSideLeads > 0 ? $" and the tab-side leads ({l2})" : "")} must stand out of the body no further than E − E1 − L ({reach:0.###}).");
         }
 
         if (!(b2 >= b1) || !((b2 / 2) + (b / 2) < pitch) || !(c < a))
@@ -118,19 +136,50 @@ public sealed record Sot89 : PackageTemplate
         // The centre lead runs into the paddle and out of the far side as the tab: one T-shaped piece.
         double h1 = b1 / 2, h2 = b2 / 2;
         double round = TabCornerRadius is Dim r ? ctx.Use("tab corner radius", r) : 0;
-        if (round < 0 || (round > 0 && !(round < Math.Min(h2, xTab - xPaddle))))
+
+        // A stub: the tab steps down at the body's edge to a narrower width, centred.
+        Profile tee;
+        double hs = h2;
+        if (TabStubWidth is Dim stubWidth)
+        {
+            hs = ctx.Positive("tab stub width", stubWidth) / 2;
+            if (!(hs <= h2) || (hs < h2 && !(tabOut > 0)))
+            {
+                throw new ArgumentException($"SOT-89: the tab's stub ({2 * hs}) must be no wider than the tab ({b2}) and stand out of the body.");
+            }
+        }
+
+        if (hs < h2)
+        {
+            double xEdge = e1 / 2;
+            if (round < 0 || (round > 0 && !(round < Math.Min(hs, tabOut))))
+            {
+                throw new ArgumentException($"SOT-89: the tab's corner radius ({round}) must be less than half the stub's width ({hs}) and its length ({tabOut:0.###}).");
+            }
+
+            ProfileBuilder half = Profile.Begin(new Vec2(xTip, -h1)).LineTo(new Vec2(xPaddle, -h1)).LineTo(new Vec2(xPaddle, -h2)).LineTo(new Vec2(xEdge, -h2)).LineTo(new Vec2(xEdge, -hs));
+            half = round > 0
+                ? half.LineTo(new Vec2(xTab - round, -hs)).ArcTo(new Vec2(xTab, -hs + round), new Vec2(xTab - round, -hs + round)).LineTo(new Vec2(xTab, hs - round))
+                    .ArcTo(new Vec2(xTab - round, hs), new Vec2(xTab - round, hs - round))
+                : half.LineTo(new Vec2(xTab, -hs)).LineTo(new Vec2(xTab, hs));
+            tee = half.LineTo(new Vec2(xEdge, hs)).LineTo(new Vec2(xEdge, h2)).LineTo(new Vec2(xPaddle, h2)).LineTo(new Vec2(xPaddle, h1)).LineTo(new Vec2(xTip, h1)).Close();
+        }
+        else if (round < 0 || (round > 0 && !(round < Math.Min(h2, xTab - xPaddle))))
         {
             throw new ArgumentException($"SOT-89: the tab's corner radius ({round}) must be less than half its width ({h2}) and the paddle and tab's length ({xTab - xPaddle:0.###}).");
         }
+        else
+        {
+            // Traced from the exact coordinates, so the written points stay as round as the inputs.
+            tee = round > 0
+                ? Profile.Begin(new Vec2(xTip, -h1)).LineTo(new Vec2(xPaddle, -h1)).LineTo(new Vec2(xPaddle, -h2)).LineTo(new Vec2(xTab - round, -h2))
+                    .ArcTo(new Vec2(xTab, -h2 + round), new Vec2(xTab - round, -h2 + round)).LineTo(new Vec2(xTab, h2 - round))
+                    .ArcTo(new Vec2(xTab - round, h2), new Vec2(xTab - round, h2 - round)).LineTo(new Vec2(xPaddle, h2)).LineTo(new Vec2(xPaddle, h1))
+                    .LineTo(new Vec2(xTip, h1)).Close()
+                : Profile.Polygon([new(xTip, -h1), new(xPaddle, -h1), new(xPaddle, -h2), new(xTab, -h2),
+                    new(xTab, h2), new(xPaddle, h2), new(xPaddle, h1), new(xTip, h1)]);
+        }
 
-        // Traced from the exact coordinates, so the written points stay as round as the inputs.
-        Profile tee = round > 0
-            ? Profile.Begin(new Vec2(xTip, -h1)).LineTo(new Vec2(xPaddle, -h1)).LineTo(new Vec2(xPaddle, -h2)).LineTo(new Vec2(xTab - round, -h2))
-                .ArcTo(new Vec2(xTab, -h2 + round), new Vec2(xTab - round, -h2 + round)).LineTo(new Vec2(xTab, h2 - round))
-                .ArcTo(new Vec2(xTab - round, h2), new Vec2(xTab - round, h2 - round)).LineTo(new Vec2(xPaddle, h2)).LineTo(new Vec2(xPaddle, h1))
-                .LineTo(new Vec2(xTip, h1)).Close()
-            : Profile.Polygon([new(xTip, -h1), new(xPaddle, -h1), new(xPaddle, -h2), new(xTab, -h2),
-                new(xTab, h2), new(xPaddle, h2), new(xPaddle, h1), new(xTip, h1)]);
         Solid tab = Feature.Extrude(tee, Workplane.XY, c, new ExtrudeOptions(Name: "lead"));
 
         int centre = (Leads + 1) / 2;
@@ -138,8 +187,9 @@ public sealed record Sot89 : PackageTemplate
         if (TabSideLeads == 2)
         {
             // Anticlockwise on from the lead side: the lower one, then the upper.
-            pins.Add(Shapes.Place(lead, PackageSide.Right, -pitch));
-            pins.Add(Shapes.Place(lead, PackageSide.Right, pitch));
+            Solid sideLead = l2 == l ? lead : Shapes.FlatLead((e1 / 2) - depth, (e1 / 2) + l2, c, b);
+            pins.Add(Shapes.Place(sideLead, PackageSide.Right, -pitch));
+            pins.Add(Shapes.Place(sideLead, PackageSide.Right, pitch));
         }
 
         foreach (Solid pin in pins)
@@ -152,7 +202,7 @@ public sealed record Sot89 : PackageTemplate
         string name = Name ?? (count == 3 ? "SOT-89" : string.Create(CultureInfo.InvariantCulture, $"SOT-89-{count}"));
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
         double halfY = Math.Max(d / 2, ((Leads - 1) * pitch / 2) + (b / 2));
-        double xRight = Math.Max(xTab, TabSideLeads > 0 ? (e1 / 2) + l : xTab);
+        double xRight = Math.Max(xTab, TabSideLeads > 0 ? (e1 / 2) + l2 : xTab);
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(xTip, -halfY, 0), new Vec3(xRight, halfY, a))), terminals);
     }
 
