@@ -159,6 +159,34 @@ public sealed class TabPackageTests
     }
 
     [Fact]
+    public void A_power_tab_can_narrow_to_a_chamfered_end()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.ChamferedTabD2pak());
+        Checks.AssertFillsEnvelope(m);
+
+        // Each chamfer runs back (8.0 − 6.5) / 2 · tan 15° from the end, which is 6.5 wide.
+        PowerTabPackage p = PowerTabPackage.D2pak(5);
+        ComponentModel square = p.Build();
+        double run = 0.75 * Math.Tan(15 * Math.PI / 180), xEnd = (9.15 / 2) + 1.40;
+        Assert.Equal(square.Pin("6").ContactArea - (2 * 0.5 * 0.75 * run), m.Pin("6").ContactArea, 9);
+        Assert.Equal(square.Body("tab").Bounds, m.Body("tab").Bounds);
+        IReadOnlyList<Vec2> outline = Assert.Single(m.Pin("6").SeatingContact);
+        Assert.Contains(outline, v => Math.Abs(v.X - xEnd) < 1e-9 && Math.Abs(v.Y - 3.25) < 1e-9);
+        Assert.Contains(outline, v => Math.Abs(v.X - (xEnd - run)) < 1e-9 && Math.Abs(v.Y + 4.0) < 1e-9);
+        Assert.Contains(m.Report.Dimensions, d => d.Name == "tab chamfer angle" && d.Unit == DimensionUnit.Degree);
+
+        // The angle defaults to 15°; an end as wide as the tab is square.
+        Assert.Equal(m.Pin("6").ContactArea, (p with { TabEndWidth = 6.50 }).Build().Pin("6").ContactArea, 9);
+        Assert.Equal(square.Pin("6").ContactArea, (p with { TabEndWidth = p.TabWidth }).Build().Pin("6").ContactArea, 9);
+
+        Assert.Throws<ArgumentException>(() => (p with { TabEndWidth = 8.5 }).Build());                          // wider than the tab
+        Assert.ThrowsAny<ArgumentException>(() => (p with { TabEndWidth = 0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TabChamferAngle = 15 }).Build());                       // no end width
+        Assert.Throws<ArgumentException>(() => (p with { TabEndWidth = 6.5, TabChamferAngle = 70 }).Build());   // runs back past L3
+        Assert.Throws<ArgumentException>(() => (p with { TabEndWidth = 6.5, TabChamferAngle = 0 }).Build());
+    }
+
+    [Fact]
     public void Power_tab_packages_reject_leads_with_no_room_for_their_feet()
     {
         Assert.Throws<ArgumentException>(() => (PowerTabPackage.Dpak() with { H = 8.0 }).Build());

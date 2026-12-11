@@ -197,6 +197,21 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel ChamferedTabD2pak()
+    {
+        // example: ChamferedTabD2pak
+        // A five-lead D2PAK whose 8.0 wide tab narrows at 15 degrees to a 6.50 end, as on LTC's
+        // DD-Pak drawings.
+        PowerTabPackage ddpak = PowerTabPackage.D2pak(5) with
+        {
+            TabEndWidth = 6.50,
+            TabChamferAngle = 15,
+        };
+        ComponentModel model = ddpak.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel CentreTerminalCapacitor()
     {
         // example: CentreTerminalCapacitor

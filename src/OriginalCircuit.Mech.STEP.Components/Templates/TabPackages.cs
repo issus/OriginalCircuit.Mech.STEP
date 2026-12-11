@@ -273,6 +273,18 @@ public sealed record PowerTabPackage : PackageTemplate
     /// <summary>D1: the length of the tab's exposed underside, from its end inwards.</summary>
     public Dim? TabLength { get; init; }
 
+    /// <summary>
+    /// The width of the tab's outer end (default <see cref="TabWidth"/>: square). Narrower, the
+    /// tab's outer corners are chamfered in to it, at <see cref="TabChamferAngle"/>.
+    /// </summary>
+    public Dim? TabEndWidth { get; init; }
+
+    /// <summary>
+    /// The angle, degrees, between each of the tab's corner chamfers and its end (default 15, with
+    /// <see cref="TabEndWidth"/>): each runs back (b3 − end width) / 2 · tan(angle) from the end.
+    /// </summary>
+    public Dim? TabChamferAngle { get; init; }
+
     /// <summary>The number of lead places.</summary>
     public int Leads { get; init; } = 3;
 
@@ -331,7 +343,40 @@ public sealed record PowerTabPackage : PackageTemplate
         double inset = Math.Min(0.2, d / 10);
 
         // The tab lies on the seating plane, set into the body's underside and out of its right side.
-        Solid tab = Primitives.Box(new Vec3(xEnd - d1, -b3 / 2, 0), new Vec3(xEnd, b3 / 2, c2), name: "tab");
+        // Its outer corners may be chamfered in to a narrower end, outside the body.
+        double endWidth = b3;
+        if (TabEndWidth is Dim givenEnd)
+        {
+            endWidth = ctx.Positive("tab end width", givenEnd);
+            if (endWidth > b3)
+            {
+                throw new ArgumentException($"{Kind}: the tab's end ({endWidth}) must be no wider than the tab (b3 {b3}).");
+            }
+        }
+        else if (TabChamferAngle is not null)
+        {
+            throw new ArgumentException($"{Kind}: give the tab's end width with its chamfer angle.");
+        }
+
+        Solid tab;
+        if (endWidth < b3)
+        {
+            double angle = ctx.Use("tab chamfer angle", TabChamferAngle, 15, "typical tab chamfer", DimensionUnit.Degree);
+            double run = (b3 - endWidth) / 2 * Math.Tan(angle * Math.PI / 180);
+            if (!(angle > 0) || !(angle < 90) || !(run <= l3 + 1e-9))
+            {
+                throw new ArgumentException($"{Kind}: the tab's chamfers ({angle}° to its end) must lie between 0° and 90° and run back ({run:0.###}) no further than the tab stands out (L3 {l3}).");
+            }
+
+            double hb = b3 / 2, he = endWidth / 2;
+            Profile outline = Profile.Polygon([new(xEnd - d1, -hb), new(xEnd - run, -hb), new(xEnd, -he), new(xEnd, he), new(xEnd - run, hb), new(xEnd - d1, hb)]);
+            tab = Feature.Extrude(outline, Workplane.XY, c2, new ExtrudeOptions(Name: "tab"));
+        }
+        else
+        {
+            tab = Primitives.Box(new Vec3(xEnd - d1, -b3 / 2, 0), new Vec3(xEnd, b3 / 2, c2), name: "tab");
+        }
+
         Solid body = Shapes.Moulded(ctx, Profile.Rect(d, e), 0, a, exit, draft, topRound, 0).Subtract(tab);
 
         Solid lead = Shapes.GullWingLead(ctx, (d / 2) - inset, d / 2, exit, -xTip, c, b, bend, l);
