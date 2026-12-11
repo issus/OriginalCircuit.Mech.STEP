@@ -71,7 +71,9 @@ left to right. Each pad can have:
 - `Corners`: shaped corners, each a `LandCorner(corner, shape, size)`. The corner is a
   `PackageCorner` (`TopLeft` is −X, +Y). The shape is `LandCornerShape.Chamfer` (bevelled `size`
   along each side), `Round` (radius `size`) or `Notch` (a quarter circle of radius `size`,
-  centred on the corner, cut out).
+  centred on the corner, cut out). A chamfer whose legs differ takes `SizeY` for its leg along
+  Y, `size` then being its leg along X: `new LandCorner(PackageCorner.BottomRight,
+  LandCornerShape.Chamfer, 0.14) { SizeY = 0.08 }`.
 - `Rotation`: degrees anticlockwise about the pad's centre, seen from above. 45 turns a square
   pad into a diamond. `Width`, `Length` and `Corners` describe the pad before it is turned.
 - `Joins`: the terminals, by number, that are one piece of lead frame with the pad, such as a
@@ -398,7 +400,8 @@ ComponentModel model = son.Build();
 - A pad tab with no size, past the body's edge (less any pull-back), or not meeting the pad or
   an earlier tab. The tabs are part of the pad, so the pad's clearance checks include them.
 - A corner shaped twice, or a chamfer or notch as large as the shorter side, or a round as
-  large as half of it. A `CornerChamfer` as large as the terminal's width or length, or given
+  large as half of it. A chamfer with a `SizeY` whose legs are not under the width (X) and the
+  length (Y), or a `SizeY` on a round or a notch. A `CornerChamfer` as large as the terminal's width or length, or given
   with `Terminals` or `RoundedTerminals`.
 - A wettable flank with pulled-back terminals, a step height that is not under A3, a step as
   deep as a terminal is long, or a step height given without its depth.

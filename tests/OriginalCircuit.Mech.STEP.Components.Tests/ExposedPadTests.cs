@@ -211,6 +211,39 @@ public sealed class ExposedPadTests
         ],
     };
 
+    [Fact]
+    public void A_chamfer_can_take_a_different_leg_along_y()
+    {
+        // Toshiba's DFN4D: each terminal's inner corner cut 0.14 along X by 0.08 along Y. Here the
+        // X2SON's four terminals, each cut at a different corner, to check every orientation.
+        FlatNoLead son = Son();
+        PackageCorner[] at = [PackageCorner.BottomRight, PackageCorner.TopRight, PackageCorner.TopLeft, PackageCorner.BottomLeft];
+        FlatNoLead cut = son with
+        {
+            Terminals = [.. son.Terminals!.Select((t, i) => t with { Corners = [new(at[i], LandCornerShape.Chamfer, 0.14) { SizeY = 0.08 }] })],
+        };
+        ComponentModel m = Checks.AssertClean(cut.Build());
+        for (int i = 0; i < 4; i++)
+        {
+            FlatNoLeadTerminal t = cut.Terminals![i];
+            Terminal pin = m.Pin($"{i + 1}");
+            Assert.Equal((0.27 * 0.25) - (0.14 * 0.08 / 2), pin.ContactArea, 9);
+
+            // The cut corner's two ends: 0.14 in from it along X, 0.08 along Y.
+            double sx = at[i] is PackageCorner.TopRight or PackageCorner.BottomRight ? 1 : -1, sy = at[i] is PackageCorner.TopLeft or PackageCorner.TopRight ? 1 : -1;
+            var corner = new Vec2(t.X + (sx * t.Width / 2), t.Y + (sy * t.Length / 2));
+            IReadOnlyList<Vec2> outline = Assert.Single(pin.SeatingContact);
+            Assert.Contains(outline, v => v.DistanceTo(new Vec2(corner.X - (sx * 0.14), corner.Y)) < 1e-9);
+            Assert.Contains(outline, v => v.DistanceTo(new Vec2(corner.X, corner.Y - (sy * 0.08))) < 1e-9);
+        }
+
+        // Only a chamfer takes a second leg, and each leg must be under its side.
+        LandCorner round = new(PackageCorner.TopLeft, LandCornerShape.Round, 0.05) { SizeY = 0.04 };
+        Assert.Throws<ArgumentException>(() => (son with { Terminals = [son.Terminals![0] with { Corners = [round] }, .. son.Terminals.Skip(1)] }).Build());
+        LandCorner deep = new(PackageCorner.TopLeft, LandCornerShape.Chamfer, 0.14) { SizeY = 0.25 };
+        Assert.Throws<ArgumentException>(() => (son with { Terminals = [son.Terminals![0] with { Corners = [deep] }, .. son.Terminals.Skip(1)] }).Build());
+    }
+
     /// <summary>The X2SON-4 of the documentation, at its nominal sizes.</summary>
     private static FlatNoLead Son() => new()
     {
