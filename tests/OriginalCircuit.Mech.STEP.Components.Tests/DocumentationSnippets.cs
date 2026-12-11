@@ -237,6 +237,22 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel WidePlateD2pak()
+    {
+        // example: WidePlateD2pak
+        // A five-lead D2PAK whose tab plate is 9.80 wide out of the body, as on TI's KTT, but whose
+        // underside shows only 6.22 wide under it: the moulding covers the rest.
+        PowerTabPackage ktt = PowerTabPackage.D2pak(5) with
+        {
+            TabWidth = 6.22,
+            TabPlateWidth = 9.80,
+            TabLength = 7.00,
+        };
+        ComponentModel model = ktt.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel CentreTerminalCapacitor()
     {
         // example: CentreTerminalCapacitor

@@ -274,10 +274,17 @@ public sealed record PowerTabPackage : PackageTemplate
     public Dim? TabLength { get; init; }
 
     /// <summary>
-    /// The width of the tab's outer end (default <see cref="TabWidth"/>: square). Narrower, the
-    /// tab's outer corners are chamfered in to it, at <see cref="TabChamferAngle"/>.
+    /// The width of the tab's outer end (default the tab's width, <see cref="TabPlateWidth"/>:
+    /// square). Narrower, the tab's outer corners are chamfered in to it, at <see cref="TabChamferAngle"/>.
     /// </summary>
     public Dim? TabEndWidth { get; init; }
+
+    /// <summary>
+    /// The tab plate's width, out of the body and under it, where it is wider than its exposed
+    /// underside (<see cref="TabWidth"/>, the default): under the body, the moulding covers the
+    /// plate's underside beyond b3. No wider than E.
+    /// </summary>
+    public Dim? TabPlateWidth { get; init; }
 
     /// <summary>
     /// The angle, degrees, between each of the tab's corner chamfers and its end (default 15, with
@@ -343,14 +350,21 @@ public sealed record PowerTabPackage : PackageTemplate
         double inset = Math.Min(0.2, d / 10);
 
         // The tab lies on the seating plane, set into the body's underside and out of its right side.
-        // Its outer corners may be chamfered in to a narrower end, outside the body.
-        double endWidth = b3;
+        // Its outer corners may be chamfered in to a narrower end, outside the body. The plate may
+        // be wider than its exposed underside, the moulding covering the rest underneath.
+        double plate = TabPlateWidth is Dim givenPlate ? ctx.Positive("tab plate width", givenPlate) : b3;
+        if (plate < b3 || plate > e)
+        {
+            throw new ArgumentException($"{Kind}: the tab plate ({plate}) must be at least as wide as its exposed underside (b3 {b3}) and no wider than the body (E {e}).");
+        }
+
+        double endWidth = plate;
         if (TabEndWidth is Dim givenEnd)
         {
             endWidth = ctx.Positive("tab end width", givenEnd);
-            if (endWidth > b3)
+            if (endWidth > plate)
             {
-                throw new ArgumentException($"{Kind}: the tab's end ({endWidth}) must be no wider than the tab (b3 {b3}).");
+                throw new ArgumentException($"{Kind}: the tab's end ({endWidth}) must be no wider than the tab ({plate}).");
             }
         }
         else if (TabChamferAngle is not null)
@@ -359,22 +373,34 @@ public sealed record PowerTabPackage : PackageTemplate
         }
 
         Solid tab;
-        if (endWidth < b3)
+        if (endWidth < plate)
         {
             double angle = ctx.Use("tab chamfer angle", TabChamferAngle, 15, "typical tab chamfer", DimensionUnit.Degree);
-            double run = (b3 - endWidth) / 2 * Math.Tan(angle * Math.PI / 180);
+            double run = (plate - endWidth) / 2 * Math.Tan(angle * Math.PI / 180);
             if (!(angle > 0) || !(angle < 90) || !(run <= l3 + 1e-9))
             {
                 throw new ArgumentException($"{Kind}: the tab's chamfers ({angle}° to its end) must lie between 0° and 90° and run back ({run:0.###}) no further than the tab stands out (L3 {l3}).");
             }
 
-            double hb = b3 / 2, he = endWidth / 2;
+            double hb = plate / 2, he = endWidth / 2;
             Profile outline = Profile.Polygon([new(xEnd - d1, -hb), new(xEnd - run, -hb), new(xEnd, -he), new(xEnd, he), new(xEnd - run, hb), new(xEnd - d1, hb)]);
             tab = Feature.Extrude(outline, Workplane.XY, c2, new ExtrudeOptions(Name: "tab"));
         }
         else
         {
-            tab = Primitives.Box(new Vec3(xEnd - d1, -b3 / 2, 0), new Vec3(xEnd, b3 / 2, c2), name: "tab");
+            tab = Primitives.Box(new Vec3(xEnd - d1, -plate / 2, 0), new Vec3(xEnd, plate / 2, c2), name: "tab");
+        }
+
+        if (plate > b3)
+        {
+            // Under the body the plate's sides beyond b3 are stepped up half its thickness, so the
+            // moulding fills under them and only b3 shows; out of the body it is full thickness.
+            const double Over = 0.05;
+            foreach (double side in (ReadOnlySpan<double>)[-1, 1])
+            {
+                double y0 = side * (b3 / 2), y1 = side * ((plate / 2) + Over);
+                tab = tab.Subtract(Primitives.Box(new Vec3(xEnd - d1 - Over, Math.Min(y0, y1), -Over), new Vec3(d / 2, Math.Max(y0, y1), c2 / 2), name: "tab step"));
+            }
         }
 
         Solid body = Shapes.Moulded(ctx, Profile.Rect(d, e), 0, a, exit, draft, topRound, 0).Subtract(tab);
