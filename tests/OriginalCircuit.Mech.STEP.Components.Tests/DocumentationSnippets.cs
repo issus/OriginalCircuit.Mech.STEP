@@ -212,6 +212,16 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel To92Straight()
+    {
+        // example: To92Straight
+        // A TO-92 regulator (a UA78L05 in TI's LP package) with straight leads, resting on the board.
+        To92 to92 = To92.Standard();
+        ComponentModel model = to92.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel CentreTerminalCapacitor()
     {
         // example: CentreTerminalCapacitor
