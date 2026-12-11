@@ -90,6 +90,8 @@ and is copper-coloured.
 | `Pitch` | e | Ball pitch between columns, and between rows unless `RowPitch` is given | Required for a grid |
 | `RowPitch` | | Pitch between rows (Y), where it differs | `Pitch` |
 | `D1`, `E1` | D1, E1 | Spans between the outer rows' and columns' centres. Checked against the grid. | Not checked |
+| `FirstColumnOffset` | F (ST) | From the body's −X edge to column 1's centre, for a grid off the body's centre | Centred |
+| `FirstRowOffset` | G (ST) | From the body's +Y edge to row A's centre, for a grid off the body's centre | Centred |
 | `Rings` | | How many outer rings are populated | All |
 | `Staggered` | | Populate alternate places only, chequerboard fashion, A1 included. Give the grid at the stagger's half pitch. | `false` |
 | `Populate` | | Balls put back after `Rings` and `Staggered`: names (`"H8"`) or blocks between two corners (`"H8:N14"`) | None |
@@ -381,6 +383,26 @@ ComponentModel model = bga.Build();
 Pillars are checked as squares: two overlap when they are closer than b apart along both X and
 Y, and a pillar must clear the A1 corner chamfer with its corner, not just its width.
 
+## A grid off the body's centre
+
+Some drawings place the grid a little off the body's centre and dimension it from the edges. ST
+gives F, from the body's edge to the first column's centre, and G, to row A's. Set
+`FirstColumnOffset` and `FirstRowOffset` to them. The body stays centred on the origin and the
+balls move. Each offset is optional: a grid centred along one axis needs only the other. Every
+ball must still lie inside the body.
+
+<!-- example: OffsetGridWlcsp -->
+```csharp
+// A 2.0 x 2.0 WLCSP whose 4 x 4 grid sits off the die's centre, placed as ST draws it:
+// column 1 is 0.43 in from the left edge (F) and row A 0.37 down from the top (G).
+Bga wlcsp = Bga.Wlcsp(4, 4, 0.40, 2.0, 2.0) with
+{
+    FirstColumnOffset = 0.43,
+    FirstRowOffset = 0.37,
+};
+ComponentModel model = wlcsp.Build();
+```
+
 ## Explicit balls
 
 <!-- example: BgaExplicitBalls -->
@@ -404,7 +426,9 @@ ComponentModel model = bga.Build();
   and `Omit`.
 - A1 not less than b (the ball would not reach the body), or A1 + A2 over A.
 - A pillar corner radius below 0 or over half the side, or given for balls.
-- Balls that overlap, lie outside the body, cut into the A1 corner chamfer, or share a name.
+- Balls that overlap, lie outside the body (a grid offset included), cut into the A1 corner
+  chamfer, or share a name.
+- Grid offsets given with explicit `Balls`.
 - An `Omit` or `Populate` entry that is not a ball or a block of the grid, such as `"E1"` in a
   four-row grid or `"I3"`.
 - D1 or E1 that does not match the grid's span.
@@ -416,8 +440,6 @@ ComponentModel model = bga.Build();
 
 ## Not yet inputtable
 
-- The grid is centred on the body. An array offset from the centre needs an explicit `Balls`
-  list.
 - All balls have the same diameter, and every terminal is a ball or every one a pillar.
 - The cap, lid or die is centred on the substrate. A lid is a plain plate, without the
   stepped flange of some heat spreaders.

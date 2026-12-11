@@ -157,6 +157,31 @@ public sealed class BgaTests
     }
 
     [Fact]
+    public void A_grid_can_sit_off_the_body_centre()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.OffsetGridWlcsp());
+        Checks.AssertFillsEnvelope(m);
+
+        // The body stays centred; column 1 is 0.43 in from −X and row A 0.37 down from +Y.
+        Box3 die = m.Body("die").Bounds;
+        Assert.Equal(-1.0, die.Min.X, 12);
+        Assert.Equal(1.0, die.Max.Y, 12);
+        Checks.AssertPinAt(m, "A1", -1.0 + 0.43, 1.0 - 0.37, 1e-9);
+        Checks.AssertPinAt(m, "D4", -1.0 + 0.43 + 1.2, 1.0 - 0.37 - 1.2, 1e-9);
+
+        // One offset alone moves only its own axis; a centred one matches no offset.
+        Bga p = Bga.Wlcsp(4, 4, 0.40, 2.0, 2.0);
+        Checks.AssertPinAt(Checks.AssertClean((p with { FirstColumnOffset = 0.43 }).Build(), export: false), "A1", -0.57, 0.6, 1e-9);
+        ComponentModel centred = p.Build(), placed = (p with { FirstColumnOffset = 0.4, FirstRowOffset = 0.4 }).Build();
+        Assert.All(centred.Terminals, t => Assert.True(t.Position.DistanceTo(placed.Pin(t.Name).Position) < 1e-12));
+
+        // Balls must stay inside the body, and the offsets apply only to a grid.
+        Assert.Throws<ArgumentException>(() => (p with { FirstColumnOffset = 0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FirstRowOffset = 0.75 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Rows = 0, Columns = 0, Balls = [new("1", 0, 0)], FirstRowOffset = 0.4 }).Build());
+    }
+
+    [Fact]
     public void Explicit_balls_go_where_they_are_put()
     {
         var p = new Bga
