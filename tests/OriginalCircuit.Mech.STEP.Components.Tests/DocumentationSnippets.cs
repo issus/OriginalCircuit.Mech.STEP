@@ -222,6 +222,21 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel OffsetGridWlcsp()
+    {
+        // example: OffsetGridWlcsp
+        // A 2.0 x 2.0 WLCSP whose 4 x 4 grid sits off the die's centre, placed as ST draws it:
+        // column 1 is 0.43 in from the left edge (F) and row A 0.37 down from the top (G).
+        Bga wlcsp = Bga.Wlcsp(4, 4, 0.40, 2.0, 2.0) with
+        {
+            FirstColumnOffset = 0.43,
+            FirstRowOffset = 0.37,
+        };
+        ComponentModel model = wlcsp.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel CentreTerminalCapacitor()
     {
         // example: CentreTerminalCapacitor

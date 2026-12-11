@@ -125,6 +125,18 @@ public sealed record Bga : PackageTemplate
     /// <summary>E1: the span between the outer columns' centres, checked against (Columns − 1) × the pitch.</summary>
     public Dim? E1 { get; init; }
 
+    /// <summary>
+    /// The distance from the body's −X edge to column 1's centre (ST's F), where the grid is off
+    /// the body's centre (default centred). The body stays centred on the origin; the balls move.
+    /// </summary>
+    public Dim? FirstColumnOffset { get; init; }
+
+    /// <summary>
+    /// The distance from the body's +Y edge to row A's centre (ST's G), where the grid is off the
+    /// body's centre (default centred). The body stays centred on the origin; the balls move.
+    /// </summary>
+    public Dim? FirstRowOffset { get; init; }
+
     /// <summary>How many outer rings of the grid are populated (default all).</summary>
     public int? Rings { get; init; }
 
@@ -211,7 +223,12 @@ public sealed record Bga : PackageTemplate
 
         // The balls: spheres of diameter b on the seating plane, cut by their pads at A1. Pillars:
         // rounded squares b on a side, from the seating plane up to the body at A1.
-        List<(string Name, double X, double Y)> layout = Balls is { Count: > 0 } given ? [.. given.Select(x => (x.Name, x.X, x.Y))] : Grid(ctx, kind);
+        if (Balls is { Count: > 0 } && (FirstColumnOffset is not null || FirstRowOffset is not null))
+        {
+            throw new ArgumentException($"{kind}: the grid's offsets do not apply to balls placed one by one.");
+        }
+
+        List<(string Name, double X, double Y)> layout = Balls is { Count: > 0 } given ? [.. given.Select(x => (x.Name, x.X, x.Y))] : Grid(ctx, kind, hx, hy);
         Solid ball;
         double planR = b / 2;
         if (pillar)
@@ -380,7 +397,7 @@ public sealed record Bga : PackageTemplate
     private static double Inset(double small) => Math.Round(Math.Clamp(0.06 * small, 0.5, 3.0) * 10) / 10;
 
     /// <summary>The populated places of the grid, in row order, with their centres.</summary>
-    private List<(string, double, double)> Grid(BuildContext ctx, string kind)
+    private List<(string, double, double)> Grid(BuildContext ctx, string kind, double hx, double hy)
     {
         if (Rows < 1 || Columns < 1)
         {
@@ -426,6 +443,9 @@ public sealed record Bga : PackageTemplate
             }
         }
 
+        // Centred, unless F or G places column 1 or row A from the body's edge.
+        double? x1 = FirstColumnOffset is Dim f ? -hx + ctx.Use("first column offset", f) : null;
+        double? yA = FirstRowOffset is Dim g ? hy - ctx.Use("first row offset", g) : null;
         var balls = new List<(string, double, double)>();
         for (int i = 0; i < Rows; i++)
         {
@@ -433,7 +453,7 @@ public sealed record Bga : PackageTemplate
             {
                 if (keep[i, j])
                 {
-                    balls.Add((Shapes.GridName(i, j), (j - ((Columns - 1) / 2.0)) * ex, (((Rows - 1) / 2.0) - i) * ey));
+                    balls.Add((Shapes.GridName(i, j), x1 is double x ? x + (j * ex) : (j - ((Columns - 1) / 2.0)) * ex, yA is double y ? y - (i * ey) : (((Rows - 1) / 2.0) - i) * ey));
                 }
             }
         }
