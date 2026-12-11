@@ -194,4 +194,50 @@ public sealed class WoundPackageTests
         Assert.Contains(flange.Faces, f => f.Surface is TorusGeom);
         Assert.True(m.Pin("1").Position.X < 0 && m.Pin("2").Position.X > 0);
     }
+
+    [Fact]
+    public void Semi_shielded_drums_fill_their_waist_with_resin_and_carry_flat_terminals_underneath()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.SemiShieldedInductor());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(["core", "resin", "pin1", "pin2"], m.Part.Bodies.Select(x => x.Name));
+
+        // The terminals: the underside from each end in by 1.75 (2.5 apart), across the whole width
+        // where the rounded corners allow, notched in the middle of the end.
+        Terminal pin2 = m.Pin("2");
+        Assert.Equal(1.25, pin2.ContactBounds.Min.X, 9);
+        Assert.Equal(3.0, pin2.ContactBounds.Max.X, 9);
+        Assert.Equal(-3.0, pin2.ContactBounds.Min.Y, 9);
+        Assert.Equal(pin2.ContactArea, m.Pin("1").ContactArea, 9);
+        Assert.Equal(0.10, m.Body("pin2").Bounds.Max.Z, 12);
+
+        // The resin between the flanges, 0.35 inside them; the corners cut by the 3.4 circle.
+        Box3 resin = m.Body("resin").Bounds;
+        Assert.Equal(1.35, resin.Min.Z, 9);
+        Assert.Equal(4.5 - 0.99, resin.Max.Z, 9);
+        Assert.Equal(3.0 - 0.35, resin.Max.X, 9);
+        Assert.Contains(m.Body("core").Faces, f => f.Surface is CylinderGeom c && Math.Abs(c.Radius - 3.4) < 1e-9);
+        // The wire slots: 1.4 wide and 0.3 deep in each terminal side, through both flanges.
+        Assert.Contains(m.Body("core").Faces, f => f.Surface is PlaneGeom pl && Math.Abs(Math.Abs(pl.Frame.Z.X) - 1) < 1e-9 && Math.Abs(pl.Frame.Origin.X - 2.7) < 1e-9);
+        Assert.Contains(m.Body("core").Faces, f => f.Surface is PlaneGeom pl && Math.Abs(Math.Abs(pl.Frame.Z.X) - 1) < 1e-9 && Math.Abs(pl.Frame.Origin.X + 2.7) < 1e-9);
+        Assert.Equal((1.75 * 6.0) - (0.3 * 1.4), pin2.ContactArea + CornerLoss(), 2);   // the contact outline is meshed
+
+        // The rounded corners take the region of the 3 × 3 quadrant beyond the 3.4 circle, both corners of each end.
+        static double CornerLoss()
+        {
+            double f = Math.Sqrt((3.4 * 3.4) - 9), a = 3.4;
+            double sector = 0.5 * a * a * (Math.Atan2(3, f) - Math.Atan2(f, 3));
+            double inside = (3 * 3) - (2 * 0.5 * 3 * f) - sector;   // the square corner region outside the circle
+            return 2 * inside;
+        }
+
+        // From the preset, and what cannot be made.
+        WireWoundInductor p = WireWoundInductor.SemiShieldedDrum(6.0, 4.5);
+        Checks.AssertClean(p.Build(), export: false);
+        Assert.Throws<ArgumentException>(() => (p with { FlangeRadius = 2.9 }).Build());      // inside the sides
+        Assert.Throws<ArgumentException>(() => (p with { FlangeRadius = 4.3 }).Build());      // past the corners
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 2.5, TopFlangeHeight = 2.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { WireNotchWidth = 1.4, WireNotchDepth = 1.6 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { WireNotchDepth = 0.3 }).Build());
+    }
 }
