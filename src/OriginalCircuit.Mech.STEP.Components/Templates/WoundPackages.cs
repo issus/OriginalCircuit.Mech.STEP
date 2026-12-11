@@ -275,16 +275,24 @@ public enum InductorStyle
 
     /// <summary>An unshielded drum core: a square base plate, the copper winding, and a round top flange.</summary>
     Unshielded,
+
+    /// <summary>
+    /// A semi-shielded drum core (Bourns SRN and its like): two ferrite flanges, L × W with their
+    /// corners rounded off, the waist between them filled with magnetic resin, and flat terminals
+    /// on the underside only.
+    /// </summary>
+    SemiShielded,
 }
 
 /// <summary>
 /// SMD wire-wound power inductors, L × W × H, with a terminal under each end (pin 1 on the
-/// left): shielded (a ferrite block whose terminals run up its end faces) or unshielded (a drum
-/// core: square base plate, exposed copper winding, round top flange).
+/// left): shielded (a ferrite block whose terminals run up its end faces), unshielded (a drum
+/// core: square base plate, exposed copper winding, round top flange) or semi-shielded (a drum
+/// core whose waist is filled with magnetic resin, flat terminals underneath).
 /// </summary>
 public sealed record WireWoundInductor : PackageTemplate
 {
-    /// <summary>Shielded or unshielded.</summary>
+    /// <summary>Shielded, unshielded or semi-shielded.</summary>
     public InductorStyle Style { get; init; } = InductorStyle.Shielded;
 
     /// <inheritdoc/>
@@ -314,8 +322,27 @@ public sealed record WireWoundInductor : PackageTemplate
     /// <summary>The chamfer on the body's (or base plate's) vertical corners.</summary>
     public Dim? CornerChamfer { get; init; }
 
-    /// <summary>An unshielded inductor's base plate height.</summary>
+    /// <summary>An unshielded inductor's base plate height, or a semi-shielded one's bottom flange height.</summary>
     public Dim? BaseHeight { get; init; }
+
+    /// <summary>A semi-shielded inductor's top flange height (default 0.22 H).</summary>
+    public Dim? TopFlangeHeight { get; init; }
+
+    /// <summary>
+    /// A semi-shielded inductor: the radius of the circle about the centre that rounds off the
+    /// flanges' corners (between half the longer side and half the diagonal; default 0.8 of half
+    /// the diagonal, at least 1.05 × half the longer side).
+    /// </summary>
+    public Dim? FlangeRadius { get; init; }
+
+    /// <summary>A semi-shielded inductor: how far the resin-filled waist is inset from the flanges' edges (default 0.06 × the smaller side).</summary>
+    public Dim? WaistInset { get; init; }
+
+    /// <summary>A semi-shielded inductor: the width of the slot in the middle of each terminal side, through both flanges, where the wire leaves (default none).</summary>
+    public Dim? WireNotchWidth { get; init; }
+
+    /// <summary>A semi-shielded inductor: the slot's depth in from the side (with <see cref="WireNotchWidth"/>; default min(0.3, 0.4 × half its width)).</summary>
+    public Dim? WireNotchDepth { get; init; }
 
     /// <summary>An unshielded inductor's top flange diameter.</summary>
     public Dim? FlangeDiameter { get; init; }
@@ -331,13 +358,18 @@ public sealed record WireWoundInductor : PackageTemplate
         double l = ctx.Positive("L", L), w = ctx.Positive("W", W), h = ctx.Positive("H", H);
         double b = ctx.Positive("terminal width", TerminalWidth), tl = ctx.Positive("terminal length", TerminalLength);
         double t = ctx.Use("terminal thickness", TerminalThickness, 0.10, "typical terminal strip");
+        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"INDM{Math.Round(l * 100):0}X{Math.Round(w * 100):0}X{Math.Round(h * 100):0}");
+        if (Style == InductorStyle.SemiShielded)
+        {
+            return SemiShielded(ctx, name, l, w, h, b, tl, t);
+        }
+
         double k = ctx.Use("corner chamfer", CornerChamfer, 0.1 * Math.Min(l, w), "10 % of the smaller side");
         if (!(b < w - (2 * k)) || !(tl < l / 2))
         {
             throw new ArgumentException("INDM: the terminals must fit within the body's flat end faces and less than half its length.");
         }
 
-        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"INDM{Math.Round(l * 100):0}X{Math.Round(w * 100):0}X{Math.Round(h * 100):0}");
         Profile outline = Profile.ChamferedRect(l, w, k);
         double rise = Style == InductorStyle.Shielded ? ctx.Use("terminal height", TerminalHeight, 0.35 * h, "a third of the way up the ends") : 0;
         double base_ = Style == InductorStyle.Unshielded ? ctx.Use("base height", BaseHeight, 0.2 * h, "a fifth of the height") : h;
@@ -380,6 +412,99 @@ public sealed record WireWoundInductor : PackageTemplate
         part = part.Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
         return new PackageBuild(part, Envelope.Centred(l, w, h), [new("1", "pin1"), new("2", "pin2")]);
     }
+
+    /// <summary>
+    /// A semi-shielded drum: two ferrite flanges, their corners rounded off by a circle about the
+    /// centre and (optionally) slotted where the wire leaves, joined by a hidden core; the waist
+    /// between them filled with resin, inset from their edges; and a flat terminal under each end,
+    /// <paramref name="tl"/> in from it and <paramref name="b"/> wide, set flush into the bottom flange.
+    /// </summary>
+    private PackageBuild SemiShielded(BuildContext ctx, string name, double l, double w, double h, double b, double tl, double t)
+    {
+        double hx = l / 2, hy = w / 2, diagonal = Math.Sqrt((hx * hx) + (hy * hy));
+        double bottom = ctx.Use("base height", BaseHeight, 0.30 * h, "the bottom flange 30 % of the height");
+        double topH = ctx.Use("top flange height", TopFlangeHeight, 0.22 * h, "the top flange 22 % of the height");
+        double radius = ctx.Use("flange radius", FlangeRadius, Math.Max(0.8 * diagonal, 1.05 * Math.Max(hx, hy)), "corners well rounded");
+        double inset = ctx.Use("waist inset", WaistInset, 0.06 * Math.Min(l, w), "the resin just inside the flanges");
+        double round = ctx.Use("top round", TopRound, Math.Min(0.2, 0.04 * Math.Min(Math.Min(l, w), h)), "proportional to the body");
+        if (!(bottom > t) || !(topH > 0) || !(bottom + topH < h) || !(radius > Math.Max(hx, hy)) || !(radius < diagonal))
+        {
+            throw new ArgumentException($"INDM: the flanges ({bottom} and {topH}) must leave a waist in the height ({h}), the bottom one thicker than the terminals ({t}), and the corner radius ({radius}) must lie between half the longer side ({Math.Max(hx, hy)}) and half the diagonal ({diagonal:0.###}).");
+        }
+
+        if (!(inset >= 0) || !(inset < Math.Min(hx, hy) / 2) || !(b <= w) || !(tl < hx) || round < 0 || !(round < topH))
+        {
+            throw new ArgumentException($"INDM: the waist inset ({inset}) must be under a quarter of the smaller side, the terminals ({b} × {tl}) no wider than the body and shorter than half of it, and the top round ({round}) under the top flange.");
+        }
+
+        // The flange: the rectangle with its corners cut by the circle, and the wire notches.
+        double fy = Math.Sqrt((radius * radius) - (hx * hx));
+        Profile Rounded(double ax, double ay, double r) => Profile.Begin(new Vec2(ax, -Math.Sqrt((r * r) - (ax * ax))))
+            .LineTo(new Vec2(ax, Math.Sqrt((r * r) - (ax * ax)))).ArcTo(new Vec2(Math.Sqrt((r * r) - (ay * ay)), ay), Vec2.Zero)
+            .LineTo(new Vec2(-Math.Sqrt((r * r) - (ay * ay)), ay)).ArcTo(new Vec2(-ax, Math.Sqrt((r * r) - (ax * ax))), Vec2.Zero)
+            .LineTo(new Vec2(-ax, -Math.Sqrt((r * r) - (ax * ax)))).ArcTo(new Vec2(-Math.Sqrt((r * r) - (ay * ay)), -ay), Vec2.Zero)
+            .LineTo(new Vec2(Math.Sqrt((r * r) - (ay * ay)), -ay)).ArcTo(new Vec2(ax, -Math.Sqrt((r * r) - (ax * ax))), Vec2.Zero).Close();
+        // The waist follows the flange in by the inset, unless that leaves its corners square.
+        double wx = hx - inset, wy = hy - inset, wr = radius - inset;
+        Profile flange = Rounded(hx, hy, radius), waist = wr * wr < (wx * wx) + (wy * wy) ? Rounded(wx, wy, wr) : Profile.Rect(2 * wx, 2 * wy);
+        var notches = new List<Profile>();
+        if (WireNotchWidth is Dim notchWidth)
+        {
+            // A slot square into the side, half the width each way of the centre line.
+            double half = ctx.Positive("wire notch width", notchWidth) / 2;
+            double depth = WireNotchDepth is Dim nd ? ctx.Positive("wire notch depth", nd) : ctx.Use("wire notch depth", null, Math.Min(0.3, 0.4 * half), "a shallow notch");
+            if (!(half < fy) || !(depth < tl) || !(depth < hx / 2))
+            {
+                throw new ArgumentException($"INDM: the wire notch ({2 * half} wide, {depth} deep) must lie within the flat of the terminal side ({2 * fy:0.###}) and be shallower than the terminals ({tl}).");
+            }
+
+            const double Over = 0.1;
+            notches.Add(Profile.Rect(depth + Over, 2 * half, new Vec2(hx - ((depth - Over) / 2), 0)));
+            notches.Add(Profile.Rect(depth + Over, 2 * half, new Vec2(-(hx - ((depth - Over) / 2)), 0)));
+            flange = notches.Aggregate(flange, (x, cut) => x.Subtract(cut));
+            if (depth > inset)
+            {
+                waist = notches.Aggregate(waist, (x, cut) => x.Subtract(cut));
+            }
+        }
+        else if (WireNotchDepth is not null)
+        {
+            throw new ArgumentException("INDM: give the wire notch's width with its depth.");
+        }
+
+        double waistH = h - topH - bottom;
+        Solid lower = Feature.Extrude(flange, Workplane.XY, bottom, new ExtrudeOptions(Name: "bottom flange"));
+        Solid upper = Feature.Extrude(flange, Workplane.XY.Offset(h - topH), topH, new ExtrudeOptions(Name: "top flange"));
+        upper = Shapes.Round(ctx, upper, Edges.Of(Faces.Of("top flange").Role(FaceRole.EndCap)), round, "top round");
+
+        // The drum's core joins the flanges inside the resin, so the ferrite is one piece.
+        double coreR = 0.5 * (Math.Min(hx, hy) - inset);
+        Profile coreCircle = Profile.Circle(coreR);
+        Solid core = lower.Union(Feature.Extrude(coreCircle, Workplane.XY.Offset(bottom), waistH, new ExtrudeOptions(Name: "core"))).Union(upper);
+
+        Solid resin = Feature.Extrude(waist.Subtract(coreCircle), Workplane.XY.Offset(bottom), waistH, new ExtrudeOptions(Name: "resin"));
+
+        // The terminals: the flange's underside from each end in by tl, b wide, set flush into it.
+        Profile right = Profile.Rect(tl, b, new Vec2(hx - (tl / 2), 0)).Intersect(flange);
+        Solid pin2 = Feature.Extrude(right, Workplane.XY, t, new ExtrudeOptions(Name: "terminal"));
+        Solid pin1 = Shapes.Place(pin2, PackageSide.Left, 0);
+        core = core.Subtract(pin1).Subtract(pin2);
+
+        Part part = new Part(name).Add("core", core, ctx.Palette.Ferrite).Add("resin", resin, ctx.Palette.Epoxy)
+            .Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
+        return new PackageBuild(part, Envelope.Centred(l, w, h), [new("1", "pin1"), new("2", "pin2")]);
+    }
+
+    /// <summary>
+    /// A semi-shielded drum-core inductor <paramref name="size"/> square and <paramref name="height"/>
+    /// tall (Bourns SRN6045: 6.0 × 4.5), terminals 0.4 × the size wide and 0.25 × it long.
+    /// </summary>
+    public static WireWoundInductor SemiShieldedDrum(double size, double height) => new()
+    {
+        Style = InductorStyle.SemiShielded,
+        L = Dim.Range(size - 0.2, size + 0.2, size), W = Dim.Range(size - 0.2, size + 0.2, size), H = Dim.Range(height - 0.3, height, height - 0.1),
+        TerminalWidth = Dim.Assumed(Math.Round(0.4 * size, 2), "proportional to the body"), TerminalLength = Dim.Assumed(Math.Round(0.25 * size, 2), "proportional to the body"),
+    };
 
     /// <summary>A shielded inductor <paramref name="size"/> square and <paramref name="height"/> tall, with proportional terminals.</summary>
     public static WireWoundInductor Shielded(double size, double height) => new()

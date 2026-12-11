@@ -1741,6 +1741,32 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel SemiShieldedInductor()
+    {
+        // example: SemiShieldedInductor
+        var srn = new WireWoundInductor
+        {
+            Name = "INDM6060X450N",
+            Style = InductorStyle.SemiShielded,
+            L = Dim.Range(5.8, 6.2, 6.0),
+            W = Dim.Range(5.8, 6.2, 6.0),
+            H = 4.50,
+            TerminalWidth = 6.00,
+            TerminalLength = 1.75,
+            TerminalThickness = 0.10,
+            BaseHeight = 1.35,
+            TopFlangeHeight = 0.99,
+            FlangeRadius = 3.40,
+            WaistInset = 0.35,
+            WireNotchWidth = 1.40,
+            WireNotchDepth = 0.30,
+            TopRound = 0.15,
+        };
+        ComponentModel model = srn.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Soic8ExposedPad()
     {
         // example: Soic8ExposedPad
