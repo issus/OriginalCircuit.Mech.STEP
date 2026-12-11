@@ -1710,6 +1710,37 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel To92Formed()
+    {
+        // example: To92Formed
+        // TI's LP package (drawing 4215214) with its leads formed out to 2.54 at the board: the
+        // centre lead straight, the outer two splaying out at 45 degrees on the way down.
+        var to92 = new To92
+        {
+            Name = "TO-92-3-F254",
+            Kind = "TO-92",
+            Leads = 3,
+            E = Dim.Range(4.44, 5.21, 4.83),
+            D = Dim.Range(3.17, 4.19, 3.68),
+            A = Dim.Range(4.32, 5.34, 4.83),
+            A1 = 3.00,
+            E1 = 4.20,
+            D1 = Dim.Range(2.03, 2.67, 2.35),
+            Pitch = 1.27,
+            FormedPitch = 2.54,
+            LeadWidth = Dim.Range(0.38, 0.55, 0.46),
+            LeadThickness = Dim.Range(0.35, 0.43, 0.39),
+            L = 12.70,
+            FormHeight = 0.70,
+            SplayAngle = 45,
+            BendRadius = 0.46,
+            TopRound = 0.20,
+        };
+        ComponentModel model = to92.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Soic8ExposedPad()
     {
         // example: Soic8ExposedPad
