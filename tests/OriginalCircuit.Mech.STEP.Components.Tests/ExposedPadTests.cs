@@ -244,6 +244,37 @@ public sealed class ExposedPadTests
         Assert.Throws<ArgumentException>(() => (son with { Terminals = [son.Terminals![0] with { Corners = [deep] }, .. son.Terminals.Skip(1)] }).Build());
     }
 
+    [Fact]
+    public void A_tab_whose_corner_lies_on_a_turned_pad_edge_builds()
+    {
+        // Toshiba's DFN5B: a 0.63 pad turned 45° (its edges on |x| + |y| = 0.4455) and a tab whose
+        // inner corners (0.3455, ±0.1) sit on those edges, as the drawing gives them. The union
+        // leaves a 2e-5 sliver there, which is closed up onto the tab's corner.
+        var dfn = new FlatNoLead
+        {
+            Kind = "DFN", D = 1.2, E = 1.2, A = 0.4, A1 = 0.02, A3 = 0.1,
+            Terminals =
+            [
+                new(PackageSide.Left, -0.5, 0.35, 0.2, 0.2), new(PackageSide.Left, -0.5, -0.35, 0.2, 0.2),
+                new(PackageSide.Right, 0.5, -0.35, 0.2, 0.2), new(PackageSide.Right, 0.5, 0.35, 0.2, 0.2),
+            ],
+            Pads = [new FlatNoLeadPad(0, 0, 0.63, 0.63) { Rotation = 45, Tabs = [new FlatNoLeadTab(0.4355, 0, 0.18, 0.20)] }],
+        };
+        ComponentModel m = Checks.AssertClean(dfn.Build());
+        IReadOnlyList<Vec2> outline = Assert.Single(m.Pin("5").SeatingContact);
+
+        // No two corners closer than the clearance, and the tab's bottom and top edges stay level.
+        for (int i = 0; i < outline.Count; i++)
+        {
+            Assert.True(outline[i].DistanceTo(outline[(i + 1) % outline.Count]) > 1e-4);
+        }
+
+        Assert.Equal(2, outline.Count(v => Math.Abs(v.Y + 0.1) < 1e-12));
+        Assert.Equal(2, outline.Count(v => Math.Abs(v.Y - 0.1) < 1e-12));
+        double area = (0.63 * 0.63) + (0.18 * 0.20) - (0.2 * 0.1 / 2);   // the diamond and the tab, less the triangle they share
+        Assert.Equal(area, m.Pin("5").ContactArea, 3);
+    }
+
     /// <summary>The X2SON-4 of the documentation, at its nominal sizes.</summary>
     private static FlatNoLead Son() => new()
     {

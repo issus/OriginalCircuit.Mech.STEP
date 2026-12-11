@@ -527,7 +527,7 @@ public sealed record FlatNoLead : PackageTemplate
                 throw new ArgumentException($"{Kind}: terminal {j} splits pad {index} in two.");
             }
 
-            (pad, frame) = (rest[0], whole[0]);
+            (pad, frame) = (WithoutSlivers(rest[0]), WithoutSlivers(whole[0]));
         }
 
         for (int i = 0; i < terminals.Count; i++)
@@ -561,7 +561,7 @@ public sealed record FlatNoLead : PackageTemplate
             throw new ArgumentException($"{Kind}: pad {index}'s tab {tab} ({t.Width} × {t.Length} at {t.X}, {t.Y}) must meet the pad or an earlier tab.");
         }
 
-        return whole[0];
+        return WithoutSlivers(whole[0]);
     }
 
     /// <summary>The rectangle <paramref name="x0"/>…<paramref name="x1"/> × <paramref name="y0"/>…<paramref name="y1"/> with its corners shaped.</summary>
@@ -629,6 +629,52 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         return outline;
+    }
+
+    /// <summary>
+    /// The outline with the slivers closed up that a union or a cut leaves where a corner of one
+    /// outline lies on (or within a hair of) an edge of the other: each straight side shorter than
+    /// <see cref="Apart"/> is taken out and its neighbours extended to meet, so they keep their
+    /// lines. Outlines with arcs or holes are left as they are.
+    /// </summary>
+    private static Profile WithoutSlivers(Profile p)
+    {
+        if (p.Holes.Count > 0 || p.Outer.Segments.Any(s => s is not LineSegment))
+        {
+            return p;
+        }
+
+        List<Vec2> pts = [.. p.Outer.Segments.Select(s => s.Start)];
+        bool changed = false;
+        while (pts.Count > 3)
+        {
+            int n = pts.Count, k = Enumerable.Range(0, n).FirstOrDefault(i => pts[i].DistanceTo(pts[(i + 1) % n]) <= Apart, -1);
+            if (k < 0)
+            {
+                break;
+            }
+
+            // The sliver runs pts[k] → pts[k + 1]; extend the sides before and after it to meet.
+            Vec2 a0 = pts[(k + n - 1) % n], a1 = pts[k], b0 = pts[(k + 1) % n], b1 = pts[(k + 2) % n];
+            Vec2 da = a1 - a0, db = b1 - b0;
+            double cross = (da.X * db.Y) - (da.Y * db.X);
+            Vec2 meet = Vec2.Lerp(a1, b0, 0.5);
+            if (Math.Abs(cross) > 1e-9 * da.Length * db.Length)
+            {
+                Vec2 w = b0 - a0;
+                Vec2 at = a0 + (da * (((w.X * db.Y) - (w.Y * db.X)) / cross));
+                if (at.DistanceTo(a1) <= 10 * Apart)
+                {
+                    meet = at;
+                }
+            }
+
+            pts[k] = meet;
+            pts.RemoveAt((k + 1) % n);
+            changed = true;
+        }
+
+        return changed ? Profile.Polygon(pts) : p;
     }
 
     /// <summary>Whether two outlines overlap or come within <see cref="Apart"/> of each other.</summary>
