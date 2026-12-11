@@ -175,6 +175,28 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel NarrowStubSot89Five()
+    {
+        // example: NarrowStubSot89Five
+        // A SOT-89-5 whose tab-side leads stand out 0.85 to the lead side's 1.0, and whose
+        // 1.6 wide tab steps down at the body's edge to a 0.42 stub with R0.1 corners.
+        Sot89 sot = Sot89.Standard() with
+        {
+            Name = "SOT-89-5",
+            TabSideLeads = 2,
+            E = 4.35,
+            TabSideLeadLength = 0.85,
+            TabWidth = 1.60,
+            TabStubWidth = 0.42,
+            TabProtrusion = 0.50,
+            TabCornerRadius = 0.10,
+            LeadDepth = 0.65,
+        };
+        ComponentModel model = sot.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel CentreTerminalCapacitor()
     {
         // example: CentreTerminalCapacitor

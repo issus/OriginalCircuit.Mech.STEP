@@ -66,6 +66,38 @@ public sealed class TabPackageTests
     }
 
     [Fact]
+    public void Sot89_5_tab_side_leads_can_be_shorter_and_the_tab_can_step_down_to_a_stub()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.NarrowStubSot89Five());
+        Checks.AssertFillsEnvelope(m);
+
+        // Leads 1-3 stand out 1.0, 4 and 5 only 0.85: E = 2.5 + 1.0 + 0.85.
+        Assert.Equal(-1.25 - 1.0, m.Body("pin1").Bounds.Min.X, 9);
+        Assert.Equal(1.25 + 0.85, m.Body("pin4").Bounds.Max.X, 9);
+        Assert.Equal(1.25 + 0.85, m.Envelope.Bounds.Max.X, 9);
+        Assert.Equal((0.65 + 0.85) * 0.42, m.Pin("4").ContactArea, 9);
+        Assert.Equal((0.65 + 1.0) * 0.42, m.Pin("1").ContactArea, 9);
+
+        // The tab is 1.6 wide up to the body's edge, then a 0.42 stub out 0.5, its corners R0.1.
+        Box3 tab = m.Body("pin2").Bounds;
+        Assert.Equal(1.25 + 0.5, tab.Max.X, 9);
+        Assert.Equal(1.6, tab.Max.Y - tab.Min.Y, 9);
+        double tee = ((1.25 - (-1.25 + 0.65)) * 1.6) + ((1.0 + 0.65) * 0.5) + (0.5 * 0.42) - (2 * (1 - (Math.PI / 4)) * 0.1 * 0.1);
+        Assert.Equal(tee, m.Pin("2").ContactArea, 0.002 * tee);
+        Assert.InRange(m.Pin("2").ContactBounds.Max.Y, 0.8 - 1e-9, 0.8 + 1e-9);
+
+        // Without a radius the stub is square (the preset runs the paddle in E1/4); a radius of
+        // half the stub or more is refused.
+        Sot89 p = Sot89.Standard() with { TabSideLeads = 2, E = 4.35, TabWidth = 1.6, TabStubWidth = 0.42, TabProtrusion = 0.5, TabSideLeadLength = 0.85 };
+        Assert.Equal((0.5 * 0.42) + ((1.25 + 0.625) * 1.6) + (1.625 * 0.5), Checks.AssertClean(p.Build()).Pin("2").ContactArea, 9);
+        Assert.Throws<ArgumentException>(() => (p with { TabCornerRadius = 0.21 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TabStubWidth = 1.7 }).Build());        // wider than the tab
+        Assert.Throws<ArgumentException>(() => (p with { TabProtrusion = 0 }).Build());         // a stub that does not stand out
+        Assert.Throws<ArgumentException>(() => (p with { TabSideLeadLength = 0.9 }).Build());   // past E − E1 − L
+        Assert.Throws<ArgumentException>(() => (Sot89.Standard() with { TabSideLeadLength = 0.85 }).Build()); // no tab-side leads
+    }
+
+    [Fact]
     public void Sot89_writes_its_points_as_round_as_its_dimensions()
     {
         // The T-shaped centre lead is traced from its exact corners, so the paddle's inner edge
