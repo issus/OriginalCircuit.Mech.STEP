@@ -187,6 +187,37 @@ public sealed class TabPackageTests
     }
 
     [Fact]
+    public void A_power_tab_plate_can_be_wider_than_its_exposed_underside()
+    {
+        // TI's KTT: the tab nearly as wide as the body out of it, only 6.22 of its underside
+        // showing under the body.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.WidePlateD2pak());
+        Checks.AssertFillsEnvelope(m);
+        double xEnd = (9.15 / 2) + 1.40, l3 = 1.40, d1 = 7.0;
+        Box3 tab = m.Body("tab").Bounds;
+        Assert.Equal(9.80, tab.Max.Y - tab.Min.Y, 9);
+        Assert.Equal(xEnd, tab.Max.X, 9);
+
+        // The seating contact: b3 under the body, the plate's full width out of it.
+        IReadOnlyList<Vec2> outline = Assert.Single(m.Pin("6").SeatingContact);
+        Assert.Equal((6.22 * (d1 - l3)) + (9.80 * l3), m.Pin("6").ContactArea, 9);
+        Assert.Equal(-3.11, outline.Where(v => v.X < (9.15 / 2) - 1e-9).Min(v => v.Y), 9);
+
+        // Under the body the plate's sides are stepped up half its thickness, the moulding below them.
+        Assert.Contains(m.Body("tab").Faces, f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Origin.Z - (1.27 / 2)) < 1e-9);
+        Assert.Contains(m.Body("body").Faces, f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Origin.Z - (1.27 / 2)) < 1e-9);
+
+        // A chamfered end narrows from the plate; the plate must lie between b3 and E.
+        PowerTabPackage p = PowerTabPackage.D2pak(5) with { TabWidth = 6.22, TabPlateWidth = 9.80, TabLength = 7.0 };
+        double run = (9.80 - 6.50) / 2 * Math.Tan(15 * Math.PI / 180);
+        ComponentModel ch = Checks.AssertClean((p with { TabEndWidth = 6.50 }).Build(), export: false);
+        Assert.Equal(m.Pin("6").ContactArea - (2 * 0.5 * 1.65 * run), ch.Pin("6").ContactArea, 9);
+        Assert.Throws<ArgumentException>(() => (p with { TabPlateWidth = 6.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TabPlateWidth = 10.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TabEndWidth = 9.9 }).Build());
+    }
+
+    [Fact]
     public void Power_tab_packages_reject_leads_with_no_room_for_their_feet()
     {
         Assert.Throws<ArgumentException>(() => (PowerTabPackage.Dpak() with { H = 8.0 }).Build());

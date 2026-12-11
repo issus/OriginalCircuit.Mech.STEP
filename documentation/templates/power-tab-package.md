@@ -41,7 +41,8 @@ is the terminal named `TabPin`.
 | `TabThickness` | c2 | The tab's thickness | Required |
 | `TabProtrusion` | L3 | How far the tab stands out of the body's right side (0 allowed) | Required |
 | `TabLength` | D1 | Length of the tab's exposed underside, from its end inwards | L3 + 0.7 D |
-| `TabEndWidth` | | Width of the tab's outer end: narrower than b3, its corners are chamfered in to it | b3 (square) |
+| `TabPlateWidth` | | The tab plate's width out of the body and under it, where it is wider than its exposed underside (b3) | b3 |
+| `TabEndWidth` | | Width of the tab's outer end: narrower than the plate, its corners are chamfered in to it | The plate's width (square) |
 | `TabChamferAngle` | | Degrees between each corner chamfer and the tab's end (only with `TabEndWidth`) | 15 |
 | `StubLength` | | How far a cut lead's stub stands out of the body | min(1.0, 0.3 × (H − D − L3)) |
 | `ExitHeight` | | Height of the leads' centre line where they leave the body | max(0.4 A, c2 + c) |
@@ -101,7 +102,7 @@ ComponentModel model = dpak.Build();
 
 Some drawings (LTC's DD-Pak, for one) chamfer the tab's outer corners, narrowing it to
 `TabEndWidth` at its end. `TabChamferAngle` is the angle between each chamfer and the end, as
-those drawings give it (15° TYP), so each chamfer runs back (b3 − `TabEndWidth`) / 2 ·
+those drawings give it (15° TYP), so each chamfer runs back (plate width − `TabEndWidth`) / 2 ·
 tan(`TabChamferAngle`) from the end. That must be no further than the tab stands out of the
 body (L3), so the chamfers stay outside the moulding.
 
@@ -119,6 +120,30 @@ PowerTabPackage ddpak = PowerTabPackage.D2pak(5) with
 ComponentModel model = ddpak.Build();
 ```
 
+## A tab plate wider than its exposed underside
+
+On some drawings (TI's KTT, LTC's DD-Pak) the tab plate is nearly as wide as the body where it
+leaves the moulding, but only a narrower strip of its underside shows under the body. The
+moulding covers the rest. Give that strip's width as `TabWidth` (b3) and the plate's as
+`TabPlateWidth`. Under the body, the plate's sides beyond b3 are stepped up half its thickness
+with the moulding below them. Out of the body, the plate is its full width and thickness. A
+chamfered end narrows from the plate's width.
+
+![A five-lead D²PAK whose wide tab plate shows only a strip under the body, from below](images/d2pak5-wide-plate.png)
+
+<!-- example: WidePlateD2pak -->
+```csharp
+// A five-lead D2PAK whose tab plate is 9.80 wide out of the body, as on TI's KTT, but whose
+// underside shows only 6.22 wide under it: the moulding covers the rest.
+PowerTabPackage ktt = PowerTabPackage.D2pak(5) with
+{
+    TabWidth = 6.22,
+    TabPlateWidth = 9.80,
+    TabLength = 7.00,
+};
+ComponentModel model = ktt.Build();
+```
+
 ## What the build rejects
 
 - A `CutLead` outside the lead places.
@@ -126,12 +151,13 @@ ComponentModel model = ddpak.Build();
 - Leads leaving the body below the tab's top (ExitHeight − c/2 must exceed c2) or above the
   body's top.
 - A tab underside that does not end inside the body (L3 < D1 < D + L3).
-- A tab end width of zero or wider than b3, a chamfer angle without an end width or outside 0°
-  to 90°, or chamfers that run back further than L3.
+- A tab plate narrower than b3 or wider than E.
+- A tab end width of zero or wider than the plate, a chamfer angle without an end width or
+  outside 0° to 90°, or chamfers that run back further than L3.
 
 ## Not yet inputtable
 
 - No standoff A1: the tab's underside is the seating plane.
 - No lead shoulder width b2.
-- The tab is a plain slab, its end square or chamfered: no separate underside outline (E1 × D1),
-  notch or exposed top step.
+- The tab is a slab, its end square or chamfered, its exposed underside a strip b3 wide under the
+  body: no other underside outline, notch or exposed top step.
