@@ -20,8 +20,12 @@ public enum LandCornerShape
 /// <summary>A shaped corner of a no-lead pad or terminal, as seen from above.</summary>
 /// <param name="Corner">Which corner: <see cref="PackageCorner.TopLeft"/> is the (−X, +Y) one.</param>
 /// <param name="Shape">How it is shaped.</param>
-/// <param name="Size">The chamfer along each side, or the radius.</param>
-public sealed record LandCorner(PackageCorner Corner, LandCornerShape Shape, double Size);
+/// <param name="Size">The chamfer along each side (along X, with <see cref="SizeY"/>), or the radius.</param>
+public sealed record LandCorner(PackageCorner Corner, LandCornerShape Shape, double Size)
+{
+    /// <summary>A chamfer's leg along Y, where it differs from its leg along X, <see cref="Size"/> (chamfers only; default <see cref="Size"/>).</summary>
+    public double? SizeY { get; init; }
+}
 
 /// <summary>
 /// An exposed pad of a flat no-lead package, as seen from above: a rectangle centred at
@@ -577,6 +581,22 @@ public sealed record FlatNoLead : PackageTemplate
 
         foreach (LandCorner c in corners)
         {
+            if (c.SizeY is double sy)
+            {
+                // Legs of their own: X along the width, Y along the length.
+                if (c.Shape != LandCornerShape.Chamfer)
+                {
+                    throw new ArgumentException($"{Kind}: {what}'s {c.Shape.ToString().ToLowerInvariant()} has one size; only a chamfer takes a second leg (SizeY).");
+                }
+
+                if (!(c.Size > 0) || !(c.Size < w) || !(sy > 0) || !(sy < l))
+                {
+                    throw new ArgumentException($"{Kind}: {what}'s chamfer ({c.Size} × {sy}) must be positive and under its width ({w:0.###}) along X and its length ({l:0.###}) along Y.");
+                }
+
+                continue;
+            }
+
             double limit = c.Shape == LandCornerShape.Round ? Math.Min(w, l) / 2 : Math.Min(w, l);
             if (!(c.Size > 0) || !(c.Size < limit))
             {
@@ -584,9 +604,17 @@ public sealed record FlatNoLead : PackageTemplate
             }
         }
 
-        EdgeTreatment? Treat(PackageCorner corner) => corners.FirstOrDefault(c => c.Corner == corner) is { Shape: not LandCornerShape.Notch } c
-            ? c.Shape == LandCornerShape.Round ? EdgeTreatment.Fillet(c.Size) : EdgeTreatment.Chamfer(c.Size)
-            : null;
+        // A rectangle's corners are traced anticlockwise from the bottom left, and a chamfer's first
+        // leg is along the side coming into its corner: along Y at the bottom-left and top-right
+        // corners, along X at the bottom-right and top-left.
+        EdgeTreatment? Treat(PackageCorner corner) => corners.FirstOrDefault(c => c.Corner == corner) switch
+        {
+            { Shape: LandCornerShape.Round } c => EdgeTreatment.Fillet(c.Size),
+            { Shape: LandCornerShape.Chamfer, SizeY: double sy } c => corner is PackageCorner.BottomLeft or PackageCorner.TopRight
+                ? EdgeTreatment.Chamfer(sy, c.Size) : EdgeTreatment.Chamfer(c.Size, sy),
+            { Shape: LandCornerShape.Chamfer } c => EdgeTreatment.Chamfer(c.Size),
+            _ => null,
+        };
         Profile outline = Profile.Rect(w, l, new CornerSpec(Treat(PackageCorner.BottomLeft), Treat(PackageCorner.BottomRight), Treat(PackageCorner.TopRight), Treat(PackageCorner.TopLeft)), centre);
         foreach (LandCorner c in corners.Where(c => c.Shape == LandCornerShape.Notch))
         {
