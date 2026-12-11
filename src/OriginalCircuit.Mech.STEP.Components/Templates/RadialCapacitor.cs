@@ -249,7 +249,7 @@ public sealed record RadialCapacitor : PackageTemplate
         // Place the body: standing on the board, or lying with its base facing the holes.
         double bend = 0, bendR = 0;
         Func<Solid, Solid> place;
-        Joggle? joggle = null;
+        LeadJoggle? joggle = null;
         double formHeight = 0;
         if (formed is double ff)
         {
@@ -271,7 +271,7 @@ public sealed record RadialCapacitor : PackageTemplate
                     throw new ArgumentException($"{kind}: the joggle angle ({lean}°) must be more than 0° and at most {MaxJoggle}° from vertical.");
                 }
             }
-            else if (Joggle.Across(shift, bendR, 45).Drop <= room + 1e-9 || Joggle.Across(shift, bendR, MaxJoggle).Drop > room + 1e-9)
+            else if (LeadJoggle.Across(shift, bendR, 45).Drop <= room + 1e-9 || LeadJoggle.Across(shift, bendR, MaxJoggle).Drop > room + 1e-9)
             {
                 lean = ctx.Use("joggle angle", null, 45, "a 45° joggle", DimensionUnit.Degree);
             }
@@ -281,13 +281,13 @@ public sealed record RadialCapacitor : PackageTemplate
                 for (int k = 0; k < 60; k++)
                 {
                     double mid = (lo + hi) / 2;
-                    (Joggle.Across(shift, bendR, mid).Drop > room ? ref lo : ref hi) = mid;
+                    (LeadJoggle.Across(shift, bendR, mid).Drop > room ? ref lo : ref hi) = mid;
                 }
 
                 lean = ctx.Derive("joggle angle", hi, "steep enough to fit between the board and the base", DimensionUnit.Degree);
             }
 
-            joggle = Joggle.Across(shift, bendR, lean);
+            joggle = LeadJoggle.Across(shift, bendR, lean);
             double drop = joggle.Value.Drop;
             formHeight = FormHeight is null ? ctx.Derive("form height", gap - drop, "the joggle just under the base") : ctx.Use("form height", FormHeight.Value);
             if (!(formHeight >= 0) || !(formHeight + drop <= gap + 1e-9))
@@ -334,7 +334,7 @@ public sealed record RadialCapacitor : PackageTemplate
         for (int i = 0; i < 2; i++)
         {
             Solid lead = lying ? BentLead(holes[i].Y, bend + recessB, bendR, gap + r, protrusion, d, Mounting == RadialMounting.Right)
-                : joggle is Joggle j ? FormedLead(i == 0 ? -1 : 1, f / 2, j, gap + recessB, formHeight, protrusion, d)
+                : joggle is LeadJoggle j ? FormedLead(i == 0 ? -1 : 1, f / 2, j, gap + recessB, formHeight, protrusion, d)
                 : Feature.Extrude(Profile.Circle(d / 2, holes[i]), Workplane.XY.Offset(-protrusion), protrusion + gap + recessB, new ExtrudeOptions(Name: "lead"));
             string pin = (i + 1).ToString(CultureInfo.InvariantCulture);
             part = part.Add($"pin{pin}", lead, ctx.Palette.Tin);
@@ -372,32 +372,12 @@ public sealed record RadialCapacitor : PackageTemplate
     }
 
     /// <summary>
-    /// A formed lead's joggle: two equal bends of radius <see cref="Radius"/> turning by
-    /// <see cref="Angle"/> out and back, joined by a straight <see cref="Run"/>, taking the lead
-    /// <see cref="Shift"/> across as it drops <see cref="Drop"/>.
-    /// </summary>
-    private readonly record struct Joggle(double Shift, double Radius, double Angle, double Run, double Drop)
-    {
-        /// <summary>
-        /// The joggle across <paramref name="shift"/> (negative: inwards), leaning
-        /// <paramref name="degrees"/> from vertical, or less where two bends alone already go that
-        /// far (1 − cos α = |shift| / 2R).
-        /// </summary>
-        public static Joggle Across(double shift, double radius, double degrees)
-        {
-            double s = Math.Abs(shift), alpha = Math.Min(degrees * Math.PI / 180, Math.Acos(1 - Math.Min(1, s / (2 * radius))));
-            double run = s > 0 ? (s - (2 * radius * (1 - Math.Cos(alpha)))) / Math.Sin(alpha) : 0;
-            return new Joggle(shift, radius, alpha, Math.Max(0, run), s > 0 ? (2 * radius * Math.Sin(alpha)) + (Math.Max(0, run) * Math.Cos(alpha)) : 0);
-        }
-    }
-
-    /// <summary>
     /// A formed lead on side <paramref name="side"/> (−1 left, +1 right): from inside the seal at
     /// height <paramref name="start"/> down at x = side × <paramref name="half"/>, across the
     /// joggle to end <paramref name="formHeight"/> above the board, and straight down through it to
     /// <paramref name="protrusion"/> below.
     /// </summary>
-    private static Solid FormedLead(int side, double half, Joggle j, double start, double formHeight, double protrusion, double d)
+    private static Solid FormedLead(int side, double half, LeadJoggle j, double start, double formHeight, double protrusion, double d)
     {
         PlanarPath path = PlanarPath.Begin(Workplane.XZ, new Vec2(side * half, start), new Vec2(0, -1));
         double above = start - formHeight - j.Drop;
