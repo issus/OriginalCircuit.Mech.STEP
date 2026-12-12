@@ -368,6 +368,25 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel PowerDi5()
+    {
+        // example: PowerDi5
+        // Diodes' PowerDI5: two leads on the left, a wide tab on the right, and an off-centre
+        // exposed pad that is one piece with the tab. The drawing's L (0.85) is measured from the
+        // lead's tip; 0.57 of that stands out, so each lead runs 0.28 in under the moulding.
+        var pdi = new SotFlatLead
+        {
+            Kind = "PowerDI5",
+            Leads = [new(PackageSide.Left, 0.92), new(PackageSide.Left, -0.92), new(PackageSide.Right, 0, 1.78)],
+            D = 3.966, E1 = 5.37, E = 6.51, A = 1.10, Draft = 10,
+            Pitch = 1.84, LeadWidth = 0.89, LeadThickness = 0.381, L = 0.28,
+            E2 = 3.55, D2 = 3.05, PadX = 0.63, PadJoins = [3],
+        };
+        ComponentModel model = pdi.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel DipPreset()
     {
         // example: DipPreset

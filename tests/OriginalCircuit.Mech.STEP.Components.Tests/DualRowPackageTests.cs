@@ -225,4 +225,46 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { L = 3.0 }).Build());
         Assert.Throws<ArgumentOutOfRangeException>(() => (Soic.Narrow(8) with { A = 0 }).Build());
     }
+
+    [Fact]
+    public void An_exposed_pad_can_sit_off_centre_and_be_one_piece_with_a_flat_lead()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PowerDi5());
+        Assert.Equal("PowerDI5-EP", m.Part.Name);
+
+        // The pad: 3.55 × 3.05 about (0.63, 0), its right side on the tab's inner end (2.685 − 0.28).
+        Box3 pad = m.Body("pad").Bounds;
+        Assert.Equal(0.63 - 1.775, pad.Min.X, 9);
+        Assert.Equal(2.405, pad.Max.X, 9);
+        Assert.Equal(-1.525, pad.Min.Y, 9);
+        Assert.Equal(0, pad.Min.Z, 12);
+        Assert.Equal(2.405, m.Body("pin3").Bounds.Min.X, 9);
+        Assert.Equal(3.55 * 3.05, m.Pin("4").ContactArea, 6);
+        Assert.Equal((0.57 + 0.28) * 1.78, m.Pin("3").ContactArea, 6);
+
+        // Drawn over the tab, the pad is cut back to it; drawn over a lead it does not join, it is refused.
+        SotFlatLead p = PowerDi5Template();
+        ComponentModel over = Checks.AssertClean((p with { E2 = 3.75, PadX = 0.73 }).Build(), export: false);
+        Assert.Equal(2.605, over.Body("pad").Bounds.Max.X, 9);   // beside the tab; notched round it
+        Assert.Equal((3.75 * 3.05) - (0.2 * 1.78), over.Pin("4").ContactArea, 6);
+        Assert.Throws<ArgumentException>(() => (p with { PadJoins = null }).Build());                  // touches the tab unjoined
+        Assert.Throws<ArgumentException>(() => (p with { PadX = 0.5 }).Build());                       // short of the tab it joins
+        Assert.Throws<ArgumentException>(() => (p with { PadX = -0.2, E2 = 4.5, PadJoins = [3] }).Build()); // over the left leads
+        Assert.Throws<ArgumentException>(() => (p with { PadJoins = [4] }).Build());                   // no lead 4
+        Assert.Throws<ArgumentException>(() => (p with { PadY = 0.5 }).Build());                       // out of the body
+        Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { D2 = 3.0, E2 = 2.0, PadJoins = [1] }).Build());
+
+        // A centred pad is unchanged by giving its centre as 0.
+        Soic ep = Soic.Narrow(8) with { D2 = 3.0, E2 = 2.0 };
+        Assert.Equal(ep.Build().ToStep().ToText(), (ep with { PadX = 0, PadY = 0 }).Build().ToStep().ToText());
+    }
+
+    private static SotFlatLead PowerDi5Template() => new()
+    {
+        Kind = "PowerDI5",
+        Leads = [new(PackageSide.Left, 0.92), new(PackageSide.Left, -0.92), new(PackageSide.Right, 0, 1.78)],
+        D = 3.966, E1 = 5.37, E = 6.51, A = 1.10, Draft = 10,
+        Pitch = 1.84, LeadWidth = 0.89, LeadThickness = 0.381, L = 0.28,
+        E2 = 3.55, D2 = 3.05, PadX = 0.63, PadJoins = [3],
+    };
 }

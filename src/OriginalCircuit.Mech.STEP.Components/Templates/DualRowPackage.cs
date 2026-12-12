@@ -75,11 +75,25 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>The bend radius of gull-wing leads (to the lead's centre line).</summary>
     public Dim? BendRadius { get; init; }
 
-    /// <summary>D2: the exposed pad's length along Y, centred on the body (with <see cref="E2"/>; none if not given).</summary>
+    /// <summary>D2: the exposed pad's length along Y, centred on <see cref="PadX"/>, <see cref="PadY"/> (with <see cref="E2"/>; none if not given).</summary>
     public Dim? D2 { get; init; }
 
     /// <summary>E2: the exposed pad's width along X.</summary>
     public Dim? E2 { get; init; }
+
+    /// <summary>The exposed pad's centre along X, from the body's centre (default 0).</summary>
+    public Dim? PadX { get; init; }
+
+    /// <summary>The exposed pad's centre along Y, from the body's centre (default 0).</summary>
+    public Dim? PadY { get; init; }
+
+    /// <summary>
+    /// Flat leads only: the leads, by pin number, that are one piece of lead frame with the
+    /// exposed pad, such as a drain tab that runs on under the body as the pad. The pad must reach
+    /// each of them, and is cut back to them where it is drawn over them. The pad and each lead
+    /// stay separate bodies, so each keeps its own contact.
+    /// </summary>
+    public IReadOnlyList<int>? PadJoins { get; init; }
 
     /// <summary>
     /// The height of the exposed pad's underside above the seating plane (default A1: flush with
@@ -169,17 +183,57 @@ public abstract record DualRowPackage : PackageTemplate
             }
         }
 
-        // The exposed pad: the lead frame's paddle showing through the underside, centred.
+        // The exposed pad: the lead frame's paddle showing through the underside, centred unless
+        // placed. Each lead's footprint (seen from above) is checked against it: those it joins it
+        // must reach, the rest it must stay clear of.
         Solid? pad = null;
         bool padSeated = false;
         if (D2 is Dim padD && E2 is Dim padE)
         {
             double pd = ctx.Positive("D2", padD), pe = ctx.Positive("E2", padE);
+            double px = PadX is null ? 0 : ctx.Use("pad X", PadX, 0, "centred");
+            double py = PadY is null ? 0 : ctx.Use("pad Y", PadY, 0, "centred");
             double z0 = ctx.Use("pad standoff", PadStandoff ?? Dim.Derived(a1, "flush with the moulding's underside"));
             double inner = flat ? (e1 / 2) - Math.Min(l, e1 / 4) : e1 / 2;
-            if (!(pd < d) || !(pe / 2 < inner))
+            (double X0, double X1, double Y0, double Y1) box = (px - (pe / 2), px + (pe / 2), py - (pd / 2), py + (pd / 2));
+            if (!(box.X0 > -e1 / 2) || !(box.X1 < e1 / 2) || !(box.Y0 > -d / 2) || !(box.Y1 < d / 2))
             {
-                throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd}) must lie inside the body{(flat ? ", clear of the leads' inner ends" : "")}.");
+                throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd} at {px}, {py}) must lie inside the {e1} × {d} body.");
+            }
+
+            HashSet<int> joins = [.. PadJoins ?? []];
+            if (joins.Count > 0 && !flat)
+            {
+                throw new ArgumentException($"{Family}: only flat leads can be one piece with the exposed pad (PadJoins).");
+            }
+
+            const double Tol = 1e-9;
+            var cutBack = new List<Solid>();
+            for (int i = 0; i < places.Count; i++)
+            {
+                (PackageSide side, double offset, double width) = places[i];
+                (double x0, double x1) = side == PackageSide.Right ? (inner, e / 2) : (-e / 2, -inner);
+                double gapX = Math.Max(x0 - box.X1, box.X0 - x1), gapY = Math.Max(offset - (width / 2) - box.Y1, box.Y0 - offset - (width / 2));
+                if (!joins.Remove(i + 1))
+                {
+                    if (!(Math.Max(gapX, gapY) > Tol))
+                    {
+                        throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd} at {px}, {py}) overlaps or touches lead {i + 1}{(flat ? "; list it in PadJoins if they are one piece" : "")}.");
+                    }
+                }
+                else if (gapX > Tol || gapY > -Tol)
+                {
+                    throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd} at {px}, {py}) joins lead {i + 1} but does not reach it.");
+                }
+                else if (gapX < -Tol)
+                {
+                    cutBack.Add(pins[i]);
+                }
+            }
+
+            if (joins.Count > 0)
+            {
+                throw new ArgumentException($"{Family}: the exposed pad joins lead {joins.Min()}, but the leads are numbered 1 to {places.Count}.");
             }
 
             if (z0 < 0 || z0 > a1 + 1e-9)
@@ -194,8 +248,13 @@ public abstract record DualRowPackage : PackageTemplate
                 throw new ArgumentException($"{Family}: the leads leave the body too low (exit {exit}) for an exposed pad under them.");
             }
 
-            pad = Primitives.Box(new Vec3(-pe / 2, -pd / 2, z0), new Vec3(pe / 2, pd / 2, a1 + t), name: "pad");
+            pad = Primitives.Box(new Vec3(box.X0, box.Y0, z0), new Vec3(box.X1, box.Y1, a1 + t), name: "pad");
             body = body.Subtract(pad);
+            foreach (Solid lead in cutBack)
+            {
+                pad = pad.Subtract(lead);
+            }
+
             padSeated = z0 <= 1e-9;
         }
 

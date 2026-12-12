@@ -54,6 +54,8 @@ height.
 | `BendRadius` | | Gull-wing bend radius, to the lead's centre line | max(c, 0.1) |
 | `D2` | D2 | Exposed pad length (Y), given together with `E2` | No pad |
 | `E2` | E2 | Exposed pad width (X) | No pad |
+| `PadX`, `PadY` | | The pad's centre, from the body's centre | 0, 0: centred |
+| `PadJoins` | | Flat leads only: the leads, by pin number, that are one piece with the pad | None |
 | `PadStandoff` | | Height of the pad's underside above the seating plane | A1: flush with the moulding |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
@@ -122,7 +124,8 @@ ComponentModel model = sot.Build();
 
 Power packages (TI PowerPAD HSOIC, HTSSOP and MSOP-PowerPAD, EPAD SO-8, PSOP-8) show the lead
 frame's paddle through the underside of an ordinary small-outline body. Give its size as `D2`
-along the rows and `E2` across them: it is centred on the body. It is numbered one past the
+along the rows and `E2` across them. It is centred on the body unless `PadX` and `PadY` place
+its centre elsewhere. It is numbered one past the
 last lead, with function `"pad"`, and the default name gains `-EP`.
 
 The pad is usually flush with the moulding's underside, A1 above the seating plane, so it does
@@ -136,6 +139,34 @@ reaches 0.1 into the moulding, or less where the leads leave the body lower.
 // seating plane.
 Sop sop = Sop.Tssop(20) with { Kind = "HTSSOP", D2 = 4.2, E2 = 3.0, PadStandoff = 0 };
 ComponentModel model = sop.Build();
+```
+
+### A pad that is one piece with a lead
+
+In flat-lead power packages, such as Diodes PowerDI5 and PowerDI-123, Nexperia CFP3 and CFP5,
+and Vishay SlimSMA, the pad is usually off-centre and runs out as one of the leads. List
+those leads, by pin number, in `PadJoins`. The pad must reach each of them: its edge on or
+past the lead's inner end, and across the lead's width. Where the pad is drawn over a joined
+lead, it is cut back to the lead. The pad and the lead stay separate bodies, so each keeps
+its own contact and terminal number, as with
+[`FlatNoLeadPad.Joins`](flat-no-lead.md). The pad must stay clear of every lead it does not join.
+
+![A PowerDI5 from underneath: the exposed pad meets the right-hand tab](images/powerdi5.png)
+
+<!-- example: PowerDi5 -->
+```csharp
+// Diodes' PowerDI5: two leads on the left, a wide tab on the right, and an off-centre
+// exposed pad that is one piece with the tab. The drawing's L (0.85) is measured from the
+// lead's tip; 0.57 of that stands out, so each lead runs 0.28 in under the moulding.
+var pdi = new SotFlatLead
+{
+    Kind = "PowerDI5",
+    Leads = [new(PackageSide.Left, 0.92), new(PackageSide.Left, -0.92), new(PackageSide.Right, 0, 1.78)],
+    D = 3.966, E1 = 5.37, E = 6.51, A = 1.10, Draft = 10,
+    Pitch = 1.84, LeadWidth = 0.89, LeadThickness = 0.381, L = 0.28,
+    E2 = 3.55, D2 = 3.05, PadX = 0.63, PadJoins = [3],
+};
+ComponentModel model = pdi.Build();
 ```
 
 ## A bevelled pin-1 edge
@@ -164,6 +195,10 @@ ComponentModel model = soic.Build();
 - Leads on the top or bottom side.
 - Neither `PinsPerSide` nor `Leads`.
 - A gull-wing lead too long to fit: its foot shortened below half of what it needs.
-- An exposed pad as long as the body or as wide as it (with flat leads, reaching their inner
-  ends), or with its underside below the seating plane or above the moulding's.
+- An exposed pad not wholly inside the body, or with its underside below the seating plane or
+  above the moulding's.
+- An exposed pad that overlaps or touches a lead it does not join (with flat leads, a lead's
+  footprint runs from its inner end out to its tip).
+- `PadJoins` with gull-wing leads, naming a lead that does not exist, or naming a lead the
+  pad does not reach.
 - A pin-1 bevel that would reach down the side to the leads, or past the middle of the top.

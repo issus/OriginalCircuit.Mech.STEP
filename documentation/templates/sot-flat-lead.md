@@ -22,6 +22,13 @@ describes the shared parameters and the ways of placing leads.
 Each lead runs from L inside the body's side (at most E1/4) out to E/2. Its whole underside is
 the terminal's contact. `ExitHeight` and `BendRadius` do not apply to flat leads.
 
+Here L is how far a lead runs in under the moulding. Some drawings give L as the exposed length
+from the lead's tip instead. For those, pass that length less the stand-out (E − E1)/2.
+
+An off-centre exposed pad that is one piece with a lead, as on PowerDI5 or CFP5, is given with
+`PadX`, `PadY` and `PadJoins`. See
+[a pad that is one piece with a lead](dual-row-packages.md#a-pad-that-is-one-piece-with-a-lead).
+
 ## Presets
 
 | Call | Gives |
