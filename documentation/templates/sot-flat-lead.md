@@ -65,6 +65,61 @@ var sot = new SotFlatLead
 ComponentModel model = sot.Build();
 ```
 
+## TOLL: a source comb and a long drain
+
+TOLL (TO-leadless) power MOSFETs have the gate and the source leads on one side. The source
+leads are joined by a comb of lead frame along the body's edge. On the other side, the drain tab
+runs a long way under the body. Give the comb as `LeadCombs`: each `LeadComb(Pins, Length)` joins
+the listed leads, reaching `Length` out from the body's side and filling the gaps between them.
+Each gap is a body `comb {a}-{b}`. The pieces are not terminals: each lead keeps its own contact.
+Give the drain's long underside as an off-centre exposed pad joined to the tab with `PadJoins`.
+Make the pad's width the drawing's tab length less the stand-out and L.
+
+![A TOLL from underneath: the source comb on the left, the drain tab and pad on the right](images/toll.png)
+
+<!-- example: Toll -->
+```csharp
+// A TOLL-style power MOSFET: a 9.90 x 10.38 body, the gate (pin 1) and seven source leads
+// on the left at 1.20 pitch, the sources joined by a comb along the body's edge, and on the
+// right the drain tab, one piece with a long exposed drain pad (6.95 of underside from its tip).
+var toll = new SotFlatLead
+{
+    Name = "TOLL-8",
+    Kind = "TOLL",
+    Leads =
+    [
+        new(PackageSide.Left, 4.20), new(PackageSide.Left, 3.00), new(PackageSide.Left, 1.80), new(PackageSide.Left, 0.60),
+        new(PackageSide.Left, -0.60), new(PackageSide.Left, -1.80), new(PackageSide.Left, -3.00), new(PackageSide.Left, -4.20),
+        new(PackageSide.Right, 0, 8.00),
+    ],
+    D = Dim.Range(10.28, 10.48, 10.38),
+    E1 = Dim.Range(9.80, 10.00, 9.90),
+    E = Dim.Range(11.48, 11.88, 11.68),
+    A = Dim.Range(2.20, 2.40, 2.30),
+    A1 = 0,
+    Pitch = 1.20,
+    LeadWidth = 0.80,
+    LeadThickness = 0.50,
+    L = 0.30,
+    Draft = 8,
+    TopRound = 0.10,
+    BottomRound = 0,
+    CornerRadius = 0,
+    LeadCombs = [new LeadComb([2, 3, 4, 5, 6, 7, 8], 0.45)],
+    E2 = 5.76,
+    D2 = 8.00,
+    PadX = 1.77,
+    PadY = 0,
+    PadJoins = [9],
+    Pin1 = Pin1Mark.Dot,
+    Pin1Diameter = 0.80,
+};
+ComponentModel model = toll.Build();
+```
+
+Here the tab's underside runs 6.95 from its tip. That is 0.89 standing out, 0.30 of lead (L) and
+5.76 of pad, so the pad's inner edge lands at x = 5.84 − 6.95.
+
 ## Not yet inputtable
 
 - Every lead runs the same distance under the body.
