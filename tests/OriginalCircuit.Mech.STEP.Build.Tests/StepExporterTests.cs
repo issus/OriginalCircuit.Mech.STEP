@@ -107,6 +107,29 @@ public sealed class StepExporterTests
     }
 
     [Fact]
+    public void A_transparent_appearance_is_written_beside_its_colour_and_read_back_as_alpha()
+    {
+        Appearance tint = new Appearance(0.9, 0.1, 0.1, "red lens") { Transparency = 0.6 };
+        Part part = new Part("lens")
+            .Add("lens", Primitives.Box(new Vec3(-1, -1, 0), new Vec3(1, 1, 0.5), name: "lens"), tint)
+            .Add("base", Primitives.Box(new Vec3(-1, -1, -0.5), new Vec3(1, 1, 0), name: "base"), Tin);
+        StepModel model = RoundTrip(StepExporter.Export(part), out string text);
+
+        Assert.Contains("SURFACE_STYLE_TRANSPARENT(0.6)", text);
+        Assert.Single(model.OfType<SurfaceStyleRenderingWithProperties>());
+        Assert.Equal(2, model.OfType<ColourRgb>().Count());   // the rendering shares the fill's colour
+        var colours = new ColorResolver(model);
+        Dictionary<string, ManifoldSolidBrep> breps = model.OfType<ManifoldSolidBrep>().ToDictionary(b => b.Name ?? string.Empty);
+        Assert.Equal(new Rgba(0.9, 0.1, 0.1, 0.4), colours.ColorFor(breps["lens"].Id));
+        Assert.Equal(new Rgba(Tin.Red, Tin.Green, Tin.Blue), colours.ColorFor(breps["base"].Id));
+
+        // Opaque appearances write no rendering style; out-of-range values are refused.
+        Assert.DoesNotContain("SURFACE_STYLE_RENDERING", StepExporter.Export(LedLikePart()).ToText());
+        Assert.NotEqual(tint, tint with { Transparency = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => Tin with { Transparency = 1.5 });
+    }
+
+    [Fact]
     public void Face_colours_can_be_omitted()
     {
         StepModel model = RoundTrip(StepExporter.Export(LedLikePart(), new StepExportOptions { WriteFaceColors = false }), out _);
