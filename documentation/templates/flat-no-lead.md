@@ -21,6 +21,7 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `body` | The moulding, with the terminals and pads set into its underside |
 | `pin1` … `pinN` | The terminals: `L` long, `LeadWidth` wide, A3 thick |
 | `pad` | The exposed pad; with more than one, `pad1`, `pad2`, … |
+| `top pad` | Exposed metal on the top, if any; with more than one, `top pad 1`, `top pad 2`, … |
 
 ## Parameters
 
@@ -49,6 +50,9 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `WettableFlankHeight` | | How high the step reaches, up from the terminal's underside | A3 / 2 |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.5, 0.15 × min(E, D)) |
+| `TopPads` | | Exposed metal on the top, each a `TopPad(X, Y, Width, Length) { CornerRadius }` (see below) | None |
+| `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
+| `TopPadProtrusion` | | How far the top pads stand above the top; the envelope grows by it | 0: flush |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
 
 ## Presets
@@ -157,6 +161,29 @@ FlatNoLead qfn = FlatNoLead.Qfn(56, 8, 0.50) with
     CornerChamfer = 0.17,
 };
 ComponentModel model = qfn.Build();
+```
+
+## Exposed metal on the top
+
+Top-cooled parts, such as onsemi's Dual Cool DFNs, show their drain clip on the top. `TopPads`
+sets each `TopPad(X, Y, Width, Length)` into the moulding's top: a rectangle `Width` along X and
+`Length` along Y, centred from the body's centre seen from above, its corners rounded by
+`CornerRadius`. It sits `TopPadThickness` deep, flush with the top or standing
+`TopPadProtrusion` proud, in the terminals' finish. Top pads are bodies `top pad` (or `top pad 1`,
+`top pad 2`, …), not terminals. Each must lie on the top and clear of the others.
+
+![A top-cooled DFN with its drain clip exposed on the top](images/top-cooled-dfn.png)
+
+<!-- example: TopCooledDfn -->
+```csharp
+// A top-cooled 8-lead 6 x 5 DFN (onsemi Dual Cool style): a 3.8 x 4.2 drain clip exposed on the
+// top, flush with the moulding, its corners rounded 0.2.
+FlatNoLead dfn = FlatNoLead.Dfn(8, 5.0, 6.0, 0.95) with
+{
+    TopPads = [new TopPad(0, 0.2, 3.8, 4.2) { CornerRadius = 0.2 }],
+    Pin1 = Pin1Mark.None,
+};
+ComponentModel model = dfn.Build();
 ```
 
 ## Full parameter set: QFN
@@ -385,6 +412,9 @@ ComponentModel model = son.Build();
 
 ## What the build rejects
 
+- A top pad off the top, overlapping another, with no size or a corner radius of half its
+  smaller side, set in half the moulding's thickness or more, or a top pad thickness or
+  protrusion with no top pads.
 - `ND` below 1 or `NE` below 0, or `ND` or `NE` given with `Terminals`.
 - A3 not thicker than A1, or as thick as A.
 - Terminals that do not fit round the body at the pitch, or reach past its centre.

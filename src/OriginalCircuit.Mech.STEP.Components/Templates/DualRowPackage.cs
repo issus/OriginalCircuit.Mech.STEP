@@ -115,6 +115,19 @@ public abstract record DualRowPackage : PackageTemplate
     /// </summary>
     public Dim? Pin1Bevel { get; init; }
 
+    /// <summary>
+    /// Exposed metal on the top, such as a top-cooled part's drain clip (default none). Each is
+    /// set into the moulding, flush with its top or standing <see cref="TopPadProtrusion"/> proud,
+    /// in the terminals' finish. They are not terminals.
+    /// </summary>
+    public IReadOnlyList<TopPad>? TopPads { get; init; }
+
+    /// <summary>How deep the top pads are set into the moulding (default min(0.1, A/4)).</summary>
+    public Dim? TopPadThickness { get; init; }
+
+    /// <summary>How far the top pads stand above the moulding's top (default 0: flush). The envelope grows by it.</summary>
+    public Dim? TopPadProtrusion { get; init; }
+
     private protected virtual double DefaultDraft => 8;
 
     /// <summary>The pin-1 mark used when <see cref="Pin1"/> is not given, for the leads as placed.</summary>
@@ -289,9 +302,29 @@ public abstract record DualRowPackage : PackageTemplate
             body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2((-e1 / 2) + inset + bevel, (d / 2) - inset), dia, Math.Min(0.05, 0.25 * (a - exit)));
         }
 
+        // Exposed metal on the top: on its flat, inside the drafted sides and the round.
+        (List<Solid> topPads, double proud) = (new List<Solid>(), 0.0);
+        if (TopPads is { Count: > 0 } givenTop)
+        {
+            double depth = ctx.Use("top pad thickness", TopPadThickness, Math.Min(0.1, a / 4), "set a little into the moulding");
+            proud = TopPadProtrusion is null ? 0 : ctx.Use("top pad protrusion", TopPadProtrusion, 0, "flush with the top");
+            double lean = Math.Max(0, a - exit) * slope;
+            if (!(depth > 0) || !(depth < a - exit - (c / 2)) || proud < 0)
+            {
+                throw new ArgumentException($"{Family}: the top pads must be set into the moulding by more than 0 and less than its height above the leads ({a - exit - (c / 2):0.###}), and stand no lower than its top.");
+            }
+
+            (body, topPads) = TopMetal.Apply(Family, body, givenTop, a, depth, proud, (e1 / 2) - lean - topRound, (d / 2) - lean - topRound);
+        }
+        else if (TopPadThickness is not null || TopPadProtrusion is not null)
+        {
+            throw new ArgumentException($"{Family}: a top pad thickness or protrusion is given, but no top pads.");
+        }
+
         var terminals = new List<TerminalSpec>();
         string name = Name ?? DefaultName(pins.Count) + (pad is null ? "" : "-EP");
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
+        part = TopMetal.Add(part, topPads, ctx.Palette.Tin);
         if (pad is not null)
         {
             part = part.Add("pad", pad, ctx.Palette.Tin);
@@ -299,7 +332,7 @@ public abstract record DualRowPackage : PackageTemplate
         }
 
         double halfY = Math.Max(d / 2, places.Max(p => p.Side is PackageSide.Left or PackageSide.Right ? Math.Abs(p.Offset) + (p.Width / 2) : 0));
-        var envelope = new Envelope(new Box3(new Vec3(-e / 2, -halfY, 0), new Vec3(e / 2, halfY, a)));
+        var envelope = new Envelope(new Box3(new Vec3(-e / 2, -halfY, 0), new Vec3(e / 2, halfY, a + proud)));
         return new PackageBuild(part, envelope, terminals);
     }
 

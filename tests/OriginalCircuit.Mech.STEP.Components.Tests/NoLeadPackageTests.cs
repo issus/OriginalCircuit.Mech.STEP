@@ -227,4 +227,30 @@ public sealed class NoLeadPackageTests
         Assert.Equal(Math.PI * 0.16, m.Pin("GND").ContactArea, 0.01 * Math.PI * 0.16); // a polygonised circle
         Assert.Throws<ArgumentException>(() => (p with { Lands = [new("1", 0.95, 0, 0.3, 0.3)] }).Build());
     }
+
+    [Fact]
+    public void Exposed_metal_can_be_set_into_the_top()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.TopCooledDfn());
+        Checks.AssertFillsEnvelope(m);
+        double a = m.Envelope.Bounds.Max.Z;
+        Box3 clip = m.Body("top pad").Bounds;
+        Assert.Equal(a, clip.Max.Z, 12);
+        Assert.Equal(a - Math.Min(0.1, a / 4), clip.Min.Z, 12);
+        Assert.Equal(3.8, clip.Size.X, 9);
+        Assert.Equal(0.2 + 2.1, clip.Max.Y, 9);
+        Assert.DoesNotContain(m.Terminals, t => t.Body == "top pad");
+
+        // A hair proud: the envelope grows by it. Two pads are numbered.
+        FlatNoLead p = FlatNoLead.Dfn(8, 5.0, 6.0, 0.95) with { Pin1 = Pin1Mark.None, TopPads = [new TopPad(-1, 0, 1.5, 3), new TopPad(1, 0, 1.5, 3)], TopPadProtrusion = 0.02 };
+        ComponentModel proud = Checks.AssertClean(p.Build(), export: false);
+        Checks.AssertFillsEnvelope(proud);
+        Assert.Equal(a + 0.02, proud.Body("top pad 2").Bounds.Max.Z, 12);
+
+        Assert.Throws<ArgumentException>(() => (p with { TopPads = [new TopPad(0, 0, 6.2, 1)] }).Build());                             // off the top
+        Assert.Throws<ArgumentException>(() => (p with { TopPads = [new TopPad(0, 0, 2, 2), new TopPad(0.5, 0, 2, 2)] }).Build());       // overlapping
+        Assert.Throws<ArgumentException>(() => (p with { TopPads = [new TopPad(0, 0, 2, 2) { CornerRadius = 1 }] }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TopPadThickness = 0.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TopPads = null }).Build());                                                   // a protrusion with no pads
+    }
 }
