@@ -352,7 +352,10 @@ internal static class BrepWriter
 /// <summary>
 /// Writes AP214 colour styles, sharing one style chain per distinct appearance:
 /// <c>STYLED_ITEM → PRESENTATION_STYLE_ASSIGNMENT → SURFACE_STYLE_USAGE → SURFACE_SIDE_STYLE →
-/// SURFACE_STYLE_FILL_AREA → FILL_AREA_STYLE → FILL_AREA_STYLE_COLOUR → COLOUR_RGB</c>.
+/// SURFACE_STYLE_FILL_AREA → FILL_AREA_STYLE → FILL_AREA_STYLE_COLOUR → COLOUR_RGB</c>. A
+/// transparent appearance adds a second side style element (ISO 10303-46, in AP214 E3 and
+/// AP242): <c>SURFACE_STYLE_RENDERING_WITH_PROPERTIES(.NORMAL_SHADING., colour,
+/// (SURFACE_STYLE_TRANSPARENT(t)))</c>, sharing the fill's <c>COLOUR_RGB</c>.
 /// </summary>
 internal sealed class StyleWriter(EntityWriter w)
 {
@@ -374,7 +377,15 @@ internal sealed class StyleWriter(EntityWriter w)
         long fillColour = w.Add("FILL_AREA_STYLE_COLOUR", StepExporter.Text(name), StepValue.Ref(colour));
         long fill = w.Add("FILL_AREA_STYLE", StepExporter.Text(name), StepValue.List(StepValue.Ref(fillColour)));
         long surfaceFill = w.Add("SURFACE_STYLE_FILL_AREA", StepValue.Ref(fill));
-        long side = w.Add("SURFACE_SIDE_STYLE", StepExporter.Text(name), StepValue.List(StepValue.Ref(surfaceFill)));
+        List<StepValue> elements = [StepValue.Ref(surfaceFill)];
+        if (look.Transparency > 0)
+        {
+            long transparent = w.Add("SURFACE_STYLE_TRANSPARENT", StepExporter.Real(look.Transparency));
+            elements.Add(StepValue.Ref(w.Add("SURFACE_STYLE_RENDERING_WITH_PROPERTIES", StepValue.Enum("NORMAL_SHADING"),
+                StepValue.Ref(colour), StepValue.List(StepValue.Ref(transparent)))));
+        }
+
+        long side = w.Add("SURFACE_SIDE_STYLE", StepExporter.Text(name), StepValue.List(elements));
         long usage = w.Add("SURFACE_STYLE_USAGE", StepValue.Enum("BOTH"), StepValue.Ref(side));
         long assignment = w.Add("PRESENTATION_STYLE_ASSIGNMENT", StepValue.List(StepValue.Ref(usage)));
         _assignments[look] = assignment;

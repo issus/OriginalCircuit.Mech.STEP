@@ -7,7 +7,9 @@ namespace OriginalCircuit.Mech.STEP.Tessellation;
 /// Resolves AP214 presentation colours. Walks every <c>STYLED_ITEM</c> through
 /// <c>PRESENTATION_STYLE_ASSIGNMENT → SURFACE_STYLE_USAGE → SURFACE_SIDE_STYLE →
 /// SURFACE_STYLE_FILL_AREA → FILL_AREA_STYLE → FILL_AREA_STYLE_COLOUR → COLOUR_RGB</c> and maps
-/// the styled item (a face, or the whole solid for a body colour) to its colour.
+/// the styled item (a face, or the whole solid for a body colour) to its colour. A
+/// <c>SURFACE_STYLE_TRANSPARENT</c> in a <c>SURFACE_STYLE_RENDERING_WITH_PROPERTIES</c> beside the
+/// fill sets the colour's alpha to 1 − transparency.
 /// </summary>
 public sealed class ColorResolver
 {
@@ -60,6 +62,21 @@ public sealed class ColorResolver
                     continue;
                 }
 
+                double alpha = 1;
+                foreach (StepValue s in sideStyle.Styles)
+                {
+                    if (Deref<SurfaceStyleRenderingWithProperties>(s) is { } rendering)
+                    {
+                        foreach (StepValue p in rendering.Properties)
+                        {
+                            if (Deref<SurfaceStyleTransparent>(p) is { } transparent)
+                            {
+                                alpha = 1 - Math.Clamp(transparent.Transparency, 0, 1);
+                            }
+                        }
+                    }
+                }
+
                 foreach (StepValue s in sideStyle.Styles)
                 {
                     if (Deref<SurfaceStyleFillArea>(s) is not { } fillStyleUsage ||
@@ -72,7 +89,7 @@ public sealed class ColorResolver
                     {
                         if (Deref<FillAreaStyleColour>(f) is { FillColour: ColourRgb rgb })
                         {
-                            return (new Rgba(rgb.Red, rgb.Green, rgb.Blue), rgb.Name);
+                            return (new Rgba(rgb.Red, rgb.Green, rgb.Blue, alpha), rgb.Name);
                         }
                     }
                 }
