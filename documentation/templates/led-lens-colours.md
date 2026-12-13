@@ -76,6 +76,27 @@ Transparency is written to STEP as a `SURFACE_STYLE_TRANSPARENT` beside the colo
 ISO 10303-46 style that AP214 edition 3 and AP242 define. A reader that does not support it
 shows the colour opaque. The renders in these documents are opaque.
 
+### Viewers that set opacity per body
+
+Altium ignores `SURFACE_STYLE_TRANSPARENT` and sets opacity per 3D body instead. For such a
+viewer, split the model into an opaque file and one file per transparency, and give each its
+own body with opacity 1 − transparency. From a template, split `ComponentModel.Part.Bodies` by
+`Solid.Appearance.Transparency`. From a finished STEP file, use `StepTranslucency.Split` (in
+`OriginalCircuit.Mech.STEP.Tessellation`):
+
+```csharp
+TranslucencySplit split = StepTranslucency.Split(StepFile.Load("led.step"));
+// split.Opaque: the opaque solids (null if there are none).
+// split.Translucent: (Transparency, File, Bounds) per distinct transparency.
+// split.Note: why a file with translucent solids came back whole, if it did.
+```
+
+Each file is the original with the other solids, and their styles, taken out. It keeps the
+original's products, placements, units and entity ids, so it lands in the same place.
+`Bounds` is the translucent solids' world-space box, measured on their mesh. A file with
+nothing translucent comes back as it is. A file whose structure the split cannot follow comes
+back whole as the opaque part, with a `Note`, rather than failing.
+
 ## Hand-built bodies
 
 `LedLensBands.Split(lens, emitters, fill, palette, name, axis)` splits any lens solid by the same
