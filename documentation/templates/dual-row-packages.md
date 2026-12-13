@@ -58,7 +58,7 @@ height.
 | `E2` | E2 | Exposed pad width (X) | No pad |
 | `PadX`, `PadY` | | The pad's centre, from the body's centre | 0, 0: centred |
 | `PadJoins` | | Flat leads only: the leads, by pin number, that are one piece with the pad | None |
-| `LeadCombs` | | Flat leads only: bars joining neighbouring leads along the body's edge, each a `LeadComb(Pins, Length)` (see [TOLL](sot-flat-lead.md#toll-a-source-comb-and-a-long-drain)) | None |
+| `LeadCombs` | | Flat leads only: bars joining neighbouring leads, outside the body or under it, each a `LeadComb(Pins, Length) { SlotLength }` (see [TOLL](sot-flat-lead.md#toll-a-source-comb-and-a-long-drain)) | None |
 | `PadStandoff` | | Height of the pad's underside above the seating plane | A1: flush with the moulding |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
@@ -204,7 +204,9 @@ ComponentModel model = soic.Build();
 
 - A top pad off the top's flat, overlapping another, or set in as deep as the leads.
 - A lead comb on gull-wing leads, joining fewer than two leads, leads on both sides, a lead that
-  does not exist, or running across a lead it does not join; or reaching as far as the leads' tips.
+  does not exist, or running across a lead it does not join; reaching as far as the leads' tips;
+  with a `SlotLength`, slots that end beyond the leads' inner ends or a comb running past them;
+  without one, no `Length`; or running into the exposed pad.
 - E not larger than E1.
 - J-bend leads.
 - Leads on the top or bottom side.
