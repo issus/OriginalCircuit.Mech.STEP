@@ -35,6 +35,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [TO-92](to-92.md) | `To92` | TO-92 (TO-226), two or three leads, straight or formed out to a wider pitch |
 | [Land grid arrays](lga.md) | `Lga` | LGA grids, perimeter LGAs, explicit land lists |
 | [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP, on balls or copper pillars |
+| [Bumped bare dies](bumped-die.md) | `BumpedDie` | Bare flip-chip dies (EPC eGaN) on round bumps and stadium solder bars placed one by one |
 | [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |
 | [Top-emitting LEDs](plcc-led.md) | `PlccLed` | EMC LEDs on flat pads (2835, 3030) and PLCC LEDs on J-leads (3528, 5050) |
 | [Chip LEDs](chip-led.md) | `ChipLed` | Chip LEDs (0603, 0805, 1206, multi-colour 1010): top-emitting, reverse-mount and right-angle |
