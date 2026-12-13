@@ -27,6 +27,7 @@ height.
 | `body` | The moulding |
 | `pin1` … `pinN` | The leads |
 | `pad` | The exposed pad, if there is one |
+| `top pad` | Exposed metal on the top, if any; with more than one, `top pad 1`, `top pad 2`, … |
 
 ## Shared parameters
 
@@ -60,6 +61,9 @@ height.
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
 | `Pin1Bevel` | | A 45° bevel along the top edge on pin 1's side, this far in across the top (see below) | None |
+| `TopPads` | | Exposed metal on the top, each a `TopPad(X, Y, Width, Length) { CornerRadius }` (see below) | None |
+| `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
+| `TopPadProtrusion` | | How far the top pads stand above the top; the envelope grows by it | 0: flush |
 | `Name` | | The part name | Per template |
 
 ### How a gull-wing lead is shaped
@@ -169,6 +173,12 @@ var pdi = new SotFlatLead
 ComponentModel model = pdi.Build();
 ```
 
+## Exposed metal on the top
+
+`TopPads` sets exposed metal into the top, as on [flat no-lead packages](flat-no-lead.md#exposed-metal-on-the-top).
+Each pad must lie on the top's flat, inside the drafted sides and the top round, and be set in
+less than the moulding's height above the leads.
+
 ## A bevelled pin-1 edge
 
 NXP marks pin 1 on its SO packages (SOT96-1, SOT108-1) and on many MS-012 drawings
@@ -190,6 +200,7 @@ ComponentModel model = soic.Build();
 
 ## What the build rejects
 
+- A top pad off the top's flat, overlapping another, or set in as deep as the leads.
 - E not larger than E1.
 - J-bend leads.
 - Leads on the top or bottom side.

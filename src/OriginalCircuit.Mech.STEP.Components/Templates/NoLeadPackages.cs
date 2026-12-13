@@ -183,6 +183,19 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>The diameter of the pin-1 mark.</summary>
     public Dim? Pin1Diameter { get; init; }
 
+    /// <summary>
+    /// Exposed metal on the top, such as a top-cooled part's drain clip (default none). Each is
+    /// set into the moulding, flush with its top or standing <see cref="TopPadProtrusion"/> proud,
+    /// in the terminals' finish. They are not terminals.
+    /// </summary>
+    public IReadOnlyList<TopPad>? TopPads { get; init; }
+
+    /// <summary>How deep the top pads are set into the moulding (default min(0.1, A/4)).</summary>
+    public Dim? TopPadThickness { get; init; }
+
+    /// <summary>How far the top pads stand above the moulding's top (default 0: flush). The envelope grows by it.</summary>
+    public Dim? TopPadProtrusion { get; init; }
+
     /// <summary>How far apart two separate pieces of lead frame must be, to count as apart.</summary>
     private const double Apart = 1e-4;
 
@@ -358,9 +371,27 @@ public sealed record FlatNoLead : PackageTemplate
             body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2(-hx + inset, hy - inset), dia, Math.Min(0.05, 0.1 * a));
         }
 
+        (List<Solid> topPads, double proud) = (new List<Solid>(), 0.0);
+        if (TopPads is { Count: > 0 } givenTop)
+        {
+            double depth = ctx.Use("top pad thickness", TopPadThickness, Math.Min(0.1, a / 4), "set a little into the moulding");
+            proud = TopPadProtrusion is null ? 0 : ctx.Use("top pad protrusion", TopPadProtrusion, 0, "flush with the top");
+            if (!(depth > 0) || !(depth < (a - a1) / 2) || proud < 0)
+            {
+                throw new ArgumentException($"{Kind}: the top pads must be set into the moulding by more than 0 and under half its thickness ({(a - a1) / 2:0.###}), and stand no lower than its top.");
+            }
+
+            (body, topPads) = TopMetal.Apply(Kind, body, givenTop, a, depth, proud, hx, hy);
+        }
+        else if (TopPadThickness is not null || TopPadProtrusion is not null)
+        {
+            throw new ArgumentException($"{Kind}: a top pad thickness or protrusion is given, but no top pads.");
+        }
+
         var terminals = new List<TerminalSpec>();
         string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Kind}-{pins.Count}{(pads.Count == 0 ? "" : "-EP")}");
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
+        part = TopMetal.Add(part, topPads, ctx.Palette.Tin);
         for (int k = 0; k < padSolids.Count; k++)
         {
             string padBody = padSolids.Count == 1 ? "pad" : string.Create(CultureInfo.InvariantCulture, $"pad{k + 1}");
@@ -368,7 +399,7 @@ public sealed record FlatNoLead : PackageTemplate
             terminals.Add(new TerminalSpec((pins.Count + k + 1).ToString(CultureInfo.InvariantCulture), padBody, "pad"));
         }
 
-        return new PackageBuild(part, new Envelope(new Box3(new Vec3(-hx, -hy, 0), new Vec3(hx, hy, a))), terminals);
+        return new PackageBuild(part, new Envelope(new Box3(new Vec3(-hx, -hy, 0), new Vec3(hx, hy, a + proud))), terminals);
     }
 
     /// <summary>

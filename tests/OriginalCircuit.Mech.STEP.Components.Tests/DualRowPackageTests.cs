@@ -259,6 +259,17 @@ public sealed class DualRowPackageTests
         Assert.Equal(ep.Build().ToStep().ToText(), (ep with { PadX = 0, PadY = 0 }).Build().ToStep().ToText());
     }
 
+    [Fact]
+    public void Exposed_metal_can_sit_on_a_dual_row_top_within_its_flat()
+    {
+        Soic so = Soic.Narrow(8) with { TopPads = [new TopPad(0.4, 0, 2.0, 3.0)] };
+        ComponentModel m = Checks.AssertClean(so.Build());
+        Box3 top = m.Body("top pad").Bounds;
+        Assert.Equal(m.Body("body").Bounds.Max.Z, top.Max.Z, 12);
+        Assert.Throws<ArgumentException>(() => (so with { TopPads = [new TopPad(0, 0, 3.9, 3.0)] }).Build());   // over the drafted sides
+        Checks.AssertClean((PowerDi5Template() with { TopPads = [new TopPad(0.63, 0, 3.0, 2.8)] }).Build(), export: false);
+    }
+
     private static SotFlatLead PowerDi5Template() => new()
     {
         Kind = "PowerDI5",

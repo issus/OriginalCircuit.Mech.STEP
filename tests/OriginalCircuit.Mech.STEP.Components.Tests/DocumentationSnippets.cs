@@ -448,6 +448,21 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel TopCooledDfn()
+    {
+        // example: TopCooledDfn
+        // A top-cooled 8-lead 6 x 5 DFN (onsemi Dual Cool style): a 3.8 x 4.2 drain clip exposed on the
+        // top, flush with the moulding, its corners rounded 0.2.
+        FlatNoLead dfn = FlatNoLead.Dfn(8, 5.0, 6.0, 0.95) with
+        {
+            TopPads = [new TopPad(0, 0.2, 3.8, 4.2) { CornerRadius = 0.2 }],
+            Pin1 = Pin1Mark.None,
+        };
+        ComponentModel model = dfn.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel DipPreset()
     {
         // example: DipPreset
