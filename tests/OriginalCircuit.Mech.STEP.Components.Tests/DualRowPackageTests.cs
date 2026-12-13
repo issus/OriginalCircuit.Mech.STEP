@@ -303,6 +303,48 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { LeadCombs = [new LeadComb([1, 2], 0.3)] }).Build());
     }
 
+    [Fact]
+    public void A_comb_can_join_flat_leads_under_the_moulding_beyond_their_slots()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.HsofComb());
+
+        // The bar: 1.15 in from the tips (−5.55) to the leads' inner ends (−4.95 + 1.20), between pins.
+        Box3 piece = m.Body("comb 4-5").Bounds;
+        Assert.Equal(-5.55 + 1.15, piece.Min.X, 9);
+        Assert.Equal(-4.95 + 1.20, piece.Max.X, 9);
+        Assert.Equal(0.2, piece.Max.Y, 9);
+        Assert.Equal(-0.2, piece.Min.Y, 9);
+        Assert.Equal(0, piece.Min.Z, 12);
+        Assert.Equal(6, m.Part.Bodies.Count(b => b.Name.StartsWith("comb", StringComparison.Ordinal)));
+
+        // All under the moulding, inside its side at −4.95.
+        Assert.True(piece.Min.X > -4.95);
+
+        // Outside the moulding the leads keep open gaps between them.
+        Assert.DoesNotContain(m.Part.Bodies, b => b.Name.StartsWith("comb", StringComparison.Ordinal) && b.Solid.Bounds.Min.X < -4.95 - 1e-9);
+
+        // Run by Length, part way in.
+        SotFlatLead p = new()
+        {
+            Kind = "HSOF",
+            Leads = [.. new[] { 1.8, 0.6, -0.6, -1.8 }.Select(y => new LeadPlacement(PackageSide.Left, y)), .. new[] { 1.8, 0.6, -0.6, -1.8 }.Select(y => new LeadPlacement(PackageSide.Right, y))],
+            D = 5.0, E1 = 5.0, E = 6.2, A = 1.0, Pitch = 1.20, LeadWidth = 0.80, LeadThickness = 0.30, L = 1.0,
+        };
+        ComponentModel partWay = Checks.AssertClean((p with { LeadCombs = [new LeadComb([1, 2, 3, 4], 0.3) { SlotLength = 0.9 }] }).Build(), export: false);
+        Assert.Equal(-3.1 + 0.9, partWay.Body("comb 1-2").Bounds.Min.X, 9);
+        Assert.Equal(-3.1 + 0.9 + 0.3, partWay.Body("comb 1-2").Bounds.Max.X, 9);
+
+        // Under the moulding the body is cut away round the comb: it loses the comb's volume.
+        double combs = partWay.Part.Bodies.Where(b => b.Name.StartsWith("comb", StringComparison.Ordinal)).Sum(b => b.Solid.MassProperties.Volume);
+        Assert.Equal(3 * 0.4 * 0.3 * 0.3, combs, 9);
+        Assert.Equal(p.Build().Body("body").MassProperties.Volume - combs, partWay.Body("body").MassProperties.Volume, 6);
+
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([1, 2], null) { SlotLength = 1.6 }] }).Build());   // past the leads' inner ends
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([1, 2], 0.7) { SlotLength = 1.0 }] }).Build());     // runs past them
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([1, 2])] }).Build());                                 // no reach
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([1, 2]) { SlotLength = 0 }] }).Build());
+    }
+
     private static SotFlatLead PowerDi5Template() => new()
     {
         Kind = "PowerDI5",

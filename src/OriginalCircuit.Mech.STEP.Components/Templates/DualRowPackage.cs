@@ -295,9 +295,32 @@ public abstract record DualRowPackage : PackageTemplate
                 throw new ArgumentException($"{Family}: comb {k} must join two or more different leads (1 to {places.Count}) on one side.");
             }
 
-            if (!(comb.Length > 0) || !(comb.Length < (e - e1) / 2))
+            // Outside the body (the default): from the body's side out by Length, short of the tips.
+            // From the slots' ends (SlotLength given, from the tips): inwards to the leads' inner
+            // ends, or by Length, and under the moulding where it passes the body's side (HSOF).
+            double leadInner = (e1 / 2) - Math.Min(l, e1 / 4), outer, inward;
+            if (comb.SlotLength is double slot)
             {
-                throw new ArgumentException($"{Family}: comb {k} must reach out from the body by more than 0 and less than the leads do ({(e - e1) / 2:0.###}).");
+                outer = (e / 2) - slot;
+                if (!(slot > 0) || !(outer > leadInner + 1e-9))
+                {
+                    throw new ArgumentException($"{Family}: comb {k}'s slots ({slot}) must be longer than 0 and end on the leads, which run {(e / 2) - leadInner:0.###} in from their tips; lengthen L for a comb further in.");
+                }
+
+                inward = comb.Length ?? (outer - leadInner);
+                if (!(inward > 0) || inward > outer - leadInner + 1e-9)
+                {
+                    throw new ArgumentException($"{Family}: comb {k} must run in from its slots' ends by more than 0 and no further than the leads' inner ends ({outer - leadInner:0.###}).");
+                }
+            }
+            else
+            {
+                if (comb.Length is not double reach || !(reach > 0) || !(reach < (e - e1) / 2))
+                {
+                    throw new ArgumentException($"{Family}: comb {k} must reach out from the body by more than 0 and less than the leads do ({(e - e1) / 2:0.###}), or give its SlotLength.");
+                }
+
+                (outer, inward) = ((e1 / 2) + reach, reach);
             }
 
             PackageSide side = places[comb.Pins[0] - 1].Side;
@@ -310,7 +333,7 @@ public abstract record DualRowPackage : PackageTemplate
                 }
             }
 
-            (double x0, double x1) = side == PackageSide.Right ? (e1 / 2, (e1 / 2) + comb.Length) : (-(e1 / 2) - comb.Length, -e1 / 2);
+            (double x0, double x1) = side == PackageSide.Right ? (outer - inward, outer) : (-outer, -outer + inward);
             List<int> order = [.. comb.Pins.OrderByDescending(n => places[n - 1].Offset)];
             for (int g = 0; g + 1 < order.Count; g++)
             {
@@ -318,7 +341,19 @@ public abstract record DualRowPackage : PackageTemplate
                 double top = places[upper - 1].Offset - (places[upper - 1].Width / 2), bottom = places[lower - 1].Offset + (places[lower - 1].Width / 2);
                 if (top - bottom > 1e-9)
                 {
-                    combs.Add(($"comb {Math.Min(upper, lower)}-{Math.Max(upper, lower)}", Primitives.Box(new Vec3(x0, bottom, 0), new Vec3(x1, top, c), name: "comb")));
+                    Solid piece = Primitives.Box(new Vec3(x0, bottom, 0), new Vec3(x1, top, c), name: "comb");
+                    if (pad?.Bounds is Box3 pb && pb.Min.X < x1 - 1e-9 && pb.Max.X > x0 + 1e-9 && pb.Min.Y < top - 1e-9 && pb.Max.Y > bottom + 1e-9)
+                    {
+                        throw new ArgumentException($"{Family}: comb {k} runs into the exposed pad.");
+                    }
+
+                    // Under the moulding the body is cut away round it, as round the leads.
+                    if (a1 < c && Math.Min(Math.Abs(x0), Math.Abs(x1)) < (e1 / 2) - 1e-9)
+                    {
+                        body = body.Subtract(piece);
+                    }
+
+                    combs.Add(($"comb {Math.Min(upper, lower)}-{Math.Max(upper, lower)}", piece));
                 }
             }
         }
@@ -734,9 +769,25 @@ public sealed record Sot223 : DualRowPackage
 }
 
 /// <summary>
-/// A bar joining neighbouring flat leads of a <see cref="DualRowPackage"/> outside the body (TOLL's
-/// source comb): across the leads <paramref name="Pins"/>, from the body's side out by <paramref name="Length"/>.
+/// A bar joining neighbouring flat leads of a <see cref="DualRowPackage"/>, filling the gaps
+/// between the leads <paramref name="Pins"/>. By default it lies outside the body, from the body's
+/// side out by <paramref name="Length"/> (TOLL's source comb). With <see cref="SlotLength"/> it
+/// starts that far in from the leads' tips, where the slots between them end, and runs inwards to
+/// the leads' inner ends (or by <paramref name="Length"/>), under the moulding where it passes the
+/// body's side (Infineon HSOF's source comb, exposed only on the underside).
 /// </summary>
 /// <param name="Pins">The leads it joins, by pin number; two or more on one side, with no other lead between.</param>
-/// <param name="Length">How far it reaches out from the body's side, short of the leads' tips.</param>
-public sealed record LeadComb(IReadOnlyList<int> Pins, double Length);
+/// <param name="Length">
+/// Without <see cref="SlotLength"/>: how far it reaches out from the body's side, short of the
+/// leads' tips (required). With it: how far it runs in from the slots' ends (default: to the
+/// leads' inner ends).
+/// </param>
+public sealed record LeadComb(IReadOnlyList<int> Pins, double? Length = null)
+{
+    /// <summary>
+    /// How long the slots between the leads are, from their tips to the comb (drawing L4; default
+    /// none: the comb reaches out from the body's side by <see cref="Length"/>). The slots must end
+    /// on the leads: lengthen L for a comb further in.
+    /// </summary>
+    public double? SlotLength { get; init; }
+}

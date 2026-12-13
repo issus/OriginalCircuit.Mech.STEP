@@ -120,6 +120,50 @@ ComponentModel model = toll.Build();
 Here the tab's underside runs 6.95 from its tip. That is 0.89 standing out, 0.30 of lead (L) and
 5.76 of pad, so the pad's inner edge lands at x = 5.84 − 6.95.
 
+### A comb under the moulding: HSOF
+
+On Infineon's HSOF (PG-HSOF-8) the source comb lies under the body. Outside the moulding the
+leads stay apart. The slots between them run L4 in from their tips, past the body's side, and
+beyond the slots the comb joins them, exposed only on the underside. Give the slots' length as
+the comb's `SlotLength`, measured from the leads' tips. The comb then fills the gaps from the
+slots' ends inwards to the leads' inner ends, or by `Length` if given, and the moulding is cut
+away round it. The slots must end on the leads: the leads run L in under the body, so lengthen L
+for a comb further in.
+
+![An HSOF from underneath: the leads apart outside the body, joined under it](images/hsof.png)
+
+<!-- example: HsofComb -->
+```csharp
+// An HSOF-style power MOSFET: the seven source leads stand out only 0.60, each 1.80 long
+// from its tip, and stay apart for 1.15 from the tips. Beyond the slots the comb joins them
+// under the moulding, exposed only on the underside. The drain pad joins the right tab.
+var hsof = new SotFlatLead
+{
+    Name = "HSOF-8",
+    Kind = "HSOF",
+    Leads =
+    [
+        .. new[] { 4.20, 3.00, 1.80, 0.60, -0.60, -1.80, -3.00, -4.20 }.Select(y => new LeadPlacement(PackageSide.Left, y)),
+        new(PackageSide.Right, 0, 8.00),
+    ],
+    D = 10.38,
+    E1 = 9.90,
+    E = 11.10,
+    A = 2.30,
+    Pitch = 1.20,
+    LeadWidth = 0.80,
+    LeadThickness = 0.50,
+    L = 1.20,
+    LeadCombs = [new LeadComb([2, 3, 4, 5, 6, 7, 8]) { SlotLength = 1.15 }],
+    E2 = 6.75,
+    D2 = 8.00,
+    PadX = 0.375,
+    PadY = 0,
+    PadJoins = [9],
+};
+ComponentModel model = hsof.Build();
+```
+
 ## Not yet inputtable
 
 - Every lead runs the same distance under the body.
