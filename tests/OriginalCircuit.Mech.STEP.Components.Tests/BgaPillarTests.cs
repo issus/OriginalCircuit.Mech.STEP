@@ -47,6 +47,34 @@ public sealed class BgaPillarTests
         Checks.AssertClean((p with { TerminalShape = BgaTerminalShape.Ball, PillarCornerRadius = null, A1 = 0.12, BallDiameter = 0.165, CornerChamfer = 0.20 }).Build());
     }
 
+    [Fact]
+    public void Pillars_can_stand_on_solder_caps()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.CappedPillarWlcsp());
+        Checks.AssertFillsEnvelope(m);
+
+        // The cap from the board to 0.03, the pillar from there to A1; the cap is the terminal.
+        Box3 cap = m.Body("cap A1").Bounds, pillar = m.Body("pillar A1").Bounds;
+        Assert.Equal(0, cap.Min.Z, 12);
+        Assert.Equal(0.03, cap.Max.Z, 12);
+        Assert.Equal(0.18, cap.Size.X, 9);
+        Assert.Equal(0.03, pillar.Min.Z, 12);
+        Assert.Equal(0.085, pillar.Max.Z, 12);
+        Assert.Equal("cap A1", m.Pin("A1").Body);
+        Assert.Equal(Math.PI * 0.09 * 0.09, m.Pin("A1").ContactArea, 3);
+
+        Bga p = new()
+        {
+            Construction = BgaConstruction.WaferLevel, D = 0.70, E = 0.70, A = 0.40, A1 = 0.085,
+            TerminalShape = BgaTerminalShape.Pillar, BallDiameter = 0.165, Pitch = 0.35, Rows = 2, Columns = 2, PillarCapHeight = 0.03,
+        };
+        Assert.Equal(0.165, Checks.AssertClean(p.Build(), export: false).Body("cap B2").Bounds.Size.Y, 9);   // as wide as the pillar
+        Assert.Throws<ArgumentException>(() => (p with { PillarCapHeight = 0.085 }).Build());                   // no pillar left
+        Assert.Throws<ArgumentException>(() => (p with { PillarCapDiameter = 0.36 }).Build());                 // caps meet
+        Assert.Throws<ArgumentException>(() => (p with { PillarCapHeight = null, PillarCapDiameter = 0.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TerminalShape = BgaTerminalShape.Ball, A1 = 0.12 }).Build());
+    }
+
     private static Bga Wlcsp() => Bga.Wlcsp(2, 2, 0.35, 0.70, 0.70) with
     {
         TerminalShape = BgaTerminalShape.Pillar,

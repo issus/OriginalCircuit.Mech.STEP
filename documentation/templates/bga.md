@@ -79,6 +79,8 @@ and is copper-coloured.
 | `BallDiameter` | b | Ball diameter at its widest; for pillars, the pillar's side | Required |
 | `TerminalShape` | | `BgaTerminalShape.Ball` or `Pillar` | `Ball` |
 | `PillarCornerRadius` | | Pillars: the radius of their corners in plan; 0 for square | 0.15 b |
+| `PillarCapHeight` | | Pillars: the height of a solder cap under each pillar, between it and the board | None: the pillar stands on the board |
+| `PillarCapDiameter` | | Pillars: the solder cap's diameter | b |
 | `SubstrateThickness` | | The laminate's thickness (not at wafer level) | 0.35 × A2 (0.10 to 0.56) moulded; 0.45 × A2 (0.30 to 1.60) flip chip |
 | `CornerChamfer` | | A chamfer on the body's A1 corner in plan, the index seen from above and below. It must clear ball A1. | None |
 | `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot`, near the A1 corner of the top | `Dot`; `None` on a bare die |
@@ -383,6 +385,29 @@ ComponentModel model = bga.Build();
 Pillars are checked as squares: two overlap when they are closer than b apart along both X and
 Y, and a pillar must clear the A1 corner chamfer with its corner, not just its width.
 
+### Solder caps
+
+Copper pillars usually carry a solder cap that meets the board. `PillarCapHeight` puts a cap
+under each pillar: a cylinder from the board up to `PillarCapHeight`, `PillarCapDiameter` across
+(b by default), in the palette's `Tin`. The pillar then rises from the cap to A1. Each cap is a
+body `cap {name}`, and it is the terminal's body, so the contact is the cap's underside. Caps
+wider than the pillars are checked as circles so they do not meet.
+
+<!-- example: CappedPillarWlcsp -->
+```csharp
+// A four-pillar wafer-level part whose 0.165 pillars stand on solder caps 0.03 high and
+// 0.18 across, the caps on the board and the pillars rising from them to A1.
+var bga = new Bga
+{
+    Construction = BgaConstruction.WaferLevel,
+    D = 0.70, E = 0.70, A = 0.40, A1 = 0.085,
+    TerminalShape = BgaTerminalShape.Pillar, BallDiameter = 0.165, PillarCornerRadius = 0.025,
+    PillarCapHeight = 0.03, PillarCapDiameter = 0.18,
+    Pitch = 0.35, Rows = 2, Columns = 2,
+};
+ComponentModel model = bga.Build();
+```
+
 ## A grid off the body's centre
 
 Some drawings place the grid a little off the body's centre and dimension it from the edges. ST
@@ -422,6 +447,7 @@ ComponentModel model = bga.Build();
 
 ## What the build rejects
 
+- A solder cap on balls, a cap diameter without a height, a cap as high as A1, or caps that meet.
 - No grid and no ball list, or a grid with no balls left after `Rings`, `Staggered`, `Populate`
   and `Omit`.
 - A1 not less than b (the ball would not reach the body), or A1 + A2 over A.

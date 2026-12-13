@@ -107,6 +107,15 @@ public sealed record Bga : PackageTemplate
     /// <summary>Pillars: the radius rounding their corners in plan (default 0.15 b; 0 for square).</summary>
     public Dim? PillarCornerRadius { get; init; }
 
+    /// <summary>
+    /// Pillars: the height of a solder cap under each pillar, between it and the board (default
+    /// none: the pillar stands on the board). The pillar then rises from the cap to A1.
+    /// </summary>
+    public Dim? PillarCapHeight { get; init; }
+
+    /// <summary>Pillars: the solder cap's diameter (default the pillar's side, b). With <see cref="PillarCapHeight"/>.</summary>
+    public Dim? PillarCapDiameter { get; init; }
+
     /// <summary>e: the ball pitch, between columns (and between rows, unless <see cref="RowPitch"/> is given).</summary>
     public Dim Pitch { get; init; }
 
@@ -200,9 +209,14 @@ public sealed record Bga : PackageTemplate
         double a2 = A2 is Dim givenA2 ? ctx.Positive("A2", givenA2) : ctx.Derive("A2", a - a1, "A − A1");
         double hx = e / 2, hy = d / 2, top = a1 + a2;
         bool pillar = TerminalShape == BgaTerminalShape.Pillar;
-        if (!pillar && PillarCornerRadius is not null)
+        if (!pillar && (PillarCornerRadius is not null || PillarCapHeight is not null || PillarCapDiameter is not null))
         {
-            throw new ArgumentException($"{kind}: a pillar corner radius is given, but the terminals are balls.");
+            throw new ArgumentException($"{kind}: a pillar corner radius or solder cap is given, but the terminals are balls.");
+        }
+
+        if (PillarCapDiameter is not null && PillarCapHeight is null)
+        {
+            throw new ArgumentException($"{kind}: a solder cap diameter is given without its height.");
         }
 
         if (!pillar && !(a1 < b))
@@ -230,7 +244,8 @@ public sealed record Bga : PackageTemplate
 
         List<(string Name, double X, double Y)> layout = Balls is { Count: > 0 } given ? [.. given.Select(x => (x.Name, x.X, x.Y))] : Grid(ctx, kind, hx, hy);
         Solid ball;
-        double planR = b / 2;
+        Solid? cap = null;
+        double planR = b / 2, capHeight = 0;
         if (pillar)
         {
             double rc = ctx.Use("pillar corner radius", PillarCornerRadius, 0.15 * b, "lightly rounded pillar");
@@ -240,7 +255,24 @@ public sealed record Bga : PackageTemplate
             }
 
             Profile square = rc > 0 ? Profile.RoundedRect(b, b, rc) : Profile.Rect(b, b);
-            ball = Feature.Extrude(square, Workplane.XY, a1, new ExtrudeOptions(Name: "pillar"));
+            if (PillarCapHeight is Dim givenCap)
+            {
+                // A solder cap under each pillar: a cylinder from the board up to the pillar's foot.
+                capHeight = ctx.Positive("pillar cap height", givenCap);
+                double capD = ctx.Positive("pillar cap diameter", PillarCapDiameter ?? Dim.Derived(b, "the pillar's side"));
+                if (!(capHeight < a1))
+                {
+                    throw new ArgumentException($"{kind}: the solder cap ({capHeight}) must be lower than the ball height A1 ({a1}), leaving some pillar.");
+                }
+
+                cap = Feature.Extrude(Profile.Circle(capD / 2), Workplane.XY, capHeight, new ExtrudeOptions(Name: "cap"));
+                if (capD > b)
+                {
+                    CheckLayout(kind, layout, capD / 2, hx, hy, chamfer, e, d, square: false);
+                }
+            }
+
+            ball = Feature.Extrude(square, Workplane.XY.Offset(capHeight), a1 - capHeight, new ExtrudeOptions(Name: "pillar"));
             CheckLayout(kind, layout, planR, hx, hy, chamfer, e, d, square: true);
         }
         else
@@ -315,9 +347,14 @@ public sealed record Bga : PackageTemplate
         string what = pillar ? "pillar" : "ball";
         foreach ((string ballName, double x, double y) in layout)
         {
-            // A pillar's contact is its own underside on the plane; a ball's, its outline in plan.
+            // A pillar's contact is its own underside on the plane (or its cap's); a ball's, its outline in plan.
             part = part.Add($"{what} {ballName}", ball.Translated(new Vec3(x, y, 0)), pillar ? ctx.Palette.Copper : ctx.Palette.Tin);
-            terminals.Add(new TerminalSpec(ballName, $"{what} {ballName}", Contact: pillar ? null : Circle(x, y, planR)));
+            if (cap is not null)
+            {
+                part = part.Add($"cap {ballName}", cap.Translated(new Vec3(x, y, 0)), ctx.Palette.Tin);
+            }
+
+            terminals.Add(new TerminalSpec(ballName, cap is null ? $"{what} {ballName}" : $"cap {ballName}", Contact: pillar ? null : Circle(x, y, planR)));
         }
 
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-hx, -hy, 0), new Vec3(hx, hy, a))), terminals);
