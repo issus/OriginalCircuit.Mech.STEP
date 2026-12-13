@@ -60,8 +60,8 @@ ComponentModel model = led.Build();
 
 | Fill | Appearance |
 | --- | --- |
-| `Clear` | The emitter's colour, `LedClearTransparency` transparent (default 0.45) |
-| `Diffused` | The colour mixed `LedDiffusedWhitening` toward white (default 0.3), so it looks milky, and `LedDiffusedTransparency` transparent (default 0.15) |
+| `Clear` | The emitter's colour, `LedClearTransparency` transparent (default 0.5) |
+| `Diffused` | The colour mixed `LedDiffusedWhitening` toward white (default 0.3), so it looks milky, and `LedDiffusedTransparency` transparent (default 0.25) |
 | `Phosphor` | `Phosphor`, whatever the emitter |
 | `None` | No lens: refused |
 
