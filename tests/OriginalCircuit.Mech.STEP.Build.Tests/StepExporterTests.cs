@@ -130,6 +130,34 @@ public sealed class StepExporterTests
     }
 
     [Fact]
+    public void An_exported_part_splits_into_opaque_and_translucent_files_by_transparency()
+    {
+        Appearance clear = new Appearance(0.9, 0.1, 0.1, "clear red lens") { Transparency = 0.45 };
+        Appearance diffused = new Appearance(0.3, 0.9, 0.3, "diffused green lens") { Transparency = 0.15 };
+        Part part = new Part("LED")
+            .Add("housing", Primitives.Box(new Vec3(-2, -1, 0), new Vec3(2, 1, 0.5), name: "housing"), White)
+            .Add("lens1", Primitives.Box(new Vec3(-1.5, -0.5, 0.5), new Vec3(-0.5, 0.5, 0.9), name: "lens1"), clear)
+            .Add("lens2", Primitives.Box(new Vec3(-0.5, -0.5, 0.5), new Vec3(0.5, 0.5, 0.9), name: "lens2"), diffused)
+            .Add("lens3", Primitives.Box(new Vec3(0.5, -0.5, 0.5), new Vec3(1.5, 0.5, 1.2), name: "lens3"), clear);
+        TranslucencySplit split = StepTranslucency.Split(StepExporter.Export(part));
+        Assert.Null(split.Note);
+
+        static string[] Bodies(StepFile f) => [.. new StepModel(StepFile.Parse(f.ToText())).OfType<ManifoldSolidBrep>().Select(b => b.Name ?? "").Order()];
+        Assert.Equal(["housing"], Bodies(split.Opaque!));
+        Assert.Equal([0.15, 0.45], split.Translucent.Select(t => t.Transparency));
+        Assert.Equal(["lens2"], Bodies(split.Translucent[0].File));
+        Assert.Equal(["lens1", "lens3"], Bodies(split.Translucent[1].File));
+
+        // Each keeps its colour, and its bounds are those of its solids.
+        Box3 b = split.Translucent[1].Bounds;
+        Assert.Equal(0, b.Min.DistanceTo(new Vec3(-1.5, -0.5, 0.5)), 9);
+        Assert.Equal(0, b.Max.DistanceTo(new Vec3(1.5, 0.5, 1.2)), 9);
+        StepModel lenses = new(StepFile.Parse(split.Translucent[1].File.ToText()));
+        Assert.Equal(new Rgba(0.9, 0.1, 0.1, 0.55), new ColorResolver(lenses).ColorFor(lenses.OfType<ManifoldSolidBrep>().First().Id));
+        Assert.Single(lenses.OfType<ColourRgb>());   // the other colours went with their solids
+    }
+
+    [Fact]
     public void Face_colours_can_be_omitted()
     {
         StepModel model = RoundTrip(StepExporter.Export(LedLikePart(), new StepExportOptions { WriteFaceColors = false }), out _);
