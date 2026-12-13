@@ -1767,6 +1767,33 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel BumpedDie()
+    {
+        // example: BumpedDie
+        // An eGaN-style flip-chip FET: a 2.10 x 1.60 die 0.68 thick on low flat bumps 0.12 tall,
+        // a round gate bump and three solder bars.
+        var die = new BumpedDie
+        {
+            Name = "DIE210X160-4",
+            Kind = "DIE",
+            E = 2.10,
+            D = 1.60,
+            DieThickness = 0.68,
+            BumpHeight = 0.12,
+            BumpShape = DieBumpShape.Flat,
+            Terminals =
+            [
+                DieTerminal.Bump("G", -0.75, 0.55, 0.25),
+                DieTerminal.Bar("S1", 0.20, 0.55, 1.40, 0.25),
+                DieTerminal.Bar("D", 0, 0, 1.90, 0.25),
+                DieTerminal.Bar("S2", 0, -0.55, 1.90, 0.25),
+            ],
+        };
+        ComponentModel model = die.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Soic8ExposedPad()
     {
         // example: Soic8ExposedPad
