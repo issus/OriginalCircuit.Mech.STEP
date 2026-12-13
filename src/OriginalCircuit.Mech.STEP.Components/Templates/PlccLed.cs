@@ -187,6 +187,12 @@ public sealed record PlccLed : PackageTemplate
     /// </summary>
     public IReadOnlyList<LedColour>? Emitters { get; init; }
 
+    /// <summary>
+    /// The axis the <see cref="Emitters"/> sit along, as placed (default the lens's longer side,
+    /// X when they are equal): bands from −X to +X, or from +Y to −Y. Ignored without <see cref="Emitters"/>.
+    /// </summary>
+    public LedEmitterAxis? EmitterAxis { get; init; }
+
     /// <summary>How far the fill lies below the top (default 0, flush).</summary>
     public Dim? FillRecess { get; init; }
 
@@ -514,7 +520,7 @@ public sealed record PlccLed : PackageTemplate
                 LedFill.Phosphor => ctx.Palette.Phosphor,
                 LedFill.Clear => ctx.Palette.ClearLens,
                 _ => ctx.Palette.DiffusedLens,
-            });
+            }, EmitterAxis);
         }
         else if (Emitters is not null)
         {

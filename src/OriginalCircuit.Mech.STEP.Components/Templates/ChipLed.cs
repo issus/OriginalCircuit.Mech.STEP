@@ -170,6 +170,12 @@ public sealed record ChipLed : PackageTemplate
     /// </summary>
     public IReadOnlyList<LedColour>? Emitters { get; init; }
 
+    /// <summary>
+    /// The axis the <see cref="Emitters"/> sit along, as placed (default the lens's longer side,
+    /// X when they are equal): bands from −X to +X, or from +Y to −Y. Ignored without <see cref="Emitters"/>.
+    /// </summary>
+    public LedEmitterAxis? EmitterAxis { get; init; }
+
     /// <summary>The mark on the underside (default <see cref="ChipLedBottomMark.Bar"/>).</summary>
     public ChipLedBottomMark BottomMark { get; init; } = ChipLedBottomMark.Bar;
 
@@ -419,7 +425,7 @@ public sealed record ChipLed : PackageTemplate
             LedFill.Phosphor => ctx.Palette.Phosphor,
             LedFill.Diffused => ctx.Palette.DiffusedLens,
             _ => ctx.Palette.ClearLens,
-        });
+        }, EmitterAxis);
 
         // With AnodeFirst the part is turned end for end, so the anode (built second) is pin 1.
         List<Solid> ordered = [.. (AnodeFirst ? Enumerable.Reverse(pins) : pins).Select(Mount)];

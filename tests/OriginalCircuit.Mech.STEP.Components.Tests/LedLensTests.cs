@@ -51,6 +51,17 @@ public sealed class LedLensTests
         Assert.Equal(P.LedLens(LedColour.Red, LedFill.Clear), Look(m, "lens1"));
         Assert.Equal(P.LedLens(LedColour.Green, LedFill.Clear), Look(m, "lens2"));
 
+        // The dice in a row along X instead: red on the left, the order along each axis unchanged.
+        ComponentModel across = Checks.AssertClean((led with { EmitterAxis = LedEmitterAxis.X }).Build(), export: false);
+        Assert.Equal(-1.0, across.Body("lens1").Bounds.Min.X, 9);
+        Assert.Equal(0, across.Body("lens1").Bounds.Max.X, 9);
+        Assert.Equal(1.5, across.Body("lens1").Bounds.Max.Y, 9);
+        PlccLed square = PlccLed.Standard("5050") with { Fill = LedFill.Clear, Emitters = [LedColour.Red, LedColour.Blue], EmitterAxis = LedEmitterAxis.Y };
+        ComponentModel col = Checks.AssertClean(square.Build(), export: false);
+        Assert.Equal(0, col.Body("lens1").Bounds.Min.Y, 6);
+        Assert.Equal(P.LedLens(LedColour.Red, LedFill.Clear), Look(col, "lens1"));
+        Assert.Equal(0, LedLensBands.Split(m.Body("lens1"), [LedColour.Red, LedColour.Green], LedFill.Clear, axis: LedEmitterAxis.X)[0].Solid.Bounds.Min.X + 1, 9);
+
         // Unequal runs: green, green, red gives the green band two thirds of the lens.
         ComponentModel ggr = Checks.AssertClean((led with { Emitters = [LedColour.Green, LedColour.Green, LedColour.Red] }).Build(), export: false);
         Assert.Equal(1.5 - 2.0, ggr.Body("lens1").Bounds.Min.Y, 9);
