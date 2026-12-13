@@ -160,6 +160,16 @@ public sealed record ChipLed : PackageTemplate
     /// <summary>What the lens is (default clear; <see cref="LedFill.None"/> is not allowed).</summary>
     public LedFill Fill { get; init; } = LedFill.Clear;
 
+    /// <summary>
+    /// The emitters' colours, in the order they sit across the lens (default none: the lens is
+    /// coloured by <see cref="Fill"/> alone, as before). The lens takes their colour: one colour,
+    /// or several the same, tints it whole; several split it into bands across its longer side
+    /// seen from above, −X to +X (or +Y to −Y), each emitter an equal share and neighbours of
+    /// one colour one band. A white emitter keeps the phosphor's yellow. See
+    /// <see cref="LedLensBands.Split"/>.
+    /// </summary>
+    public IReadOnlyList<LedColour>? Emitters { get; init; }
+
     /// <summary>The mark on the underside (default <see cref="ChipLedBottomMark.Bar"/>).</summary>
     public ChipLedBottomMark BottomMark { get; init; } = ChipLedBottomMark.Bar;
 
@@ -403,13 +413,13 @@ public sealed record ChipLed : PackageTemplate
 
         string count = places.Count == 2 ? "" : string.Create(CultureInfo.InvariantCulture, $"-{places.Count}");
         string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Family}{Code(l)}{Code(w)}X{Math.Round(a * 100):0}{count}{suffix}");
-        var part = new Part(name).Add("substrate", Mount(substrate), ctx.Palette.LedSubstrate)
-            .Add("lens", Mount(lens), Fill switch
-            {
-                LedFill.Phosphor => ctx.Palette.Phosphor,
-                LedFill.Diffused => ctx.Palette.DiffusedLens,
-                _ => ctx.Palette.ClearLens,
-            });
+        var part = new Part(name).Add("substrate", Mount(substrate), ctx.Palette.LedSubstrate);
+        part = LedLensBands.AddLens(part, Mount(lens), Emitters, Fill, ctx.Palette, Fill switch
+        {
+            LedFill.Phosphor => ctx.Palette.Phosphor,
+            LedFill.Diffused => ctx.Palette.DiffusedLens,
+            _ => ctx.Palette.ClearLens,
+        });
 
         // With AnodeFirst the part is turned end for end, so the anode (built second) is pin 1.
         List<Solid> ordered = [.. (AnodeFirst ? Enumerable.Reverse(pins) : pins).Select(Mount)];

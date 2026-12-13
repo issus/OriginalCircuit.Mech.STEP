@@ -46,11 +46,13 @@ the board only with terminations that reach its −Y side; the build warns of an
 | Body | Contents |
 | --- | --- |
 | `substrate` | The laminate, with its castellations and any printed mark |
-| `lens` | The moulded lens |
+| `lens` | The moulded lens; with several `Emitters` colours, its bands `lens1`, `lens2`, … |
 | `pin1`, `pin2`, … | The terminations, in pin order |
 
 Colours come from the palette: `LedSubstrate`, `ClearLens`, `DiffusedLens` or `Phosphor` for the
-lens, `CathodeMark` for printed marks, and `Gold` for the terminations.
+lens, `CathodeMark` for printed marks, and `Gold` for the terminations. With `Emitters`, the lens
+takes its emitters' colours instead, striped for a multi-colour part: see
+[LED lens colours](led-lens-colours.md).
 
 ## Multi-colour parts
 
@@ -89,6 +91,7 @@ than the top left, turn the part with `Rotation` for IPC-7351 zero orientation.
 | `LensWidth` | The lens's width along Y | W: sawn flush with the substrate |
 | `LensRound` | Radius rounding a block lens's top edges (0 for sharp) | min(0.05, 0.1 × the lens's height) |
 | `Fill` | `LedFill.Clear`, `Diffused` or `Phosphor` | `Clear` |
+| `Emitters` | The emitters' colours (`LedColour`), in order across the lens: see [LED lens colours](led-lens-colours.md) | None: the lens is coloured by `Fill` alone |
 | `BottomMark` | `ChipLedBottomMark.None`, `Bar`, `Triangle` or `Tab` | `Bar` |
 | `BottomMarkSize` | The bar's width along X, the triangle's length, or the tab's side | A bar min(0.15, a quarter of the half-gap); a triangle min(0.6, the half-gap, 0.6W); a tab min(0.3, 0.4 × the termination's width, half the half-gap) |
 | `AnodeFirst` | With the default terminations: whether pin 1 is the anode | `false` |
@@ -408,11 +411,12 @@ ComponentModel model = led.Build();
   no top left, a lens round a third of the lens's height or top, or a dome more than a half round.
 - A bottom mark that does not fit its place.
 - `Fill = LedFill.None`: a chip LED always has its lens.
+- An empty `Emitters` list.
 - An unknown preset size.
 
 ## Not yet inputtable
 
 - Terminations along the long sides, or more than one castellation per termination.
 - Marks printed on the substrate's top, solder-resist patterns on the underside, and notched
-  pads. Marks under a clear lens would not show: appearances are opaque.
+  pads. Marks under a clear lens would not show, although the lens can be translucent.
 - The dies and bond wires under a clear lens; renders do not show through it.

@@ -1,3 +1,4 @@
+using OriginalCircuit.Mech.STEP.Geometry;
 using OriginalCircuit.Mech.STEP.Modeling;
 
 namespace OriginalCircuit.Mech.STEP.Components.Tests;
@@ -385,6 +386,48 @@ internal static class DocumentationSnippets
         ComponentModel model = pdi.Build();
         // end example
         return model;
+    }
+
+    public static ComponentModel RgbPlccLens()
+    {
+        // example: RgbPlccLens
+        // A 5050 RGB LED: a diffused lens striped red, green and blue from left to right.
+        PlccLed led = PlccLed.Standard("5050") with
+        {
+            Fill = LedFill.Diffused,
+            Emitters = [LedColour.Red, LedColour.Green, LedColour.Blue],
+        };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel AmberChipLed()
+    {
+        // example: AmberChipLed
+        // An amber 0603 chip LED: its clear lens takes a translucent amber tint.
+        ChipLed led = ChipLed.Standard("0603") with { Emitters = [LedColour.Amber] };
+        ComponentModel model = led.Build();
+        // end example
+        return model;
+    }
+
+    public static Part HandBuiltLens()
+    {
+        // example: HandBuiltLens
+        // A hand-built body's lens, banded by the same rule as the templates': a red and green
+        // dome 3.0 long, with a white body under it.
+        Solid dome = Feature.Extrude(
+            Profile.Begin(new Vec2(1.5, 0)).ArcThrough(new Vec2(0, 1.0), new Vec2(-1.5, 0)).Close(),
+            Workplane.XZ, 2.0, new ExtrudeOptions(Name: "lens")).Translated(new Vec3(0, 1.0, 0));
+        Part part = new Part("BICOLOUR-DOME")
+            .Add("body", Primitives.Box(new Vec3(-1.5, -1.0, -0.5), new Vec3(1.5, 1.0, 0)), Palette.Default.LedHousing);
+        foreach (LensBand band in LedLensBands.Split(dome, [LedColour.Red, LedColour.Green], LedFill.Clear))
+        {
+            part = part.Add(band.Name, band.Solid, band.Appearance);
+        }
+        // end example
+        return part;
     }
 
     public static ComponentModel DipPreset()
