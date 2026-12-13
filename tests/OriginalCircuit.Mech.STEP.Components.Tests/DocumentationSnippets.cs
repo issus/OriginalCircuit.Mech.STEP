@@ -430,6 +430,24 @@ internal static class DocumentationSnippets
         return part;
     }
 
+    public static ComponentModel CappedPillarWlcsp()
+    {
+        // example: CappedPillarWlcsp
+        // A four-pillar wafer-level part whose 0.165 pillars stand on solder caps 0.03 high and
+        // 0.18 across, the caps on the board and the pillars rising from them to A1.
+        var bga = new Bga
+        {
+            Construction = BgaConstruction.WaferLevel,
+            D = 0.70, E = 0.70, A = 0.40, A1 = 0.085,
+            TerminalShape = BgaTerminalShape.Pillar, BallDiameter = 0.165, PillarCornerRadius = 0.025,
+            PillarCapHeight = 0.03, PillarCapDiameter = 0.18,
+            Pitch = 0.35, Rows = 2, Columns = 2,
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel DipPreset()
     {
         // example: DipPreset
