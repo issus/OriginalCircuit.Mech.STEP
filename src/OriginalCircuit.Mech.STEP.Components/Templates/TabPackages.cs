@@ -316,6 +316,19 @@ public sealed record PowerTabPackage : PackageTemplate
     /// <summary>The radius rounding the body's top perimeter.</summary>
     public Dim? TopRound { get; init; }
 
+    /// <summary>
+    /// Slots through the tab (default none), as LFPAK's mounting base has across the body's edge:
+    /// each a <see cref="TabSlot"/> placed from the body's centre. Under the body the moulding
+    /// fills them; outside it they are open.
+    /// </summary>
+    public IReadOnlyList<TabSlot>? TabSlots { get; init; }
+
+    /// <summary>How pin 1 is marked on the top (default none).</summary>
+    public Pin1Mark? Pin1 { get; init; }
+
+    /// <summary>The diameter of the pin-1 mark (default proportional to the body).</summary>
+    public Dim? Pin1Diameter { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), e = ctx.Positive("E", E), h = ctx.Positive("H", H), a = ctx.Positive("A", A);
@@ -403,7 +416,35 @@ public sealed record PowerTabPackage : PackageTemplate
             }
         }
 
+        // Slots through the tab, cut before the moulding is fitted round it so that it fills them.
+        foreach ((TabSlot slot, int k) in (TabSlots ?? []).Select((x, k) => (x, k + 1)))
+        {
+            if (!(slot.Width > 0) || !(slot.Length > 0) || slot.CornerRadius < 0 || !(slot.CornerRadius <= Math.Min(slot.Width, slot.Length) / 2)
+                || slot.X - (slot.Width / 2) < xEnd - d1 - 1e-9 || slot.X + (slot.Width / 2) > xEnd + 1e-9
+                || Math.Abs(slot.Y) + (slot.Length / 2) > (plate / 2) + 1e-9)
+            {
+                throw new ArgumentException($"{Kind}: tab slot {k} ({slot.Width} × {slot.Length} at {slot.X}, {slot.Y}) must have a size, a corner radius up to half its smaller side, and lie on the tab (x {xEnd - d1:0.###} to {xEnd:0.###}, y ±{plate / 2:0.###}).");
+            }
+
+            Vec2 at = new(slot.X, slot.Y);
+            Profile hole = slot.CornerRadius > 0 ? Profile.RoundedRect(slot.Width, slot.Length, slot.CornerRadius, at) : Profile.Rect(slot.Width, slot.Length, at);
+            tab = tab.Subtract(Feature.Extrude(hole, Workplane.XY.Offset(-0.05), c2 + 0.1, new ExtrudeOptions(Name: "tab slot")));
+        }
+
         Solid body = Shapes.Moulded(ctx, Profile.Rect(d, e), 0, a, exit, draft, topRound, 0).Subtract(tab);
+        Pin1Mark mark = Pin1 ?? Pin1Mark.None;
+        if (mark != Pin1Mark.None)
+        {
+            // Near pin 1's corner (the top left), in from the drafted sides and the round.
+            double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(1.0, 0.15 * Math.Min(d, e)), "proportional to the body");
+            double lean = Math.Max(0, a - exit) * Math.Tan(draft * Math.PI / 180), markInset = lean + topRound + (dia / 2) + Math.Min(0.3, 0.05 * Math.Min(d, e));
+            if (!(markInset + (dia / 2) < Math.Min(d, e) / 2))
+            {
+                throw new ArgumentException($"{Kind}: a pin-1 mark {dia} across does not fit on the top.");
+            }
+
+            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2((-d / 2) + markInset, (e / 2) - markInset), dia, Math.Min(0.05, 0.1 * (a - exit)));
+        }
 
         Solid lead = Shapes.GullWingLead(ctx, (d / 2) - inset, d / 2, exit, -xTip, c, b, bend, l);
         Solid? stub = null;
@@ -467,4 +508,19 @@ public sealed record PowerTabPackage : PackageTemplate
         LeadWidth = leads == 7 ? Dim.Range(0.50, 0.70, 0.60) : Dim.Range(0.51, 0.99, 0.81), LeadThickness = Dim.Range(0.38, 0.74, 0.50), L = Dim.Range(1.78, 2.79, 2.29),
         TabWidth = Dim.Assumed(8.00, "typical exposed tab"), TabThickness = Dim.Range(1.14, 1.65, 1.27), TabProtrusion = Dim.Assumed(1.40, "typical tab protrusion"),
     };
+}
+
+/// <summary>
+/// A slot through a <see cref="PowerTabPackage"/>'s tab: a rectangle <paramref name="Width"/> (X)
+/// × <paramref name="Length"/> (Y) centred at (<paramref name="X"/>, <paramref name="Y"/>) from the
+/// body's centre, seen from above.
+/// </summary>
+/// <param name="X">Its centre's X.</param>
+/// <param name="Y">Its centre's Y.</param>
+/// <param name="Width">Its size along X.</param>
+/// <param name="Length">Its size along Y.</param>
+public sealed record TabSlot(double X, double Y, double Width, double Length)
+{
+    /// <summary>The radius rounding its corners (default 0: square; half the smaller side for round ends).</summary>
+    public double CornerRadius { get; init; }
 }

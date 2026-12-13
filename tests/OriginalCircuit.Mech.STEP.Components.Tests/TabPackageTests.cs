@@ -223,4 +223,32 @@ public sealed class TabPackageTests
         Assert.Throws<ArgumentException>(() => (PowerTabPackage.Dpak() with { H = 8.0 }).Build());
         Assert.Throws<ArgumentOutOfRangeException>(() => (PowerTabPackage.Dpak() with { CutLead = 4 }).Build());
     }
+
+    [Fact]
+    public void An_lfpak_mounting_base_is_slotted_and_its_pin_1_dimpled()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.Lfpak56());
+        Assert.Equal(["1", "2", "3", "4", "5"], m.Terminals.Select(t => t.Name));
+
+        // The base on the seating plane, flush with the moulding's underside.
+        Box3 tab = m.Body("tab").Bounds;
+        Assert.Equal(0, tab.Min.Z, 12);
+        Assert.Equal(0, m.Body("body").Bounds.Min.Z, 12);
+        Assert.Equal(2.70, tab.Max.X, 9);
+
+        // Three slots through the base: its 3.70 x 4.015 plate, less the steps under the body
+        // beyond the 3.60 it shows there, less the slots. (A contact is reported by its outline.)
+        double slotArea = (0.56 * 0.85) - ((4 - Math.PI) * 0.15 * 0.15);
+        double steps = 2 * ((4.015 - 3.60) / 2) * 3.30 * 0.135;
+        Assert.Equal((3.70 * 4.015 * 0.27) - steps - (3 * slotArea * 0.27), m.Body("tab").MassProperties.Volume, 6);
+
+        // The dimple near pin 1's corner.
+        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1");
+
+        PowerTabPackage p = PowerTabPackage.Dpak(5);
+        Checks.AssertClean((p with { Pin1 = Pin1Mark.Dot }).Build(), export: false);
+        Assert.Throws<ArgumentException>(() => (p with { TabSlots = [new TabSlot(10, 0, 0.5, 0.5)] }).Build());                    // off the tab
+        Assert.Throws<ArgumentException>(() => (p with { TabSlots = [new TabSlot(3, 0, 0.5, 0.5) { CornerRadius = 0.3 }] }).Build()); // round too big
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Dot, Pin1Diameter = 5 }).Build());
+    }
 }
