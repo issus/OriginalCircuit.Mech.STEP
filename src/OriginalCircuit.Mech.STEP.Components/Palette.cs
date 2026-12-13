@@ -145,10 +145,10 @@ public sealed record Palette
     public Appearance LedInfrared { get; init; } = Appearance.FromHex("#231D24", "infrared");
 
     /// <summary>How transparent a clear lens's tint is, 0–1 (0 for an opaque tint).</summary>
-    public double LedClearTransparency { get; init; } = 0.45;
+    public double LedClearTransparency { get; init; } = 0.5;
 
     /// <summary>How transparent a diffused lens's tint is, 0–1 (0 for an opaque tint).</summary>
-    public double LedDiffusedTransparency { get; init; } = 0.15;
+    public double LedDiffusedTransparency { get; init; } = 0.25;
 
     /// <summary>How far a diffused lens's tint is mixed toward white, 0–1: its milkiness.</summary>
     public double LedDiffusedWhitening { get; init; } = 0.3;
