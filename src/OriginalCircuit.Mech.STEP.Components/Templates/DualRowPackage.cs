@@ -102,6 +102,14 @@ public abstract record DualRowPackage : PackageTemplate
     /// </summary>
     public Dim? PadStandoff { get; init; }
 
+    /// <summary>
+    /// Flat leads only: bars joining neighbouring leads of one side outside the body, as TOLL's
+    /// source leads are joined along the body's edge (default none). Each runs out from the body's
+    /// side by its length, across the leads it joins, filling the gaps between them: one body
+    /// "comb {a}-{b}" per gap, between leads a and b.
+    /// </summary>
+    public IReadOnlyList<LeadComb>? LeadCombs { get; init; }
+
     /// <summary>How pin 1 is marked (default per family).</summary>
     public Pin1Mark? Pin1 { get; init; }
 
@@ -271,6 +279,50 @@ public abstract record DualRowPackage : PackageTemplate
             padSeated = z0 <= 1e-9;
         }
 
+        // Combs: bars along the body's side across neighbouring leads, filling the gaps between
+        // them: one piece per gap, named by the leads either side of it.
+        var combs = new List<(string Name, Solid Solid)>();
+        foreach ((LeadComb comb, int k) in (LeadCombs ?? []).Select((x, k) => (x, k + 1)))
+        {
+            if (!flat)
+            {
+                throw new ArgumentException($"{Family}: only flat leads can be joined by a comb.");
+            }
+
+            if (comb.Pins is not { Count: >= 2 } || comb.Pins.Any(n => n < 1 || n > places.Count) || comb.Pins.Distinct().Count() != comb.Pins.Count
+                || comb.Pins.Select(n => places[n - 1].Side).Distinct().Count() != 1)
+            {
+                throw new ArgumentException($"{Family}: comb {k} must join two or more different leads (1 to {places.Count}) on one side.");
+            }
+
+            if (!(comb.Length > 0) || !(comb.Length < (e - e1) / 2))
+            {
+                throw new ArgumentException($"{Family}: comb {k} must reach out from the body by more than 0 and less than the leads do ({(e - e1) / 2:0.###}).");
+            }
+
+            PackageSide side = places[comb.Pins[0] - 1].Side;
+            double y0 = comb.Pins.Min(n => places[n - 1].Offset - (places[n - 1].Width / 2)), y1 = comb.Pins.Max(n => places[n - 1].Offset + (places[n - 1].Width / 2));
+            for (int i = 0; i < places.Count; i++)
+            {
+                if (!comb.Pins.Contains(i + 1) && places[i].Side == side && places[i].Offset + (places[i].Width / 2) > y0 && places[i].Offset - (places[i].Width / 2) < y1)
+                {
+                    throw new ArgumentException($"{Family}: comb {k} would run across lead {i + 1}, which it does not join.");
+                }
+            }
+
+            (double x0, double x1) = side == PackageSide.Right ? (e1 / 2, (e1 / 2) + comb.Length) : (-(e1 / 2) - comb.Length, -e1 / 2);
+            List<int> order = [.. comb.Pins.OrderByDescending(n => places[n - 1].Offset)];
+            for (int g = 0; g + 1 < order.Count; g++)
+            {
+                (int upper, int lower) = (order[g], order[g + 1]);
+                double top = places[upper - 1].Offset - (places[upper - 1].Width / 2), bottom = places[lower - 1].Offset + (places[lower - 1].Width / 2);
+                if (top - bottom > 1e-9)
+                {
+                    combs.Add(($"comb {Math.Min(upper, lower)}-{Math.Max(upper, lower)}", Primitives.Box(new Vec3(x0, bottom, 0), new Vec3(x1, top, c), name: "comb")));
+                }
+            }
+        }
+
         // The pin-1 bevel: a 45° cut along the top edge on pin 1's side, from `bevel` in across the
         // top (from the edge the top and the drafted side would meet in, ignoring the round). It
         // reaches down the side t = bevel / (1 − tan draft), which must stay above the leads.
@@ -325,6 +377,11 @@ public abstract record DualRowPackage : PackageTemplate
         string name = Name ?? DefaultName(pins.Count) + (pad is null ? "" : "-EP");
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
         part = TopMetal.Add(part, topPads, ctx.Palette.Tin);
+        foreach ((string combName, Solid combSolid) in combs)
+        {
+            part = part.Add(combName, combSolid, ctx.Palette.Tin);
+        }
+
         if (pad is not null)
         {
             part = part.Add("pad", pad, ctx.Palette.Tin);
@@ -675,3 +732,11 @@ public sealed record Sot223 : DualRowPackage
         LeadThickness = Dim.Range(0.24, 0.32, 0.28), L = Dim.Range(0.75, 1.10, 0.90),
     };
 }
+
+/// <summary>
+/// A bar joining neighbouring flat leads of a <see cref="DualRowPackage"/> outside the body (TOLL's
+/// source comb): across the leads <paramref name="Pins"/>, from the body's side out by <paramref name="Length"/>.
+/// </summary>
+/// <param name="Pins">The leads it joins, by pin number; two or more on one side, with no other lead between.</param>
+/// <param name="Length">How far it reaches out from the body's side, short of the leads' tips.</param>
+public sealed record LeadComb(IReadOnlyList<int> Pins, double Length);

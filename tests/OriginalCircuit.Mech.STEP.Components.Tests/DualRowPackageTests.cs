@@ -270,6 +270,39 @@ public sealed class DualRowPackageTests
         Checks.AssertClean((PowerDi5Template() with { TopPads = [new TopPad(0.63, 0, 3.0, 2.8)] }).Build(), export: false);
     }
 
+    [Fact]
+    public void A_comb_joins_flat_leads_along_the_body_edge()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.Toll());
+        Assert.Equal("TOLL-8", m.Part.Name);
+
+        // The comb: from the body's side (−4.95) out 0.45, filling the six gaps between pins 2-8.
+        string[] gaps = ["comb 2-3", "comb 3-4", "comb 4-5", "comb 5-6", "comb 6-7", "comb 7-8"];
+        Assert.Equal(gaps, m.Part.Bodies.Select(b => b.Name).Where(n => n.StartsWith("comb", StringComparison.Ordinal)));
+        Box3 comb = m.Body("comb 2-3").Bounds;
+        Assert.Equal(-4.95 - 0.45, comb.Min.X, 9);
+        Assert.Equal(-4.95, comb.Max.X, 9);
+        Assert.Equal(2.6, comb.Max.Y, 9);   // pin 2's lower edge
+        Assert.Equal(2.2, comb.Min.Y, 9);   // pin 3's upper edge
+        Assert.Equal(0, comb.Min.Z, 12);
+
+        // The drain: the tab and its pad, 6.95 of underside from the tab's tip.
+        Assert.Equal(5.84 - 6.95, m.Body("pad").Bounds.Min.X, 9);
+        Assert.DoesNotContain(m.Terminals, t => t.Body.StartsWith("comb", StringComparison.Ordinal));
+
+        SotFlatLead p = new()
+        {
+            Kind = "TOLL",
+            Leads = [.. new[] { 4.2, 3.0, 1.8, 0.6, -0.6, -1.8, -3.0, -4.2 }.Select(y => new LeadPlacement(PackageSide.Left, y)), new LeadPlacement(PackageSide.Right, 0, 8.0)],
+            D = 10.38, E1 = 9.90, E = 11.68, A = 2.30, Pitch = 1.20, LeadWidth = 0.80, LeadThickness = 0.50, L = 0.30,
+        };
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([1, 3], 0.45)] }).Build());   // across pin 2
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([8, 9], 0.45)] }).Build());   // two sides
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([2, 3], 0.89)] }).Build());   // to the tips
+        Assert.Throws<ArgumentException>(() => (p with { LeadCombs = [new LeadComb([2], 0.45)] }).Build());
+        Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { LeadCombs = [new LeadComb([1, 2], 0.3)] }).Build());
+    }
+
     private static SotFlatLead PowerDi5Template() => new()
     {
         Kind = "PowerDI5",
