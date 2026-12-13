@@ -177,6 +177,16 @@ public sealed record PlccLed : PackageTemplate
     /// <summary>What fills the cavity (default phosphor).</summary>
     public LedFill Fill { get; init; }
 
+    /// <summary>
+    /// The emitters' colours, in the order they sit across the lens (default none: the lens is
+    /// coloured by <see cref="Fill"/> alone, as before). The lens takes their colour: one colour,
+    /// or several the same, tints it whole; several split it into bands across its longer side
+    /// seen from above, −X to +X (or +Y to −Y), each emitter an equal share and neighbours of
+    /// one colour one band. A white emitter keeps the phosphor's yellow. See
+    /// <see cref="LedLensBands.Split"/>.
+    /// </summary>
+    public IReadOnlyList<LedColour>? Emitters { get; init; }
+
     /// <summary>How far the fill lies below the top (default 0, flush).</summary>
     public Dim? FillRecess { get; init; }
 
@@ -499,12 +509,16 @@ public sealed record PlccLed : PackageTemplate
         if (Fill != LedFill.None)
         {
             Solid lens = Feature.Extrude(cavity, Workplane.XY.Offset(floor), depth - recess, cavityOptions with { NeutralOffset = depth, Name = "lens" });
-            part = part.Add("lens", lens, Fill switch
+            part = LedLensBands.AddLens(part, lens, Emitters, Fill, ctx.Palette, Fill switch
             {
                 LedFill.Phosphor => ctx.Palette.Phosphor,
                 LedFill.Clear => ctx.Palette.ClearLens,
                 _ => ctx.Palette.DiffusedLens,
             });
+        }
+        else if (Emitters is not null)
+        {
+            throw new ArgumentException("LED: emitter colours colour the lens, and an open cavity (Fill None) has none.");
         }
 
         var terminals = new List<TerminalSpec>();

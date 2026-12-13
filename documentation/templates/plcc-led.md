@@ -38,12 +38,13 @@ foot under the housing (from the end of the bend inwards).
 | Body | Contents |
 | --- | --- |
 | `housing` | The moulded housing, with the cavity, the slots or pad recesses, and the mark |
-| `lens` | The cavity's fill (none with `Fill = LedFill.None`) |
+| `lens` | The cavity's fill (none with `Fill = LedFill.None`); with several `Emitters` colours, its bands `lens1`, `lens2`, … |
 | `pin1`, `pin2`, … | The pads or J-leads |
 
 Colours come from the palette: `LedHousing` (or `Epoxy` for a black housing), `Phosphor`,
 `ClearLens` or `DiffusedLens` for the lens, `CathodeMark` for a printed dot, and `Silver` for the
-lead frame.
+lead frame. With `Emitters`, the lens takes its emitters' colours instead, striped for a
+multi-colour part: see [LED lens colours](led-lens-colours.md).
 
 ## Parameters
 
@@ -69,6 +70,7 @@ lead frame.
 | `CavityDepth` | Depth from the top | 0.8 of the height above the pads; half the height on J-lead parts |
 | `CavityDraft` | The walls' slope from vertical, degrees | 20, less where the floor would be under half the opening |
 | `Fill` | `Phosphor`, `Clear`, `Diffused` or `None` | `Phosphor` |
+| `Emitters` | The emitters' colours (`LedColour`), in order across the lens: see [LED lens colours](led-lens-colours.md) | None: the lens is coloured by `Fill` alone |
 | `FillRecess` | How far the fill lies below the top | 0 (flush) |
 | `Mark` | `LedMark.Corner`, `LedMark.Dot` or `LedMark.None` | `Corner` |
 | `MarkCorner` | The marked corner | The corner nearest pin 1 (the top one if pin 1 is centred) |
@@ -191,6 +193,7 @@ ComponentModel model = led.Build();
 - A cut corner or dot that reaches the cavity, or a cut corner deep enough to break into the
   terminals under it.
 - A pin function list of the wrong length, and an unknown preset size.
+- An empty `Emitters` list, or `Emitters` with `Fill = LedFill.None`.
 
 ## Not yet inputtable
 

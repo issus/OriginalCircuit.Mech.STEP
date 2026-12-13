@@ -25,7 +25,7 @@ public sealed partial class DocumentationTests
     }
 
     public static TheoryData<string> Snippets =>
-        [.. typeof(DocumentationSnippets).GetMethods(BindingFlags.Public | BindingFlags.Static).Select(m => m.Name)];
+        [.. typeof(DocumentationSnippets).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(m => m.ReturnType == typeof(ComponentModel)).Select(m => m.Name)];   // a snippet building a bare Part is tested where it is used
 
     [Theory]
     [MemberData(nameof(Snippets))]

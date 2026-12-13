@@ -38,6 +38,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |
 | [Top-emitting LEDs](plcc-led.md) | `PlccLed` | EMC LEDs on flat pads (2835, 3030) and PLCC LEDs on J-leads (3528, 5050) |
 | [Chip LEDs](chip-led.md) | `ChipLed` | Chip LEDs (0603, 0805, 1206, multi-colour 1010): top-emitting, reverse-mount and right-angle |
+| [LED lens colours](led-lens-colours.md) | `LedLensBands` | Lenses tinted by their emitters' colours, striped for multi-colour parts, for the LED templates and hand-built bodies |
 
 ## Working with a template
 
@@ -123,7 +124,8 @@ ComponentModel model = FlatNoLead.Qfn(32, 5, 0.5).Build(options);
   the widest body.
 - `Detail`: `Full` (the default) or `Simplified`, which skips rounds, dimples, pin-1 marks and
   printed bands for lighter models.
-- `Palette`: the colours. Change any entry with `Palette.Default with { … }`.
+- `Palette`: the colours. Change any entry with `Palette.Default with { … }`. An entry can be
+  translucent: `Appearance` has a `Transparency`, 0 (opaque) to 1.
 
 ### Conventions every template follows
 

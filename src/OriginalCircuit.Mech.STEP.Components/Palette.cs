@@ -116,4 +116,87 @@ public sealed record Palette
 
     /// <summary>Enamelled copper winding wire.</summary>
     public Appearance MagnetWire { get; init; } = Appearance.FromHex("#D4A64A", "enamelled wire");
+
+    /// <summary>A red LED emitter's lens colour (opaque; <see cref="LedLens"/> tints it by fill).</summary>
+    public Appearance LedRed { get; init; } = Appearance.FromHex("#D8261E", "red");
+
+    /// <summary>An orange LED emitter's lens colour.</summary>
+    public Appearance LedOrange { get; init; } = Appearance.FromHex("#F26B1D", "orange");
+
+    /// <summary>An amber LED emitter's lens colour.</summary>
+    public Appearance LedAmber { get; init; } = Appearance.FromHex("#F5A000", "amber");
+
+    /// <summary>A yellow LED emitter's lens colour.</summary>
+    public Appearance LedYellow { get; init; } = Appearance.FromHex("#F2D21B", "yellow");
+
+    /// <summary>A yellow-green LED emitter's lens colour.</summary>
+    public Appearance LedYellowGreen { get; init; } = Appearance.FromHex("#A4CF2A", "yellow-green");
+
+    /// <summary>A green LED emitter's lens colour.</summary>
+    public Appearance LedGreen { get; init; } = Appearance.FromHex("#1DB24A", "green");
+
+    /// <summary>A blue LED emitter's lens colour.</summary>
+    public Appearance LedBlue { get; init; } = Appearance.FromHex("#2356D6", "blue");
+
+    /// <summary>A violet or ultraviolet LED emitter's lens colour.</summary>
+    public Appearance LedViolet { get; init; } = Appearance.FromHex("#7A3ED0", "violet");
+
+    /// <summary>An infrared LED emitter's lens colour: nearly black.</summary>
+    public Appearance LedInfrared { get; init; } = Appearance.FromHex("#231D24", "infrared");
+
+    /// <summary>How transparent a clear lens's tint is, 0–1 (0 for an opaque tint).</summary>
+    public double LedClearTransparency { get; init; } = 0.45;
+
+    /// <summary>How transparent a diffused lens's tint is, 0–1 (0 for an opaque tint).</summary>
+    public double LedDiffusedTransparency { get; init; } = 0.15;
+
+    /// <summary>How far a diffused lens's tint is mixed toward white, 0–1: its milkiness.</summary>
+    public double LedDiffusedWhitening { get; init; } = 0.3;
+
+    /// <summary>
+    /// The lens colour of an LED emitter of <paramref name="colour"/> under a lens of
+    /// <paramref name="fill"/>. A white emitter, or a phosphor fill, gives <see cref="Phosphor"/>.
+    /// Otherwise a clear lens is the emitter's colour (ultraviolet as violet) made
+    /// <see cref="LedClearTransparency"/> transparent, and a diffused one is that colour mixed
+    /// <see cref="LedDiffusedWhitening"/> toward white and made <see cref="LedDiffusedTransparency"/>
+    /// transparent.
+    /// </summary>
+    /// <exception cref="ArgumentException">The fill is <see cref="LedFill.None"/>: there is no lens.</exception>
+    public Appearance LedLens(LedColour colour, LedFill fill)
+    {
+        if (fill == LedFill.None)
+        {
+            throw new ArgumentException("An LED with no fill has no lens to colour.", nameof(fill));
+        }
+
+        if (colour == LedColour.White || fill == LedFill.Phosphor)
+        {
+            return Phosphor;
+        }
+
+        Appearance hue = colour switch
+        {
+            LedColour.Red => LedRed,
+            LedColour.Orange => LedOrange,
+            LedColour.Amber => LedAmber,
+            LedColour.Yellow => LedYellow,
+            LedColour.YellowGreen => LedYellowGreen,
+            LedColour.Green => LedGreen,
+            LedColour.Blue => LedBlue,
+            LedColour.Violet or LedColour.Ultraviolet => LedViolet,
+            LedColour.Infrared => LedInfrared,
+            _ => throw new ArgumentOutOfRangeException(nameof(colour), colour, "Not an LED colour."),
+        };
+
+        if (fill == LedFill.Clear)
+        {
+            return new Appearance(hue.Red, hue.Green, hue.Blue, $"clear {hue.Name} lens") { Transparency = LedClearTransparency };
+        }
+
+        double k = LedDiffusedWhitening;
+        return new Appearance(hue.Red + ((1 - hue.Red) * k), hue.Green + ((1 - hue.Green) * k), hue.Blue + ((1 - hue.Blue) * k), $"diffused {hue.Name} lens")
+        {
+            Transparency = LedDiffusedTransparency,
+        };
+    }
 }
