@@ -36,7 +36,12 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>c: the lead thickness.</summary>
     public Dim LeadThickness { get; init; }
 
-    /// <summary>JEDEC L: the foot, from the tip to where the lead's underside crosses the 0.25 gauge plane, so it includes the foot of the lower bend; for flat leads, the length on the seating plane.</summary>
+    /// <summary>
+    /// Gull-wing leads: JEDEC L, the foot, from the tip to where the lead's underside crosses the
+    /// 0.25 gauge plane, so it includes the foot of the lower bend. Flat leads: how far the lead
+    /// runs in under the body (at most E1/4), so a drawing's underside length from the tip, less
+    /// the stand-out (E − E1) / 2.
+    /// </summary>
     public Dim L { get; init; }
 
     /// <summary>Lead places per side (when <see cref="Leads"/> is not given).</summary>

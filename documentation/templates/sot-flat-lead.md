@@ -128,7 +128,9 @@ beyond the slots the comb joins them, exposed only on the underside. Give the sl
 the comb's `SlotLength`, measured from the leads' tips. The comb then fills the gaps from the
 slots' ends inwards to the leads' inner ends, or by `Length` if given, and the moulding is cut
 away round it. The slots must end on the leads: the leads run L in under the body, so lengthen L
-for a comb further in.
+for a comb further in. Flat leads' L is measured from the body's side, not the tip: where a
+drawing gives the leads' underside length from their tips, pass that less the stand-out
+(E − E1) / 2.
 
 ![An HSOF from underneath: the leads apart outside the body, joined under it](images/hsof.png)
 
