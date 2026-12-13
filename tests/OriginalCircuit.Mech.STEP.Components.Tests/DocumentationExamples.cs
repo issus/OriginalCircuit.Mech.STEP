@@ -1837,6 +1837,48 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel Lfpak56()
+    {
+        // example: Lfpak56
+        // Nexperia's LFPAK56 (SOT669): a 4.60 x 5.10 body 1.00 tall, four gull-wing leads at 1.27
+        // on the left, and the mounting base flush with the underside, 3.60 of it exposed and 4.015
+        // wide out of the body, slotted three times across the body's edge. A dimple marks pin 1.
+        var lfpak = new PowerTabPackage
+        {
+            Name = "LFPAK56",
+            Kind = "LFPAK56",
+            Leads = 4,
+            D = 4.60,
+            E = 5.10,
+            H = 6.05,
+            A = Dim.Range(0.95, 1.10, 1.00),
+            Pitch = 1.27,
+            LeadWidth = 0.425,
+            LeadThickness = 0.22,
+            L = 0.60,
+            ExitHeight = 0.61,
+            BendRadius = 0.15,
+            TabWidth = 3.60,
+            TabPlateWidth = 4.015,
+            TabThickness = 0.27,
+            TabProtrusion = 0.40,
+            TabLength = 3.70,
+            TabSlots =
+            [
+                new TabSlot(2.12, 1.27, 0.56, 0.85) { CornerRadius = 0.15 },
+                new TabSlot(2.12, 0, 0.56, 0.85) { CornerRadius = 0.15 },
+                new TabSlot(2.12, -1.27, 0.56, 0.85) { CornerRadius = 0.15 },
+            ],
+            Draft = 5,
+            TopRound = 0.10,
+            Pin1 = Pin1Mark.Dimple,
+            Pin1Diameter = 0.80,
+        };
+        ComponentModel model = lfpak.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Soic8ExposedPad()
     {
         // example: Soic8ExposedPad

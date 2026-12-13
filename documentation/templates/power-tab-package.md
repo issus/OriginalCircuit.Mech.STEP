@@ -1,6 +1,7 @@
 # Power tab packages: `PowerTabPackage`
 
-Power packages with a heat-sink tab: DPAK (TO-252), D²PAK (TO-263) and their multi-lead forms.
+Power packages with a heat-sink tab: DPAK (TO-252), D²PAK (TO-263), their multi-lead forms, and
+LFPAK.
 Gull-wing leads leave the body on the left. The metal tab lies on the seating plane under the
 body and stands out of the right side. A lead can be cut to a stub, as the centre lead of the
 three-lead forms is. The tab then takes that lead's number.
@@ -49,6 +50,9 @@ is the terminal named `TabPin`.
 | `BendRadius` | | Lead bend radius, to the centre line | c |
 | `Draft` | | Draft of the body's sides, degrees | 7 |
 | `TopRound` | | Radius rounding the body's top perimeter | min(0.2, 0.05 × min(D, A)) |
+| `TabSlots` | | Slots through the tab, each a `TabSlot(X, Y, Width, Length) { CornerRadius }` (see [LFPAK](#lfpak-a-slotted-mounting-base)) | None |
+| `Pin1` | | How pin 1 is marked on the top: `None`, `Dot`, `Dimple`, … | None |
+| `Pin1Diameter` | | The pin-1 mark's diameter | min(1.0, 0.15 × min(D, E)) |
 | `Name` | | The part name | `{Kind}-{Leads}` |
 
 The leads stand out of the body by H − D − L3. They have the gull-wing shape described under
@@ -144,7 +148,60 @@ PowerTabPackage ktt = PowerTabPackage.D2pak(5) with
 ComponentModel model = ktt.Build();
 ```
 
+## LFPAK: a slotted mounting base
+
+Nexperia's LFPAK56 (SOT669, SOT1023) has a mounting base: the drain tab, flush with the
+underside, wider out of the body than the strip it shows under it, and slotted across the body's
+edge. Give the slots as `TabSlots`. Each `TabSlot(X, Y, Width, Length)` is a rectangle `Width`
+along X and `Length` along Y, centred from the body's centre, its corners rounded by
+`CornerRadius`. It cuts right through the tab. Under the body the moulding fills it, and outside
+the body it is open. `Pin1` marks pin 1 on the top, near the top-left corner.
+
+![An LFPAK56 from underneath: the slotted mounting base on the right](images/lfpak56.png)
+
+<!-- example: Lfpak56 -->
+```csharp
+// Nexperia's LFPAK56 (SOT669): a 4.60 x 5.10 body 1.00 tall, four gull-wing leads at 1.27
+// on the left, and the mounting base flush with the underside, 3.60 of it exposed and 4.015
+// wide out of the body, slotted three times across the body's edge. A dimple marks pin 1.
+var lfpak = new PowerTabPackage
+{
+    Name = "LFPAK56",
+    Kind = "LFPAK56",
+    Leads = 4,
+    D = 4.60,
+    E = 5.10,
+    H = 6.05,
+    A = Dim.Range(0.95, 1.10, 1.00),
+    Pitch = 1.27,
+    LeadWidth = 0.425,
+    LeadThickness = 0.22,
+    L = 0.60,
+    ExitHeight = 0.61,
+    BendRadius = 0.15,
+    TabWidth = 3.60,
+    TabPlateWidth = 4.015,
+    TabThickness = 0.27,
+    TabProtrusion = 0.40,
+    TabLength = 3.70,
+    TabSlots =
+    [
+        new TabSlot(2.12, 1.27, 0.56, 0.85) { CornerRadius = 0.15 },
+        new TabSlot(2.12, 0, 0.56, 0.85) { CornerRadius = 0.15 },
+        new TabSlot(2.12, -1.27, 0.56, 0.85) { CornerRadius = 0.15 },
+    ],
+    Draft = 5,
+    TopRound = 0.10,
+    Pin1 = Pin1Mark.Dimple,
+    Pin1Diameter = 0.80,
+};
+ComponentModel model = lfpak.Build();
+```
+
 ## What the build rejects
+
+- A tab slot with no size, a corner radius over half its smaller side, or reaching off the tab.
+- A pin-1 mark too big to fit on the top.
 
 - A `CutLead` outside the lead places.
 - Leads standing out (H − D − L3) no more than L, or a negative L3.
@@ -160,4 +217,4 @@ ComponentModel model = ktt.Build();
 - No standoff A1: the tab's underside is the seating plane.
 - No lead shoulder width b2.
 - The tab is a slab, its end square or chamfered, its exposed underside a strip b3 wide under the
-  body: no other underside outline, notch or exposed top step.
+  body, cut only by rectangular slots: no other underside outline, notch or exposed top step.
