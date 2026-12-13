@@ -92,6 +92,7 @@ than the top left, turn the part with `Rotation` for IPC-7351 zero orientation.
 | `LensRound` | Radius rounding a block lens's top edges (0 for sharp) | min(0.05, 0.1 × the lens's height) |
 | `Fill` | `LedFill.Clear`, `Diffused` or `Phosphor` | `Clear` |
 | `Emitters` | The emitters' colours (`LedColour`), in order across the lens: see [LED lens colours](led-lens-colours.md) | None: the lens is coloured by `Fill` alone |
+| `EmitterAxis` | `LedEmitterAxis.X` or `Y`: the axis the emitters sit along | The lens's longer side, X when they are equal |
 | `BottomMark` | `ChipLedBottomMark.None`, `Bar`, `Triangle` or `Tab` | `Bar` |
 | `BottomMarkSize` | The bar's width along X, the triangle's length, or the tab's side | A bar min(0.15, a quarter of the half-gap); a triangle min(0.6, the half-gap, 0.6W); a tab min(0.3, 0.4 × the termination's width, half the half-gap) |
 | `AnodeFirst` | With the default terminations: whether pin 1 is the anode | `false` |

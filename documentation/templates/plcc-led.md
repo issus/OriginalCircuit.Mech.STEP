@@ -71,6 +71,7 @@ multi-colour part: see [LED lens colours](led-lens-colours.md).
 | `CavityDraft` | The walls' slope from vertical, degrees | 20, less where the floor would be under half the opening |
 | `Fill` | `Phosphor`, `Clear`, `Diffused` or `None` | `Phosphor` |
 | `Emitters` | The emitters' colours (`LedColour`), in order across the lens: see [LED lens colours](led-lens-colours.md) | None: the lens is coloured by `Fill` alone |
+| `EmitterAxis` | `LedEmitterAxis.X` or `Y`: the axis the emitters sit along | The lens's longer side, X when they are equal |
 | `FillRecess` | How far the fill lies below the top | 0 (flush) |
 | `Mark` | `LedMark.Corner`, `LedMark.Dot` or `LedMark.None` | `Corner` |
 | `MarkCorner` | The marked corner | The corner nearest pin 1 (the top one if pin 1 is centred) |

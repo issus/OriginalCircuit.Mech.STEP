@@ -24,7 +24,11 @@ or `Phosphor`.
 - **One colour**, or several the same, tints the whole lens. A dual-green part has a plain green
   lens.
 - **Several colours** split the lens into bands across its longer side, seen from above: from
-  −X to +X, or from +Y to −Y where the lens is longer along Y. Each emitter has an equal share.
+  −X to +X, or from +Y to −Y where the lens is longer along Y (X when the sides are equal).
+  Where the dice sit along the other axis, as they often do under a square or round lens, set
+  `EmitterAxis` to `LedEmitterAxis.X` or `LedEmitterAxis.Y`. Each axis keeps its own order,
+  −X to +X and +Y to −Y, so the axis changes only which way the bands run. `EmitterAxis` is
+  ignored without `Emitters`. Each emitter has an equal share.
   Neighbouring emitters that look the same share one band, so green, green, red gives a green
   band two thirds of the lens. The bands are bodies `lens1`, `lens2`, … in order. With one
   band the body keeps the name `lens`.
@@ -74,7 +78,8 @@ shows the colour opaque. The renders in these documents are opaque.
 
 ## Hand-built bodies
 
-`LedLensBands.Split(lens, emitters, fill, palette, name)` splits any lens solid by the same rule.
+`LedLensBands.Split(lens, emitters, fill, palette, name, axis)` splits any lens solid by the same
+rule, `axis` taking the place of `EmitterAxis`.
 It returns the bands as `LensBand(Name, Solid, Appearance, Colour)`, ready to add to a part. Place
 the lens where it sits in the part before splitting it, because the bands run across its plan as
 placed.
