@@ -487,6 +487,28 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel BandedDfn()
+    {
+        // example: BandedDfn
+        // A 1.0 x 0.6 two-terminal DFN diode, cathode (pin 1) on the left, marked with a band.
+        var diode = new FlatNoLead
+        {
+            Kind = "DFN",
+            E = 1.0,
+            D = 0.6,
+            A = 0.4,
+            ND = 1,
+            Pitch = 0.5,
+            LeadWidth = 0.4,
+            L = 0.3,
+            Pin1 = Pin1Mark.Band,
+            Pin1BandWidth = 0.15,
+        };
+        ComponentModel model = diode.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel TopCooledDfn()
     {
         // example: TopCooledDfn

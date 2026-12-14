@@ -122,6 +122,12 @@ public abstract record DualRowPackage : PackageTemplate
     public Dim? Pin1Diameter { get; init; }
 
     /// <summary>
+    /// The width of a <see cref="Pin1Mark.Band"/> across the axis of pin 1's side (default 15 % of
+    /// the body's length along it, E1 or D).
+    /// </summary>
+    public Dim? Pin1BandWidth { get; init; }
+
+    /// <summary>
     /// A 45° bevel along the whole top edge on pin 1's side (−X), this far in from that edge
     /// across the top (default none), as NXP marks pin 1 on its SO packages. With or without a
     /// <see cref="Pin1"/> mark.
@@ -385,7 +391,24 @@ public abstract record DualRowPackage : PackageTemplate
         }
 
         Pin1Mark mark = Pin1 ?? DefaultPin1(places);
-        if (mark != Pin1Mark.None)
+        if (mark == Pin1Mark.Band)
+        {
+            // Across the top's flat (inside the drafted sides, the round and any bevel) at the
+            // end over pin 1's lead.
+            PackageSide side = places[0].Side;
+            double lean = Math.Max(0, a - exit) * slope, fx = (e1 / 2) - lean - topRound, fy = (d / 2) - lean - topRound;
+            double length = side is PackageSide.Left or PackageSide.Right ? e1 : d;
+            double width = ctx.Use("pin-1 band width", Pin1BandWidth, Math.Round(0.15 * length * 100) / 100, "15 % of the body's length");
+            double inset = Math.Min(0.1, 0.05 * length) + (side == PackageSide.Left ? bevel : 0);
+            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Family, side, fx, fy, width, inset);
+            TopMetal.CheckClearOf(Family, TopPads, min, max);
+            body = Shapes.Band(ctx, body, a, min, max, ctx.Palette.Marking, "pin-1 band");
+        }
+        else if (Pin1BandWidth is not null)
+        {
+            throw new ArgumentException($"{Family}: a pin-1 band width is given, but pin 1 is not marked with a band.");
+        }
+        else if (mark != Pin1Mark.None)
         {
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.8, 0.3 * Math.Min(e1, d)), "proportional to the body");
             double inset = dia / 2 + Math.Max(topRound, 0.1 * dia) + (Math.Max(0, a - exit) * Math.Tan(draft * Math.PI / 180)) + 0.05;

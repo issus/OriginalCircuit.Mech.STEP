@@ -338,9 +338,9 @@ public sealed record CrystalPackage : PackageTemplate
         lid = Shapes.Round(ctx, lid, Edges.Of(Faces.Of("lid").Role(FaceRole.EndCap)), round, "lid edge round");
 
         Pin1Mark mark = Pin1 ?? (Pads == 4 ? Pin1Mark.Dot : Pin1Mark.None);
-        if (mark == Pin1Mark.Dimple)
+        if (mark is Pin1Mark.Dimple or Pin1Mark.Band)
         {
-            throw new ArgumentException($"{kind}: a metal lid is marked with a dot, not a dimple.");
+            throw new ArgumentException($"{kind}: a metal lid is marked with a dot, not a {mark.ToString().ToLowerInvariant()}.");
         }
 
         if (mark == Pin1Mark.Dot)
