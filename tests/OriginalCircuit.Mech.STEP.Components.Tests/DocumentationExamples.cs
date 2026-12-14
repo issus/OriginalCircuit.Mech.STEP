@@ -93,6 +93,28 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel MiniMelf()
+    {
+        // example: MiniMelf
+        var diode = new Melf
+        {
+            L = Dim.Range(3.30, 3.70, 3.50),
+            D = Dim.Range(1.40, 1.60, 1.50),
+            T = Dim.Range(0.30, 0.50, 0.40),
+            BodyDiameter = 1.50,
+            CapRound = 0.05,
+            BandWidth = 0.50,
+            Body = MelfBody.Glass,
+            BodyColour = null,
+            BandColour = null,
+            AnodeFirst = false,
+            PinFunctions = ["K", "A"],
+        };
+        ComponentModel model = diode.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel TantalumCapacitor()
     {
         // example: TantalumCapacitor
