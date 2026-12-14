@@ -353,4 +353,22 @@ public sealed class DualRowPackageTests
         Pitch = 1.84, LeadWidth = 0.89, LeadThickness = 0.381, L = 0.28,
         E2 = 3.55, D2 = 3.05, PadX = 0.63, PadJoins = [3],
     };
+    [Fact]
+    public void A_dual_row_package_can_be_marked_with_a_band_on_its_flat_over_pin_1()
+    {
+        Soic so = Soic.Narrow(8) with { Pin1 = Pin1Mark.Band, Pin1BandWidth = 0.5 };
+        ComponentModel m = Checks.AssertClean(so.Build(), export: false);
+        Face band = Assert.Single(m.Body("body").Faces, f => f.Lineage?.Feature == "pin-1 band");
+        Vec3[] ps = [.. band.OuterLoop.Coedges.Select(c => c.StartVertex.Point)];
+        Box3 body = m.Body("body").Bounds;
+
+        // On the left, within the top's flat, across it, 0.5 wide.
+        Assert.Equal(0.5, ps.Max(p => p.X) - ps.Min(p => p.X), 9);
+        Assert.True(ps.Min(p => p.X) > body.Min.X && ps.Max(p => p.X) < 0);
+        Assert.Equal(-ps.Min(p => p.Y), ps.Max(p => p.Y), 9);
+        Assert.True(ps.Max(p => p.Y) < body.Max.Y);
+        Assert.All(ps, p => Assert.Equal(body.Max.Z, p.Z, 9));
+        Assert.DoesNotContain(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1");
+        Assert.Throws<ArgumentException>(() => (so with { Pin1 = Pin1Mark.Dimple }).Build());
+    }
 }

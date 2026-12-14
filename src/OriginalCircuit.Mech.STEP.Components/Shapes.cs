@@ -59,6 +59,12 @@ public enum Pin1Mark
 
     /// <summary>A laser-marked dot.</summary>
     Dot,
+
+    /// <summary>
+    /// A laser-marked band across the whole top at the end over pin 1's terminal, as on
+    /// two-terminal diodes. Only flat no-lead and dual-row packages draw it; the rest reject it.
+    /// </summary>
+    Band,
 }
 
 /// <summary>Where one lead or terminal is: its side, its offset along that side from the centre line, and optionally its own width.</summary>
@@ -328,6 +334,11 @@ internal static class Shapes
     /// </summary>
     public static Solid MarkPin1(BuildContext ctx, Solid body, Pin1Mark mark, double top, Vec2 at, double diameter, double depth, Appearance? colour = null)
     {
+        if (mark == Pin1Mark.Band)
+        {
+            throw new ArgumentException("A pin-1 band is drawn by the flat no-lead and dual-row templates only; mark this package with a dot or a dimple.");
+        }
+
         Appearance paint = colour ?? ctx.Palette.Marking;
         return mark switch
         {
@@ -342,6 +353,29 @@ internal static class Shapes
     private static Solid Dot(Solid s, double top, Vec2 at, double diameter, Appearance colour) =>
         s.Imprint(Profile.Circle(diameter / 2, at), Workplane.XY.Offset(top), "pin1dot")
             .Paint(Faces.Of("pin1dot").Role(FaceRole.Imprint), colour);
+
+    /// <summary>
+    /// The pin-1 band on a flat top ±<paramref name="halfX"/> × ±<paramref name="halfY"/>: across
+    /// the whole top at the end on <paramref name="side"/>, <paramref name="inset"/> in from that
+    /// end and <paramref name="width"/> wide. It must stay in pin 1's half of the top.
+    /// </summary>
+    public static (Vec2 Min, Vec2 Max) Pin1BandRect(string family, PackageSide side, double halfX, double halfY, double width, double inset)
+    {
+        double along = side is PackageSide.Left or PackageSide.Right ? halfX : halfY;
+        if (!(width > 0) || inset < 0 || !(inset + width <= along + 1e-9))
+        {
+            throw new ArgumentException($"{family}: a pin-1 band {width} wide, {inset:0.###} in from the end, must stay in pin 1's half of the top ({along:0.###}).");
+        }
+
+        double near = along - inset, far = along - inset - width;
+        return side switch
+        {
+            PackageSide.Left => (new Vec2(-near, -halfY), new Vec2(-far, halfY)),
+            PackageSide.Right => (new Vec2(far, -halfY), new Vec2(near, halfY)),
+            PackageSide.Bottom => (new Vec2(-halfX, -near), new Vec2(halfX, -far)),
+            _ => (new Vec2(-halfX, far), new Vec2(halfX, near)),
+        };
+    }
 
     /// <summary>A printed band on a planar top: the rectangle imprinted and painted, as a cosmetic feature.</summary>
     public static Solid Band(BuildContext ctx, Solid body, double top, Vec2 min, Vec2 max, Appearance colour, string name = "band") =>

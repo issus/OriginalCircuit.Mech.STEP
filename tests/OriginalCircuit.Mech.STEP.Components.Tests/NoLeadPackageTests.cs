@@ -253,4 +253,52 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (p with { TopPadThickness = 0.5 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { TopPads = null }).Build());                                                   // a protrusion with no pads
     }
+    /// <summary>The X and Y ranges of the face cut by <paramref name="feature"/> on <paramref name="body"/>.</summary>
+    private static (double X0, double X1, double Y0, double Y1) FaceRange(ComponentModel m, string body, string feature)
+    {
+        Face f = Assert.Single(m.Body(body).Faces, x => x.Lineage?.Feature == feature);
+        Vec3[] ps = [.. f.OuterLoop.Coedges.Select(c => c.StartVertex.Point)];
+        return (ps.Min(p => p.X), ps.Max(p => p.X), ps.Min(p => p.Y), ps.Max(p => p.Y));
+    }
+
+    [Fact]
+    public void A_two_terminal_dfn_can_be_marked_with_a_band_over_pin_1()
+    {
+        // 1.0 × 0.6 with a terminal at each end: the band runs across the top at pin 1's (left)
+        // end, 0.15 wide, 0.05 in from the end.
+        var p = new FlatNoLead { Kind = "DFN", E = 1.0, D = 0.6, A = 0.4, ND = 1, Pitch = 0.5, LeadWidth = 0.4, L = 0.3, Pin1 = Pin1Mark.Band };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        (double x0, double x1, double y0, double y1) = FaceRange(m, "body", "pin-1 band");
+        Assert.Equal(-0.45, x0, 9);
+        Assert.Equal(-0.30, x1, 9);
+        Assert.Equal(-0.3, y0, 9);
+        Assert.Equal(0.3, y1, 9);
+        Assert.Equal(Palette.Default.Marking, Assert.Single(m.Body("body").Faces, f => f.Lineage?.Feature == "pin-1 band").Appearance);
+        Assert.DoesNotContain(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1dot");
+
+        // With placed terminals the band is over whichever end pin 1's terminal leaves by.
+        var placed = new FlatNoLead
+        {
+            Kind = "DFN", E = 1.0, D = 1.6, A = 0.4, Pin1 = Pin1Mark.Band,
+            Terminals = [new FlatNoLeadTerminal(PackageSide.Top, 0, 0.6, 0.6, 0.4), new FlatNoLeadTerminal(PackageSide.Bottom, 0, -0.6, 0.6, 0.4)],
+        };
+        m = Checks.AssertClean(placed.Build(), export: false);
+        (x0, x1, y0, y1) = FaceRange(m, "body", "pin-1 band");
+        Assert.Equal(-0.5, x0, 9);
+        Assert.Equal(0.5, x1, 9);
+        Assert.Equal(0.8 - 0.08 - 0.24, y0, 9);
+        Assert.Equal(0.8 - 0.08, y1, 9);
+
+        // An explicit width; a width with no band, a band past the middle, or a top pad over it, is rejected.
+        m = Checks.AssertClean((p with { Pin1BandWidth = 0.2 }).Build(), export: false);
+        Assert.Equal(-0.25, FaceRange(m, "body", "pin-1 band").X1, 9);
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Dot, Pin1BandWidth = 0.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1BandWidth = 0.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TopPads = [new TopPad(-0.3, 0, 0.2, 0.3)] }).Build());
+
+        // Templates that cannot draw a band reject it.
+        var lga = new Lga { E = 2, D = 2, A = 0.8, Lands = [new LgaLand("1", 0, 0, 0.5, 0.5)] };
+        lga.Build();
+        Assert.Contains("band", Assert.Throws<ArgumentException>(() => (lga with { Pin1 = Pin1Mark.Band }).Build()).Message);
+    }
 }

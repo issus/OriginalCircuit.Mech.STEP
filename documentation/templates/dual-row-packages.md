@@ -60,8 +60,9 @@ height.
 | `PadJoins` | | Flat leads only: the leads, by pin number, that are one piece with the pad | None |
 | `LeadCombs` | | Flat leads only: bars joining neighbouring leads, outside the body or under it, each a `LeadComb(Pins, Length) { SlotLength }` (see [TOLL](sot-flat-lead.md#toll-a-source-comb-and-a-long-drain)) | None |
 | `PadStandoff` | | Height of the pad's underside above the seating plane | A1: flush with the moulding |
-| `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | Per template |
+| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Band` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
+| `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × E1 (or D, if pin 1's lead is on the top or bottom) |
 | `Pin1Bevel` | | A 45° bevel along the top edge on pin 1's side, this far in across the top (see below) | None |
 | `TopPads` | | Exposed metal on the top, each a `TopPad(X, Y, Width, Length) { CornerRadius }` (see below) | None |
 | `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
@@ -200,8 +201,16 @@ Soic soic = Soic.Narrow(8) with { Pin1Bevel = 0.25, Pin1 = Pin1Mark.None };
 ComponentModel model = soic.Build();
 ```
 
+`Pin1 = Pin1Mark.Band` marks pin 1 with a band across the whole of the top's flat, at the end
+over pin 1's lead, as on two-terminal diodes. The flat is inside the drafted sides and the top
+round. The band is `Pin1BandWidth` wide, min(0.1, 0.05 × E1) in from the flat's edge, and moved
+in by any `Pin1Bevel`. It is printed in the palette's `Marking` colour, as a body face named
+`pin-1 band`.
+
 ## What the build rejects
 
+- A pin-1 band that reaches past the middle of the top's flat, has no width, or lies under a
+  top pad, or a `Pin1BandWidth` without `Pin1Mark.Band`.
 - A top pad off the top's flat, overlapping another, or set in as deep as the leads.
 - A lead comb on gull-wing leads, joining fewer than two leads, leads on both sides, a lead that
   does not exist, or running across a lead it does not join; reaching as far as the leads' tips;

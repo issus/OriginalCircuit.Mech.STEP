@@ -22,6 +22,18 @@ public sealed record TopPad(double X, double Y, double Width, double Length)
 /// <summary>Sets <see cref="TopPad"/>s into a moulded body's top.</summary>
 internal static class TopMetal
 {
+    /// <summary>Rejects top pads that would cover the pin-1 band from <paramref name="min"/> to <paramref name="max"/>.</summary>
+    public static void CheckClearOf(string family, IReadOnlyList<TopPad>? pads, Vec2 min, Vec2 max)
+    {
+        foreach ((TopPad p, int i) in (pads ?? []).Select((p, i) => (p, i)))
+        {
+            if (p.X - (p.Width / 2) < max.X && p.X + (p.Width / 2) > min.X && p.Y - (p.Length / 2) < max.Y && p.Y + (p.Length / 2) > min.Y)
+            {
+                throw new ArgumentException($"{family}: top pad {i + 1} would cover the pin-1 band.");
+            }
+        }
+    }
+
     /// <summary>
     /// Cuts each pad's outline into <paramref name="body"/>'s top at <paramref name="top"/>,
     /// <paramref name="depth"/> deep, and returns the pads as solids filling the cuts and standing

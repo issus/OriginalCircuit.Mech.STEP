@@ -184,6 +184,12 @@ public sealed record FlatNoLead : PackageTemplate
     public Dim? Pin1Diameter { get; init; }
 
     /// <summary>
+    /// The width of a <see cref="Pin1Mark.Band"/> across the axis of pin 1's side (default 15 % of
+    /// the body's length along it).
+    /// </summary>
+    public Dim? Pin1BandWidth { get; init; }
+
+    /// <summary>
     /// Exposed metal on the top, such as a top-cooled part's drain clip (default none). Each is
     /// set into the moulding, flush with its top or standing <see cref="TopPadProtrusion"/> proud,
     /// in the terminals' finish. They are not terminals.
@@ -364,7 +370,20 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         Pin1Mark mark = Pin1 ?? Pin1Mark.Dot;
-        if (mark != Pin1Mark.None)
+        if (mark == Pin1Mark.Band)
+        {
+            // Across the whole top at the end over pin 1's terminal.
+            double length = exits[0] is PackageSide.Left or PackageSide.Right ? e : d;
+            double width = ctx.Use("pin-1 band width", Pin1BandWidth, Math.Round(0.15 * length * 100) / 100, "15 % of the body's length");
+            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Kind, exits[0], hx, hy, width, Math.Min(0.1, 0.05 * length));
+            TopMetal.CheckClearOf(Kind, TopPads, min, max);
+            body = Shapes.Band(ctx, body, a, min, max, ctx.Palette.Marking, "pin-1 band");
+        }
+        else if (Pin1BandWidth is not null)
+        {
+            throw new ArgumentException($"{Kind}: a pin-1 band width is given, but pin 1 is not marked with a band.");
+        }
+        else if (mark != Pin1Mark.None)
         {
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.5, 0.15 * Math.Min(e, d)), "proportional to the body");
             double inset = (dia / 2) + Math.Min(0.3, 0.08 * Math.Min(e, d));
