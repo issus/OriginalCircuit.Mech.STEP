@@ -371,4 +371,14 @@ public sealed class DualRowPackageTests
         Assert.DoesNotContain(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1");
         Assert.Throws<ArgumentException>(() => (so with { Pin1 = Pin1Mark.Dimple }).Build());
     }
+    [Fact]
+    public void A_dual_row_band_offset_moves_the_band_in_from_the_flats_edge()
+    {
+        Soic so = Soic.Narrow(8) with { Pin1 = Pin1Mark.Band, Pin1BandWidth = 0.5 };
+        double MinX(ComponentModel m) => Assert.Single(m.Body("body").Faces, f => f.Lineage?.Feature == "pin-1 band").OuterLoop.Coedges.Min(c => c.StartVertex.Point.X);
+        double byDefault = MinX(Checks.AssertClean(so.Build(), export: false));
+        Assert.Equal(byDefault + 0.2, MinX(Checks.AssertClean((so with { Pin1BandOffset = 0.3 }).Build(), export: false)), 9);
+        Assert.Equal(byDefault - 0.1, MinX(Checks.AssertClean((so with { Pin1BandOffset = 0 }).Build(), export: false)), 9);
+        Assert.Throws<ArgumentException>(() => (so with { Pin1 = Pin1Mark.Dimple, Pin1BandWidth = null, Pin1BandOffset = 0.3 }).Build());
+    }
 }

@@ -190,6 +190,22 @@ public sealed record FlatNoLead : PackageTemplate
     public Dim? Pin1BandWidth { get; init; }
 
     /// <summary>
+    /// The gap from pin 1's end of the body to a <see cref="Pin1Mark.Band"/>'s near edge (default
+    /// min(0.1, 0.05 × the body's length that way); 0 puts the band at the end).
+    /// </summary>
+    public Dim? Pin1BandOffset { get; init; }
+
+    /// <summary>
+    /// How far each terminal's metal climbs its outer end face from the underside, as plating up a
+    /// laminate's end (default none: the terminals are the lead frame, A3 thick). It must be more
+    /// than A3 and less than A, and the terminals must reach the body's edge.
+    /// </summary>
+    public Dim? TerminalRise { get; init; }
+
+    /// <summary>The thickness of the plating a <see cref="TerminalRise"/> climbs the end face with (default 0.03).</summary>
+    public Dim? TerminalRiseThickness { get; init; }
+
+    /// <summary>
     /// Exposed metal on the top, such as a top-cooled part's drain clip (default none). Each is
     /// set into the moulding, flush with its top or standing <see cref="TopPadProtrusion"/> proud,
     /// in the terminals' finish. They are not terminals.
@@ -330,6 +346,44 @@ public sealed record FlatNoLead : PackageTemplate
             pads.Add((outline, outline));
         }
 
+        // Plating up the end faces: each terminal's footprint within the plating's thickness of its
+        // exit edge, carried up to the rise and made one with the terminal.
+        var rises = new Solid?[pins.Count];
+        if (TerminalRise is Dim terminalRise)
+        {
+            double rise = ctx.Positive("terminal rise", terminalRise);
+            double th = ctx.Use("terminal rise thickness", TerminalRiseThickness, 0.03, "typical plating");
+            if (!(rise > a3) || !(rise < a) || pullBack > 0 || WettableFlankDepth is not null)
+            {
+                throw new ArgumentException($"{Kind}: a terminal rise ({rise}) must be above the lead frame (A3 {a3}) and below the top (A {a}), on terminals flush with the sides and without wettable flanks.");
+            }
+
+            for (int i = 0; i < pins.Count; i++)
+            {
+                (Vec2 c, double sx, double sy) = exits[i] switch
+                {
+                    PackageSide.Left => (new Vec2(-hx + (th / 2), 0), th, 2 * hy),
+                    PackageSide.Right => (new Vec2(hx - (th / 2), 0), th, 2 * hy),
+                    PackageSide.Bottom => (new Vec2(0, -hy + (th / 2)), 2 * hx, th),
+                    _ => (new Vec2(0, hy - (th / 2)), 2 * hx, th),
+                };
+                var extent = outlines[i].Bounds;
+                double deep = exits[i] is PackageSide.Left or PackageSide.Right ? extent.Max.X - extent.Min.X : extent.Max.Y - extent.Min.Y;
+                if (!(th > 0) || !(th < deep))
+                {
+                    throw new ArgumentException($"{Kind}: the terminal rise's plating ({th}) must be thinner than terminal {i + 1} is long ({deep:0.###}).");
+                }
+
+                Profile foot = outlines[i].Intersect(Profile.Rect(sx, sy, c));
+                rises[i] = Feature.Extrude(foot, Workplane.XY, rise, new ExtrudeOptions(Name: "terminal rise"));
+                pins[i] = pins[i].Union(rises[i]!);
+            }
+        }
+        else if (TerminalRiseThickness is not null)
+        {
+            throw new ArgumentException($"{Kind}: a terminal rise thickness is given, but no terminal rise.");
+        }
+
         // The sawn block, from the standoff up; the lead frame is set into its underside. A pad and
         // the terminals it joins are cut out together, so no faces of the cuts coincide.
         Solid body = Primitives.Box(new Vec3(-hx, -hy, a1), new Vec3(hx, hy, a), name: "body");
@@ -345,6 +399,10 @@ public sealed record FlatNoLead : PackageTemplate
             if (!joined.Contains(i + 1))
             {
                 body = body.Subtract(pins[i]);
+            }
+            else if (rises[i] is Solid up)
+            {
+                body = body.Subtract(up);
             }
         }
 
@@ -375,13 +433,14 @@ public sealed record FlatNoLead : PackageTemplate
             // Across the whole top at the end over pin 1's terminal.
             double length = exits[0] is PackageSide.Left or PackageSide.Right ? e : d;
             double width = ctx.Use("pin-1 band width", Pin1BandWidth, Math.Round(0.15 * length * 100) / 100, "15 % of the body's length");
-            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Kind, exits[0], hx, hy, width, Math.Min(0.1, 0.05 * length));
+            double offset = ctx.Use("pin-1 band offset", Pin1BandOffset, Math.Min(0.1, 0.05 * length), "just in from the end");
+            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Kind, exits[0], hx, hy, width, offset);
             TopMetal.CheckClearOf(Kind, TopPads, min, max);
             body = Shapes.Band(ctx, body, a, min, max, ctx.Palette.Marking, "pin-1 band");
         }
-        else if (Pin1BandWidth is not null)
+        else if (Pin1BandWidth is not null || Pin1BandOffset is not null)
         {
-            throw new ArgumentException($"{Kind}: a pin-1 band width is given, but pin 1 is not marked with a band.");
+            throw new ArgumentException($"{Kind}: a pin-1 band width or offset is given, but pin 1 is not marked with a band.");
         }
         else if (mark != Pin1Mark.None)
         {
