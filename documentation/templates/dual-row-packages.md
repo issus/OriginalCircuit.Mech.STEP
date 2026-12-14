@@ -59,7 +59,8 @@ height.
 | `PadX`, `PadY` | | The pad's centre, from the body's centre | 0, 0: centred |
 | `PadJoins` | | Flat leads only: the leads, by pin number, that are one piece with the pad | None |
 | `LeadCombs` | | Flat leads only: bars joining neighbouring leads, outside the body or under it, each a `LeadComb(Pins, Length) { SlotLength }` (see [TOLL](sot-flat-lead.md#toll-a-source-comb-and-a-long-drain)) | None |
-| `PadStandoff` | | Height of the pad's underside above the seating plane | A1: flush with the moulding |
+| `PadStandoff` | | Height of the pads' underside above the seating plane | A1: flush with the moulding |
+| `Pads` | | Exposed pads placed one by one, each a `FlatLeadPad(X, Y, Width, Length) { Joins, Tabs }`, instead of `D2`, `E2`, `PadX`, `PadY` and `PadJoins` (see [TO-277A](sot-flat-lead.md#to-277a-several-pads-and-tie-bar-ears)) | None |
 | `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Band` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
 | `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × E1 (or D, if pin 1's lead is on the top or bottom) |
@@ -177,6 +178,24 @@ var pdi = new SotFlatLead
 ComponentModel model = pdi.Build();
 ```
 
+### Pads placed one by one
+
+`Pads` lists the exposed pads instead, for parts with more than one, or with lead-frame ears
+showing past the moulding. Each `FlatLeadPad(X, Y, Width, Length)` is a rectangle centred from
+the body's centre. Its `Joins` are the leads it is one piece with, as with `PadJoins`. Its
+`Tabs` are `FlatNoLeadTab(X, Y, Width, Length)` rectangles one piece with it, each meeting the
+pad or an earlier tab.
+
+A listed pad, or a tab of one, may run out past the moulding's outline, on the long sides or
+the ends, short of the lead tips. Outside the moulding it is bare lead frame at the pad's level
+and thickness, standing out of the side wall. The envelope grows in Y to take it in. Each pad
+must lie at least partly under the moulding, and must stay clear of every lead it does not
+join.
+
+Pads that touch or overlap are one piece of lead frame and are joined into one body. Each
+piece is a body `pad`, or `pad 1`, `pad 2`, … when there are several, and a terminal of
+function `"pad"`, numbered after the leads in the order of each piece's first pad.
+
 ## Exposed metal on the top
 
 `TopPads` sets exposed metal into the top, as on [flat no-lead packages](flat-no-lead.md#exposed-metal-on-the-top).
@@ -223,10 +242,14 @@ min(0.1, 0.05 × E1)), and moved in by any `Pin1Bevel`. It is printed in the pal
 - Leads on the top or bottom side.
 - Neither `PinsPerSide` nor `Leads`.
 - A gull-wing lead too long to fit: its foot shortened below half of what it needs.
-- An exposed pad not wholly inside the body, or with its underside below the seating plane or
-  above the moulding's.
+- The one pad of `D2` and `E2` not wholly inside the body, a pad with its underside below the
+  seating plane or above the moulding's, or `D2` without `E2`.
+- `Pads` given with `D2`, `E2`, `PadX`, `PadY` or `PadJoins`. A listed pad with no size, a tab
+  with no size or not meeting the pad or an earlier tab, a pad reaching past the lead tips or
+  not under the moulding at all, or pads that come within 0.0001 of each other without
+  meeting.
 - An exposed pad that overlaps or touches a lead it does not join (with flat leads, a lead's
   footprint runs from its inner end out to its tip).
-- `PadJoins` with gull-wing leads, naming a lead that does not exist, or naming a lead the
-  pad does not reach.
+- `PadJoins` or `Joins` with gull-wing leads, naming a lead that does not exist, or naming a
+  lead the pad does not reach.
 - A pin-1 bevel that would reach down the side to the leads, or past the middle of the top.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using OriginalCircuit.Mech.STEP.Geometry;
 using OriginalCircuit.Mech.STEP.Modeling;
 
@@ -106,6 +107,14 @@ public abstract record DualRowPackage : PackageTemplate
     /// down on the seating plane.
     /// </summary>
     public Dim? PadStandoff { get; init; }
+
+    /// <summary>
+    /// Exposed pads placed one by one, instead of the one pad of <see cref="D2"/>, <see cref="E2"/>,
+    /// <see cref="PadX"/>, <see cref="PadY"/> and <see cref="PadJoins"/>. Each is lead frame at
+    /// the pad's level, with its tabs. A pad or tab may run out past the moulding's sides as a
+    /// lead-frame ear, short of the lead tips. Pads that touch or overlap are one piece.
+    /// </summary>
+    public IReadOnlyList<FlatLeadPad>? Pads { get; init; }
 
     /// <summary>
     /// Flat leads only: bars joining neighbouring leads of one side outside the body, as TOLL's
@@ -221,59 +230,24 @@ public abstract record DualRowPackage : PackageTemplate
             }
         }
 
-        // The exposed pad: the lead frame's paddle showing through the underside, centred unless
-        // placed. Each lead's footprint (seen from above) is checked against it: those it joins it
-        // must reach, the rest it must stay clear of.
-        Solid? pad = null;
+        // The exposed pads: the lead frame's paddles showing through the underside. The one pad of
+        // D2 × E2 is centred unless placed and lies inside the body; pads placed one by one may run
+        // out past the moulding as ears. Each lead's footprint (seen from above) is checked against
+        // each pad: those it joins it must reach, the rest it must stay clear of.
+        var padSolids = new List<Solid>();
         bool padSeated = false;
-        if (D2 is Dim padD && E2 is Dim padE)
+        bool single = D2 is not null && E2 is not null;
+        if (Pads is { Count: > 0 } && (D2 is not null || E2 is not null || PadX is not null || PadY is not null || PadJoins is not null))
         {
-            double pd = ctx.Positive("D2", padD), pe = ctx.Positive("E2", padE);
-            double px = PadX is null ? 0 : ctx.Use("pad X", PadX, 0, "centred");
-            double py = PadY is null ? 0 : ctx.Use("pad Y", PadY, 0, "centred");
+            throw new ArgumentException($"{Family}: give the Pads one by one, or one pad (D2, E2, PadX, PadY, PadJoins), not both.");
+        }
+
+        List<FlatLeadPad> given = Pads is { Count: > 0 } list ? [.. list]
+            : single ? [new FlatLeadPad(PadX is null ? 0 : ctx.Use("pad X", PadX, 0, "centred"), PadY is null ? 0 : ctx.Use("pad Y", PadY, 0, "centred"), ctx.Positive("E2", E2!.Value), ctx.Positive("D2", D2!.Value)) { Joins = PadJoins }]
+            : [];
+        if (given.Count > 0)
+        {
             double z0 = ctx.Use("pad standoff", PadStandoff ?? Dim.Derived(a1, "flush with the moulding's underside"));
-            double inner = flat ? (e1 / 2) - Math.Min(l, e1 / 4) : e1 / 2;
-            (double X0, double X1, double Y0, double Y1) box = (px - (pe / 2), px + (pe / 2), py - (pd / 2), py + (pd / 2));
-            if (!(box.X0 > -e1 / 2) || !(box.X1 < e1 / 2) || !(box.Y0 > -d / 2) || !(box.Y1 < d / 2))
-            {
-                throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd} at {px}, {py}) must lie inside the {e1} × {d} body.");
-            }
-
-            HashSet<int> joins = [.. PadJoins ?? []];
-            if (joins.Count > 0 && !flat)
-            {
-                throw new ArgumentException($"{Family}: only flat leads can be one piece with the exposed pad (PadJoins).");
-            }
-
-            const double Tol = 1e-9;
-            var cutBack = new List<Solid>();
-            for (int i = 0; i < places.Count; i++)
-            {
-                (PackageSide side, double offset, double width) = places[i];
-                (double x0, double x1) = side == PackageSide.Right ? (inner, e / 2) : (-e / 2, -inner);
-                double gapX = Math.Max(x0 - box.X1, box.X0 - x1), gapY = Math.Max(offset - (width / 2) - box.Y1, box.Y0 - offset - (width / 2));
-                if (!joins.Remove(i + 1))
-                {
-                    if (!(Math.Max(gapX, gapY) > Tol))
-                    {
-                        throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd} at {px}, {py}) overlaps or touches lead {i + 1}{(flat ? "; list it in PadJoins if they are one piece" : "")}.");
-                    }
-                }
-                else if (gapX > Tol || gapY > -Tol)
-                {
-                    throw new ArgumentException($"{Family}: the exposed pad ({pe} × {pd} at {px}, {py}) joins lead {i + 1} but does not reach it.");
-                }
-                else if (gapX < -Tol)
-                {
-                    cutBack.Add(pins[i]);
-                }
-            }
-
-            if (joins.Count > 0)
-            {
-                throw new ArgumentException($"{Family}: the exposed pad joins lead {joins.Min()}, but the leads are numbered 1 to {places.Count}.");
-            }
-
             if (z0 < 0 || z0 > a1 + 1e-9)
             {
                 throw new ArgumentException($"{Family}: the exposed pad's underside ({z0}) must be between the seating plane and the moulding's underside (A1 {a1}).");
@@ -286,14 +260,129 @@ public abstract record DualRowPackage : PackageTemplate
                 throw new ArgumentException($"{Family}: the leads leave the body too low (exit {exit}) for an exposed pad under them.");
             }
 
-            pad = Primitives.Box(new Vec3(box.X0, box.Y0, z0), new Vec3(box.X1, box.Y1, a1 + t), name: "pad");
-            body = body.Subtract(pad);
-            foreach (Solid lead in cutBack)
+            double inner = flat ? (e1 / 2) - Math.Min(l, e1 / 4) : e1 / 2;
+            var outlines = new List<Profile>();
+            var cutBacks = new List<List<Solid>>();
+            for (int k = 0; k < given.Count; k++)
             {
-                pad = pad.Subtract(lead);
+                FlatLeadPad pd = given[k];
+                string which = single
+                    ? string.Create(CultureInfo.InvariantCulture, $"{Family}: the exposed pad ({pd.Width} × {pd.Length} at {pd.X}, {pd.Y})")
+                    : string.Create(CultureInfo.InvariantCulture, $"{Family}: pad {k + 1} ({pd.Width} × {pd.Length} at {pd.X}, {pd.Y})");
+                (double X0, double X1, double Y0, double Y1) box = (pd.X - (pd.Width / 2), pd.X + (pd.Width / 2), pd.Y - (pd.Length / 2), pd.Y + (pd.Length / 2));
+                if (!(pd.Width > 0) || !(pd.Length > 0))
+                {
+                    throw new ArgumentException($"{which} needs a size.");
+                }
+
+                if (single && (!(box.X0 > -e1 / 2) || !(box.X1 < e1 / 2) || !(box.Y0 > -d / 2) || !(box.Y1 < d / 2)))
+                {
+                    throw new ArgumentException($"{which} must lie inside the {e1} × {d} body.");
+                }
+
+                Profile shape = Profile.Rect(pd.Width, pd.Length, new Vec2(pd.X, pd.Y));
+                for (int j = 0; j < (pd.Tabs?.Count ?? 0); j++)
+                {
+                    FlatNoLeadTab tab = pd.Tabs![j];
+                    Profile rect = Profile.Rect(tab.Width, tab.Length, new Vec2(tab.X, tab.Y));
+                    IReadOnlyList<Profile> whole = tab.Width > 0 && tab.Length > 0 && FlatNoLead.Touch(shape, rect) ? Profile.Boolean(shape, rect, ProfileBooleanOp.Union) : [];
+                    if (whole.Count != 1)
+                    {
+                        throw new ArgumentException($"{which}: tab {j + 1} ({tab.Width} × {tab.Length} at {tab.X}, {tab.Y}) must have a size and meet the pad or an earlier tab.");
+                    }
+
+                    shape = FlatNoLead.WithoutSlivers(whole[0]);
+                }
+
+                (Vec2 lo, Vec2 hi) = shape.Bounds;
+                if (lo.X < (-e / 2) - 1e-9 || hi.X > (e / 2) + 1e-9 || Profile.Boolean(shape, outline, ProfileBooleanOp.Intersect).Count == 0)
+                {
+                    throw new ArgumentException($"{which} must reach no further out than the lead tips (E {e}) and lie partly under the moulding.");
+                }
+
+                HashSet<int> joins = [.. pd.Joins ?? []];
+                if (joins.Count > 0 && !flat)
+                {
+                    throw new ArgumentException($"{Family}: only flat leads can be one piece with an exposed pad ({(single ? "PadJoins" : "Joins")}).");
+                }
+
+                var cutBack = new List<Solid>();
+                for (int i = 0; i < places.Count; i++)
+                {
+                    (PackageSide side, double offset, double width) = places[i];
+                    (double x0, double x1) = side == PackageSide.Right ? (inner, e / 2) : (-e / 2, -inner);
+                    Profile foot = Profile.Rect(x1 - x0, width, new Vec2((x0 + x1) / 2, offset));
+                    bool touches = FlatNoLead.Touch(shape, foot);
+                    if (!joins.Remove(i + 1))
+                    {
+                        if (touches)
+                        {
+                            throw new ArgumentException($"{which} overlaps or touches lead {i + 1}{(flat ? $"; list it in {(single ? "PadJoins" : "Joins")} if they are one piece" : "")}.");
+                        }
+                    }
+                    else if (!touches)
+                    {
+                        throw new ArgumentException($"{which} joins lead {i + 1} but does not reach it.");
+                    }
+                    else if (Profile.Boolean(shape, foot, ProfileBooleanOp.Intersect).Count > 0)
+                    {
+                        cutBack.Add(pins[i]);
+                    }
+                }
+
+                if (joins.Count > 0)
+                {
+                    throw new ArgumentException($"{which} joins lead {joins.Min()}, but the leads are numbered 1 to {places.Count}.");
+                }
+
+                outlines.Add(shape);
+                cutBacks.Add(cutBack);
+            }
+
+            // Pads that touch or overlap are one piece of lead frame: join them, in the order of
+            // their first pad.
+            int[] group = [.. Enumerable.Range(0, given.Count)];
+            int Find(int i) => group[i] == i ? i : group[i] = Find(group[i]);
+            for (int i = 0; i < given.Count; i++)
+            {
+                for (int j = 0; j < i; j++)
+                {
+                    if (FlatNoLead.Touch(outlines[i], outlines[j]))
+                    {
+                        group[Find(i)] = Find(j);
+                    }
+                }
+            }
+
+            foreach (IGrouping<int, int> members in Enumerable.Range(0, given.Count).GroupBy(Find).OrderBy(g => g.Key))
+            {
+                Profile whole = outlines[members.First()];
+                foreach (int m in members.Skip(1))
+                {
+                    IReadOnlyList<Profile> joined = Profile.Boolean(whole, outlines[m], ProfileBooleanOp.Union);
+                    if (joined.Count != 1)
+                    {
+                        throw new ArgumentException($"{Family}: pad {m + 1} comes within {FlatNoLead.Apart} of pad {members.First() + 1} without meeting it.");
+                    }
+
+                    whole = FlatNoLead.WithoutSlivers(joined[0]);
+                }
+
+                Solid padSolid = Feature.Extrude(whole, Workplane.XY.Offset(z0), a1 + t - z0, new ExtrudeOptions(Name: "pad"));
+                body = body.Subtract(padSolid);
+                foreach (Solid lead in members.SelectMany(m => cutBacks[m]).Distinct())
+                {
+                    padSolid = padSolid.Subtract(lead);
+                }
+
+                padSolids.Add(padSolid);
             }
 
             padSeated = z0 <= 1e-9;
+        }
+        else if (D2 is not null || E2 is not null)
+        {
+            throw new ArgumentException($"{Family}: give the exposed pad's D2 with its E2.");
         }
 
         // Combs: bars along the body's side across neighbouring leads, filling the gaps between
@@ -359,7 +448,7 @@ public abstract record DualRowPackage : PackageTemplate
                 if (top - bottom > 1e-9)
                 {
                     Solid piece = Primitives.Box(new Vec3(x0, bottom, 0), new Vec3(x1, top, c), name: "comb");
-                    if (pad?.Bounds is Box3 pb && pb.Min.X < x1 - 1e-9 && pb.Max.X > x0 + 1e-9 && pb.Min.Y < top - 1e-9 && pb.Max.Y > bottom + 1e-9)
+                    if (padSolids.Any(ps => ps.Bounds is Box3 pb && pb.Min.X < x1 - 1e-9 && pb.Max.X > x0 + 1e-9 && pb.Min.Y < top - 1e-9 && pb.Max.Y > bottom + 1e-9))
                     {
                         throw new ArgumentException($"{Family}: comb {k} runs into the exposed pad.");
                     }
@@ -443,7 +532,7 @@ public abstract record DualRowPackage : PackageTemplate
         }
 
         var terminals = new List<TerminalSpec>();
-        string name = Name ?? DefaultName(pins.Count) + (pad is null ? "" : "-EP");
+        string name = Name ?? DefaultName(pins.Count) + (padSolids.Count == 0 ? "" : "-EP");
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
         part = TopMetal.Add(part, topPads, ctx.Palette.Tin);
         foreach ((string combName, Solid combSolid) in combs)
@@ -451,13 +540,15 @@ public abstract record DualRowPackage : PackageTemplate
             part = part.Add(combName, combSolid, ctx.Palette.Tin);
         }
 
-        if (pad is not null)
+        for (int k = 0; k < padSolids.Count; k++)
         {
-            part = part.Add("pad", pad, ctx.Palette.Tin);
-            terminals.Add(new TerminalSpec((pins.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), "pad", "pad", Seated: padSeated));
+            string padName = padSolids.Count == 1 ? "pad" : string.Create(CultureInfo.InvariantCulture, $"pad {k + 1}");
+            part = part.Add(padName, padSolids[k], ctx.Palette.Tin);
+            terminals.Add(new TerminalSpec((pins.Count + k + 1).ToString(CultureInfo.InvariantCulture), padName, "pad", Seated: padSeated));
         }
 
         double halfY = Math.Max(d / 2, places.Max(p => p.Side is PackageSide.Left or PackageSide.Right ? Math.Abs(p.Offset) + (p.Width / 2) : 0));
+        halfY = padSolids.Aggregate(halfY, (y, ps) => Math.Max(y, Math.Max(ps.Bounds.Max.Y, -ps.Bounds.Min.Y)));
         var envelope = new Envelope(new Box3(new Vec3(-e / 2, -halfY, 0), new Vec3(e / 2, halfY, a + proud)));
         return new PackageBuild(part, envelope, terminals);
     }
@@ -824,4 +915,28 @@ public sealed record LeadComb(IReadOnlyList<int> Pins, double? Length = null)
     /// on the leads: lengthen L for a comb further in.
     /// </summary>
     public double? SlotLength { get; init; }
+}
+
+/// <summary>
+/// One exposed pad of a dual-row package placed explicitly, as seen from above: a rectangle
+/// centred at (<paramref name="X"/>, <paramref name="Y"/>) from the body's centre,
+/// <paramref name="Width"/> along X and <paramref name="Length"/> along Y.
+/// </summary>
+/// <param name="X">The pad centre's X.</param>
+/// <param name="Y">The pad centre's Y.</param>
+/// <param name="Width">Its size along X.</param>
+/// <param name="Length">Its size along Y.</param>
+public sealed record FlatLeadPad(double X, double Y, double Width, double Length)
+{
+    /// <summary>
+    /// The leads (by number) that are one piece of lead frame with the pad (flat leads only): it
+    /// must reach each of them, and is cut back to them where it is drawn over them.
+    /// </summary>
+    public IReadOnlyList<int>? Joins { get; init; }
+
+    /// <summary>
+    /// Rectangles one piece with the pad, such as a tie bar's ears: each must meet the pad or an
+    /// earlier tab, and may run out past the moulding's sides.
+    /// </summary>
+    public IReadOnlyList<FlatNoLeadTab>? Tabs { get; init; }
 }

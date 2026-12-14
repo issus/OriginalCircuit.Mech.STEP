@@ -528,6 +528,39 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel Smpc()
+    {
+        // example: Smpc
+        // A TO-277A (SMPC) style rectifier: two anode leads on the left, the cathode lead on the
+        // right. The cathode pad joins it; a tie bar along the far end is one piece with the pad,
+        // and its ears run out through the long sides past the moulding.
+        var smpc = new SotFlatLead
+        {
+            Name = "TO-277A",
+            Kind = "SMPC",
+            Leads = [new(PackageSide.Left, 1.0), new(PackageSide.Left, -1.0), new(PackageSide.Right, 0, 3.0)],
+            D = 6.0,
+            E1 = 4.4,
+            E = 4.8,
+            A = 1.1,
+            Pitch = 2.0,
+            LeadWidth = 0.8,
+            LeadThickness = 0.25,
+            L = 0.6,
+            Pads =
+            [
+                new FlatLeadPad(0.6, 0, 2.8, 4.6) { Joins = [3] },
+                new FlatLeadPad(1.2, 0, 0.4, 5.6)
+                {
+                    Tabs = [new FlatNoLeadTab(1.2, 2.95, 0.4, 0.3), new FlatNoLeadTab(1.2, -2.95, 0.4, 0.3)],
+                },
+            ],
+        };
+        ComponentModel model = smpc.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel TopCooledDfn()
     {
         // example: TopCooledDfn

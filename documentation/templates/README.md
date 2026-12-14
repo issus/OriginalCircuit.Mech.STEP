@@ -24,7 +24,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [SOIC](soic.md) | `Soic` | SOIC narrow (MS-012) and wide (MS-013), with or without an exposed pad |
 | [SOP family](sop.md) | `Sop` | TSSOP, MSOP, SSOP, TSOP II, SOP |
 | [SOT-23](sot23.md) | `Sot23` | SOT-23-3/5/6/8, SC-70, SC-88, any gull-wing SOT |
-| [Flat-lead SOT](sot-flat-lead.md) | `SotFlatLead` | SOT-563, SOT-666, SOT-723, SOT-23F, SC-89; flat-lead power packages (PowerDI, CFP, TOLL) |
+| [Flat-lead SOT](sot-flat-lead.md) | `SotFlatLead` | SOT-563, SOT-666, SOT-723, SOT-23F, SC-89; flat-lead power packages (PowerDI, CFP, TOLL, HSOF, TO-277A) |
 | [SOT-143](sot143.md) | `Sot143` | SOT-143, SOT-343 (wide pin 1) |
 | [SOT-223](sot223.md) | `Sot223` | SOT-223 with three or five leads and a tab lead |
 | [SOT-89](sot89.md) | `Sot89` | SOT-89 (TO-243), SOT-89-5 |
