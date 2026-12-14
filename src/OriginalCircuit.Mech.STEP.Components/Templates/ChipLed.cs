@@ -193,17 +193,17 @@ public sealed record ChipLed : PackageTemplate
     public IReadOnlyList<string>? PinFunctions { get; init; }
 
     /// <summary>An exact half turn about Z.</summary>
-    private static readonly Matrix4 HalfTurn = new(
+    internal static readonly Matrix4 HalfTurn = new(
         -1, 0, 0, 0,
         0, -1, 0, 0,
         0, 0, 1, 0,
         0, 0, 0, 1);
 
     /// <summary>The narrowest gap left between features (mm).</summary>
-    private const double Gap = 0.05;
+    internal const double Gap = 0.05;
 
     /// <summary>How far tools reach past the faces they cut through, so no faces coincide.</summary>
-    private const double Over = 0.01;
+    internal const double Over = 0.01;
 
     /// <summary>A termination's place, from above: its end, its strip along Y, and where its castellation is.</summary>
     private readonly record struct Place(bool Left, double Y0, double Y1, ChipLedCastellation Notch)
@@ -270,27 +270,7 @@ public sealed record ChipLed : PackageTemplate
 
         // The bottom mark; a tab is part of the first termination.
         double inner = half - lb;
-        double markSize = 0;
-        if (BottomMark != ChipLedBottomMark.None)
-        {
-            double fallback = BottomMark switch
-            {
-                ChipLedBottomMark.Bar => Round2(Math.Min(0.15, 0.25 * inner)),
-                ChipLedBottomMark.Triangle => Round2(Math.Min(0.6, Math.Min(inner, 0.6 * w))),
-                _ => Round2(Math.Min(0.3, Math.Min(0.4 * places[0].Width, 0.5 * inner))),
-            };
-            markSize = ctx.Positive("bottom mark size", BottomMarkSize ?? Dim.Assumed(fallback, "proportional to the gap between the terminations"));
-            (bool fits, string room) = BottomMark switch
-            {
-                ChipLedBottomMark.Bar => (markSize < inner - Gap, $"the left half of the gap ({inner:0.###})"),
-                ChipLedBottomMark.Triangle => (markSize < (2 * inner) - (2 * Gap) && markSize < w - (2 * Gap), $"the gap ({2 * inner:0.###}) and the width ({w})"),
-                _ => (markSize < (2 * inner) - Gap && markSize <= places[0].Width + 1e-9, $"the gap ({2 * inner:0.###}) and the termination's width ({places[0].Width:0.###})"),
-            };
-            if (!fits)
-            {
-                throw new ArgumentException($"{Family}: a bottom {BottomMark.ToString().ToLowerInvariant()} of {markSize} does not fit {room}.");
-            }
-        }
+        double markSize = BottomMarkSizeFor(ctx, Family, BottomMark, BottomMarkSize, inner, w, places[0].Width);
 
         // The terminations, each built at the right-hand end and turned to the left where it belongs.
         var pins = new List<Solid>();
@@ -320,15 +300,7 @@ public sealed record ChipLed : PackageTemplate
             substrate = substrate.Subtract(pin);
         }
 
-        if (BottomMark is ChipLedBottomMark.Bar or ChipLedBottomMark.Triangle)
-        {
-            double margin = Math.Min(0.1, 0.1 * w);
-            Profile mark = BottomMark == ChipLedBottomMark.Bar
-                ? Profile.Rect(markSize, w - (2 * margin), new Vec2(-inner / 2, 0))
-                : Profile.Polygon([new(-markSize / 2, 0), new(markSize / 2, -0.4 * markSize), new(markSize / 2, 0.4 * markSize)]);
-            substrate = ctx.Cosmetic("bottom mark", substrate, s => s.Imprint(mark, Workplane.XY, "mark")
-                .Paint(Faces.Of("mark").Role(FaceRole.Imprint), ctx.Palette.CathodeMark));
-        }
+        substrate = PaintBottomMark(ctx, substrate, BottomMark, markSize, inner, w);
 
         // The lens.
         if (Fill == LedFill.None)
@@ -498,7 +470,7 @@ public sealed record ChipLed : PackageTemplate
     /// wrap-round termination is cut from a slab the full height: the core between the layers,
     /// then whatever of the bottom and top layers lies beyond each band, then the castellation.
     /// </summary>
-    private static Solid Termination(double half, double t, double c, double lb, double lt, double y0, double y1, double? notchY, double rn, Profile? tab, bool wrap)
+    internal static Solid Termination(double half, double t, double c, double lb, double lt, double y0, double y1, double? notchY, double rn, Profile? tab, bool wrap)
     {
         double b = y1 - y0, yc = (y0 + y1) / 2;
         Profile bottom = Profile.Rect(lb, b, new Vec2(half - (lb / 2), yc));
@@ -546,12 +518,60 @@ public sealed record ChipLed : PackageTemplate
         return notchY is double y ? s.Subtract(Slab(Profile.Circle(rn, new Vec2(half, y)), -Over, t + Over, "termination")) : s;
     }
 
+    /// <summary>
+    /// The size of a bottom <paramref name="mark"/> (0 for none) between terminations reaching
+    /// <paramref name="inner"/> from the middle on a part <paramref name="w"/> wide, checked to fit.
+    /// </summary>
+    internal static double BottomMarkSizeFor(BuildContext ctx, string family, ChipLedBottomMark mark, Dim? size, double inner, double w, double firstWidth)
+    {
+        if (mark == ChipLedBottomMark.None)
+        {
+            return 0;
+        }
+
+        double fallback = mark switch
+        {
+            ChipLedBottomMark.Bar => Round2(Math.Min(0.15, 0.25 * inner)),
+            ChipLedBottomMark.Triangle => Round2(Math.Min(0.6, Math.Min(inner, 0.6 * w))),
+            _ => Round2(Math.Min(0.3, Math.Min(0.4 * firstWidth, 0.5 * inner))),
+        };
+        double markSize = ctx.Positive("bottom mark size", size ?? Dim.Assumed(fallback, "proportional to the gap between the terminations"));
+        (bool fits, string room) = mark switch
+        {
+            ChipLedBottomMark.Bar => (markSize < inner - Gap, $"the left half of the gap ({inner:0.###})"),
+            ChipLedBottomMark.Triangle => (markSize < (2 * inner) - (2 * Gap) && markSize < w - (2 * Gap), $"the gap ({2 * inner:0.###}) and the width ({w})"),
+            _ => (markSize < (2 * inner) - Gap && markSize <= firstWidth + 1e-9, $"the gap ({2 * inner:0.###}) and the termination's width ({firstWidth:0.###})"),
+        };
+        if (!fits)
+        {
+            throw new ArgumentException($"{family}: a bottom {mark.ToString().ToLowerInvariant()} of {markSize} does not fit {room}.");
+        }
+
+        return markSize;
+    }
+
+    /// <summary>A printed bottom bar or triangle on <paramref name="body"/>'s underside, as a cosmetic feature (a tab is part of the termination).</summary>
+    internal static Solid PaintBottomMark(BuildContext ctx, Solid body, ChipLedBottomMark mark, double markSize, double inner, double w)
+    {
+        if (mark is not (ChipLedBottomMark.Bar or ChipLedBottomMark.Triangle))
+        {
+            return body;
+        }
+
+        double margin = Math.Min(0.1, 0.1 * w);
+        Profile shape = mark == ChipLedBottomMark.Bar
+            ? Profile.Rect(markSize, w - (2 * margin), new Vec2(-inner / 2, 0))
+            : Profile.Polygon([new(-markSize / 2, 0), new(markSize / 2, -0.4 * markSize), new(markSize / 2, 0.4 * markSize)]);
+        return ctx.Cosmetic("bottom mark", body, s => s.Imprint(shape, Workplane.XY, "mark")
+            .Paint(Faces.Of("mark").Role(FaceRole.Imprint), ctx.Palette.CathodeMark));
+    }
+
     private static Solid Slab(Profile p, double z0, double z1, string feature) =>
         Feature.Extrude(p, Workplane.XY.Offset(z0), z1 - z0, new ExtrudeOptions(Name: feature));
 
-    private static string Code(double v) => Math.Round(v * 10).ToString("00", CultureInfo.InvariantCulture);
+    internal static string Code(double v) => Math.Round(v * 10).ToString("00", CultureInfo.InvariantCulture);
 
-    private static double Round2(double x, double scale = 100) => Math.Round(x * scale) / scale;
+    internal static double Round2(double x, double scale = 100) => Math.Round(x * scale) / scale;
 
     /// <summary>
     /// A top-emitting chip LED of EIA size <paramref name="eia"/> ("0603", "0805" or "1206"),

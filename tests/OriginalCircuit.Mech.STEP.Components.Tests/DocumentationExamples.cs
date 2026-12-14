@@ -70,6 +70,29 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel ChipDiode0805()
+    {
+        // example: ChipDiode0805
+        var diode = new ChipDiode
+        {
+            L = Dim.Range(1.90, 2.10, 2.00),
+            W = Dim.Range(1.15, 1.35, 1.25),
+            A = Dim.Range(0.90, 1.10, 1.00),
+            WrapRound = true,
+            TerminalLength = Dim.Range(0.30, 0.50, 0.40),
+            TopTerminalLength = Dim.Range(0.25, 0.45, 0.35),
+            NotchDiameter = 0.30,
+            CoatThickness = 0.03,
+            BandWidth = 0.30,
+            BottomMark = ChipLedBottomMark.None,
+            AnodeFirst = false,
+            PinFunctions = ["K", "A"],
+        };
+        ComponentModel model = diode.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel TantalumCapacitor()
     {
         // example: TantalumCapacitor
