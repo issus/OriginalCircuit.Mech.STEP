@@ -117,6 +117,30 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel MetalFrameCkg45n()
+    {
+        // example: MetalFrameCkg45n
+        var megacap = new MetalFrameCapacitor
+        {
+            Name = "CKG45N",
+            L = Dim.Range(4.5, 5.5, 5.0),
+            W = Dim.Range(3.0, 4.0, 3.5),
+            T = Dim.Range(4.5, 5.5, 5.0),
+            FootLength = Dim.Range(0.8, 1.4, 1.1),
+            FootWidth = 3.5,
+            FrameWidth = 3.5,
+            FrameThickness = 0.10,
+            Stack = 2,
+            Standoff = 0.20,
+            ChipGap = 0.10,
+            ChipBand = 0.60,
+            EdgeRound = 0.14,
+        };
+        ComponentModel model = megacap.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Do218Ac()
     {
         // example: Do218Ac
