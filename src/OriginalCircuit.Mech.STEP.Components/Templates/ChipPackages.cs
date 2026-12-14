@@ -209,8 +209,17 @@ public sealed record ChipArray : PackageTemplate
     /// <summary>b: the termination width.</summary>
     public Dim LeadWidth { get; init; }
 
-    /// <summary>L: how far the terminations reach in from the edge, along the top and the underside.</summary>
+    /// <summary>
+    /// b1: the width of the first and last termination in each row, centred on its pitch position
+    /// like the others (default <see cref="LeadWidth"/>).
+    /// </summary>
+    public Dim? EndLeadWidth { get; init; }
+
+    /// <summary>L: how far the terminations reach in from the edge along the underside (and the top, unless <see cref="TopLength"/> is given).</summary>
     public Dim L { get; init; }
+
+    /// <summary>How far the terminations reach in from the edge along the top (default <see cref="L"/>).</summary>
+    public Dim? TopLength { get; init; }
 
     /// <summary>The thickness of the termination and overcoat layers.</summary>
     public Dim? CoatThickness { get; init; }
@@ -225,54 +234,93 @@ public sealed record ChipArray : PackageTemplate
             throw new ArgumentException($"{Family}: give PinsPerSide.");
         }
 
+        int n = PinsPerSide;
         double d = ctx.Positive("D", D), e = ctx.Positive("E", E), a = ctx.Positive("A", A), pitch = ctx.Positive("e", Pitch);
         double b = ctx.Positive("b", LeadWidth), l = ctx.Positive("L", L);
+        double b1 = ctx.Use("b1 (end terminations)", EndLeadWidth, b, "the same as b");
+        double lt = ctx.Use("L (top)", TopLength, l, "the same as L");
         double coat = ctx.Use("coat thickness", CoatThickness, Math.Min(0.03, 0.1 * a), "typical thick-film layer");
         bool concave = Style == ChipArrayStyle.Concave;
         double r = concave ? ctx.Use("notch radius", NotchRadius, 0.3 * b, "30 % of the termination width") : 0;
-        if (!(l < e / 2) || !(coat < a / 2) || !(b < pitch) || (concave && !(r + coat < Math.Min(b / 2, l))))
+        double lmin = Math.Min(l, lt), lmax = Math.Max(l, lt);
+        if (!(b1 > 0) || !(lt > 0) || !(lmax < e / 2) || !(coat < a / 2) || !(coat < lmin) || (concave && !(r + coat < Math.Min(Math.Min(b, b1) / 2, lmin))))
         {
-            throw new ArgumentException($"{Family}: the terminations (b {b}, L {l}, coat {coat}, notch {r}) do not fit the substrate and pitch.");
+            throw new ArgumentException($"{Family}: the terminations (b {b}, b1 {b1}, L {l}, top {lt}, coat {coat}, notch {r}) do not fit the substrate.");
         }
 
-        double half = e / 2, inner = half - l;
+        double Width(int j) => j == 0 || j == n - 1 ? b1 : b;
+        for (int j = 0; j + 1 < n; j++)
+        {
+            if (!((Width(j) + Width(j + 1)) / 2 < pitch))
+            {
+                throw new ArgumentException($"{Family}: neighbouring terminations {Width(j)} and {Width(j + 1)} wide overlap at pitch {pitch}.");
+            }
+        }
+
+        double half = e / 2, hd = d / 2;
         Solid Slab(Profile p, double z0, double z1, string feature) =>
             Feature.Extrude(p, Workplane.XY.Offset(z0), z1 - z0, new ExtrudeOptions(Name: feature));
+        Profile Pad(double length, double y0, double y1) => Profile.Rect(length, y1 - y0, new Vec2(half - (length / 2), (y0 + y1) / 2));
 
-        // The right-hand termination at y = 0: pads on the top and underside joined down the edge,
-        // either by a strip on the straight edge or by the lining of a half-round notch.
-        Profile pad = Profile.Rect(l, b, new Vec2(half - (l / 2), 0));
-        Profile edge = concave ? Profile.Circle(r + coat, new Vec2(half, 0)) : Profile.Rect(coat, b, new Vec2(half - (coat / 2), 0));
-        Solid termination;
-        Solid substrate = Primitives.Box(new Vec3(-half, -d / 2, 0), new Vec3(half, d / 2, a), name: "substrate");
-        if (concave)
-        {
-            Profile notch = Profile.Circle(r, new Vec2(half, 0));
-            termination = Slab(pad.Subtract(notch), 0, a, "termination").Subtract(Slab(pad.Subtract(Profile.Circle(r + coat, new Vec2(half, 0))), coat, a - coat, "termination"));
-            pad = pad.Union(notch);
-        }
-        else
-        {
-            termination = Slab(pad, 0, a, "termination").Subtract(Slab(Profile.Rect(l - coat, b, new Vec2(inner + ((l - coat) / 2), 0)), coat, a - coat, "termination"));
-        }
-
-        List<(PackageSide Side, double Offset)> places = Shapes.DualPlaces(PinsPerSide, pitch);
+        Solid substrate = Primitives.Box(new Vec3(-half, -hd, 0), new Vec3(half, hd, a), name: "substrate");
+        List<(PackageSide Side, double Offset)> places = Shapes.DualPlaces(n, pitch);
         var pins = new List<Solid>();
-        foreach ((PackageSide side, double offset) in places)
+        for (int i = 0; i < places.Count; i++)
         {
-            Solid Placed(Solid s) => Shapes.Place(s, side, offset);
-            pins.Add(Placed(termination));
-            substrate = substrate.Subtract(Placed(Slab(pad, 0, coat, "pad"))).Subtract(Placed(Slab(pad, a - coat, a, "pad")))
-                .Subtract(Placed(Slab(edge, 0, a, "edge")));
+            (PackageSide side, double offset) = places[i];
+            double w = Width(i % n);
+
+            // An end termination reaching past the substrate's end is cut off flush with it
+            // (datasheet pitches often do not close at nominal). Work in the right-hand frame at
+            // y = 0, where the left side's terminations are turned half round.
+            double lo = offset - (w / 2), hi = offset + (w / 2);
+            lo = lo < -hd + 1e-9 ? -hd : lo;
+            hi = hi > hd - 1e-9 ? hd : hi;
+            if (!(Math.Abs(offset) < hd) || (concave && !(offset - r - coat >= lo - 1e-9 && offset + r + coat <= hi + 1e-9)))
+            {
+                throw new ArgumentException($"{Family}: termination {i + 1} at {offset} falls off the end of the substrate (D {d}).");
+            }
+
+            (double y0, double y1) = side == PackageSide.Left ? (offset - hi, offset - lo) : (lo - offset, hi - offset);
+            Solid termination;
+            Profile edge;
+            if (concave)
+            {
+                // Pads on the top and underside, joined down the edge by the lining of a half-round notch.
+                Profile notch = Profile.Circle(r, new Vec2(half, 0));
+                edge = Profile.Circle(r + coat, new Vec2(half, 0));
+                Profile pad = Pad(lmax, y0, y1);
+                termination = Slab(pad.Subtract(notch), 0, a, "termination").Subtract(Slab(pad.Subtract(edge), coat, a - coat, "termination"));
+                if (lmin < lmax)
+                {
+                    double zt = l < lt ? 0 : a / 2;
+                    termination = termination.Subtract(Primitives.Box(new Vec3(half - lmax - 0.01, y0 - 0.01, zt - 0.01), new Vec3(half - lmin, y1 + 0.01, zt + (a / 2) + 0.01), name: "termination"));
+                }
+
+                substrate = substrate.Subtract(Shapes.Place(Slab(Pad(l, y0, y1).Union(notch), 0, coat, "pad"), side, offset))
+                    .Subtract(Shapes.Place(Slab(Pad(lt, y0, y1).Union(notch), a - coat, a, "pad"), side, offset));
+            }
+            else
+            {
+                // A strip wrapped round the straight edge from the underside pad to the top pad.
+                Profile section = Profile.Polygon([new(half - l, 0), new(half, 0), new(half, a), new(half - lt, a), new(half - lt, a - coat), new(half - coat, a - coat), new(half - coat, coat), new(half - l, coat)]);
+                termination = Feature.Extrude(section, Workplane.XZ, y1 - y0, new ExtrudeOptions(Name: "termination")).Translated(new Vec3(0, y1, 0));
+                edge = Profile.Rect(coat, y1 - y0, new Vec2(half - (coat / 2), (y0 + y1) / 2));
+                substrate = substrate.Subtract(Shapes.Place(Slab(Pad(l, y0, y1), 0, coat, "pad"), side, offset))
+                    .Subtract(Shapes.Place(Slab(Pad(lt, y0, y1), a - coat, a, "pad"), side, offset));
+            }
+
+            pins.Add(Shapes.Place(termination, side, offset));
+            substrate = substrate.Subtract(Shapes.Place(Slab(edge, 0, a, "edge"), side, offset));
         }
 
-        // The overcoat between the rows, clear of the terminations.
-        double gap = Math.Min(0.05, 0.1 * l), oy = (d / 2) - gap;
+        // The overcoat between the rows, clear of the terminations' top pads.
+        double gap = Math.Min(0.05, 0.1 * lt), inner = half - lt, oy = hd - gap;
         Solid overcoat = Primitives.Box(new Vec3(-inner + gap, -oy, a - coat), new Vec3(inner - gap, oy, a), name: "overcoat");
         substrate = substrate.Subtract(overcoat);
 
         var terminals = new List<TerminalSpec>();
-        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Family}{Math.Round(pitch * 100):0}P{Math.Round(d * 100):0}X{Math.Round(e * 100):0}X{Math.Round(a * 100):0}-{2 * PinsPerSide}");
+        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Family}{Math.Round(pitch * 100):0}P{Math.Round(d * 100):0}X{Math.Round(e * 100):0}X{Math.Round(a * 100):0}-{2 * n}");
         Part part = Shapes.AddPins(new Part(name).Add("substrate", substrate, ctx.Palette.Alumina).Add("overcoat", overcoat, ctx.Palette.Overcoat),
             pins, ctx.Palette.Tin, terminals);
         return new PackageBuild(part, Envelope.Centred(e, d, a), terminals);

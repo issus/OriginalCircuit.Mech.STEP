@@ -92,4 +92,72 @@ public sealed class ChipPackageTests
             Assert.Contains(m.Body("pin1").Faces, f => f.Surface is CylinderGeom);
         }
     }
+    [Theory]
+    [InlineData(ChipArrayStyle.Convex)]
+    [InlineData(ChipArrayStyle.Concave)]
+    public void A_chip_array_can_have_wider_end_terminations_and_a_shorter_top(ChipArrayStyle style)
+    {
+        var p = new ChipArray { Style = style, PinsPerSide = 4, D = 2.00, E = 1.00, A = 0.40, Pitch = 0.50, LeadWidth = 0.30, EndLeadWidth = 0.40, L = 0.30, TopLength = 0.20, CoatThickness = 0.03 };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        Checks.AssertFillsEnvelope(m);
+
+        // The end terminations (pins 1, 4, 5, 8) are b1 wide, the inner ones b, all centred on the pitch.
+        foreach ((string pin, double width) in new[] { ("1", 0.40), ("2", 0.30), ("3", 0.30), ("4", 0.40), ("5", 0.40), ("8", 0.40) })
+        {
+            Box3 box = m.Body($"pin{pin}").Bounds;
+            Assert.Equal(width, box.Max.Y - box.Min.Y, 1e-9);
+        }
+
+        Assert.Equal(0.95, m.Body("pin1").Bounds.Max.Y, 1e-9);
+
+        // Each termination covers 0.30 of the underside and 0.20 of the top.
+        double area = (0.30 * 0.03) + (0.20 * 0.03) + ((0.40 - 0.06) * 0.03);
+        if (style == ChipArrayStyle.Convex)
+        {
+            Assert.Equal(area * 0.40, m.Body("pin1").MassProperties.Volume, 1e-9);
+            Assert.Equal(area * 0.30, m.Body("pin2").MassProperties.Volume, 1e-9);
+        }
+
+        double notch = style == ChipArrayStyle.Concave ? 8 * Math.PI * Math.Pow(0.3 * 0.30, 2) / 2 * 0.40 : 0;
+        Assert.Equal((1.00 * 2.00 * 0.40) - notch, m.Part.Bodies.Sum(b => b.Solid.MassProperties.Volume), 1e-9);
+
+        // The overcoat stays clear of the top pads, not the underside ones.
+        Assert.Equal(0.5 - 0.20 - 0.02, m.Body("overcoat").Bounds.Max.X, 1e-9);
+    }
+
+    [Theory]
+    [InlineData(ChipArrayStyle.Convex, 0.40)]
+    [InlineData(ChipArrayStyle.Convex, 0.35)]
+    [InlineData(ChipArrayStyle.Concave, 0.40)]
+    public void A_chip_array_end_termination_past_the_substrate_end_is_cut_off_flush(ChipArrayStyle style, double b)
+    {
+        // 0.65 pitch on a 1.00 substrate: the terminations reach 0.325 + b/2, past (or onto) the end at 0.50.
+        var p = new ChipArray { Style = style, PinsPerSide = 2, D = 1.00, E = 1.00, A = 0.35, Pitch = 0.65, LeadWidth = b, L = 0.25, CoatThickness = 0.03, NotchRadius = 0.08 };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        Checks.AssertFillsEnvelope(m);
+        foreach ((string pin, double sign) in new[] { ("1", 1.0), ("2", -1.0), ("3", -1.0), ("4", 1.0) })
+        {
+            Box3 box = m.Body($"pin{pin}").Bounds;
+            double outer = Math.Min(0.325 + (b / 2), 0.5), innerEdge = 0.325 - (b / 2);
+            Assert.Equal(sign > 0 ? outer : -innerEdge, box.Max.Y, 1e-9);
+            Assert.Equal(sign > 0 ? innerEdge : -outer, box.Min.Y, 1e-9);
+        }
+
+        double notch = style == ChipArrayStyle.Concave ? 4 * Math.PI * 0.08 * 0.08 / 2 * 0.35 : 0;
+        Assert.Equal((1.00 * 1.00 * 0.35) - notch, m.Part.Bodies.Sum(x => x.Solid.MassProperties.Volume), 1e-9);
+    }
+
+    [Fact]
+    public void A_chip_array_rejects_terminations_that_do_not_fit()
+    {
+        var ok = new ChipArray { PinsPerSide = 4, D = 2.00, E = 1.00, A = 0.40, Pitch = 0.50, LeadWidth = 0.30, L = 0.30 };
+        ok.Build();
+        Assert.Throws<ArgumentException>(() => (ok with { EndLeadWidth = 0.70 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { PinsPerSide = 2, EndLeadWidth = 0.50 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { EndLeadWidth = 0.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { TopLength = 0.50 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { TopLength = 0.02 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { D = 1.40 }).Build());
+        Assert.Throws<ArgumentException>(() => (ok with { Style = ChipArrayStyle.Concave, D = 1.60, NotchRadius = 0.08 }).Build());
+    }
 }
