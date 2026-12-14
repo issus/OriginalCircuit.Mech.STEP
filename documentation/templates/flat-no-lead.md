@@ -51,6 +51,9 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Band` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.5, 0.15 × min(E, D)) |
 | `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × the body's length that way (E for a left or right end, D for a top or bottom end) |
+| `Pin1BandOffset` | | With `Pin1Mark.Band`: the gap from pin 1's end of the body to the band's near edge (0 for right at the end) | min(0.1, 0.05 × the body's length that way) |
+| `TerminalRise` | | How far each terminal's metal climbs its outer end face from the underside, as plating up a laminate's end | None |
+| `TerminalRiseThickness` | | The thickness of that plating, set flush into the end face | 0.03 |
 | `TopPads` | | Exposed metal on the top, each a `TopPad(X, Y, Width, Length) { CornerRadius }` (see below) | None |
 | `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
 | `TopPadProtrusion` | | How far the top pads stand above the top; the envelope grows by it | 0: flush |
@@ -193,8 +196,9 @@ Two-terminal diodes made as DFNs, such as DSN2 parts, are often laser-marked wit
 instead of a dot. `Pin1 = Pin1Mark.Band` marks the top with a band across the whole top, at the
 end that pin 1's terminal leaves by. With terminals in rows, that is the left end; with
 `Terminals` placed one by one, it is whichever side terminal 1 exits. The band is
-`Pin1BandWidth` wide and sits min(0.1, 0.05 × the body's length that way) in from the end. It is
-printed in the palette's `Marking` colour, like the dot. The band body face is named
+`Pin1BandWidth` wide and sits `Pin1BandOffset` in from the end: by default min(0.1, 0.05 × the
+body's length that way), or 0 for a band right at the end. It is printed in the palette's
+`Marking` colour, like the dot. The band body face is named
 `pin-1 band`.
 
 <!-- example: BandedDfn -->
@@ -215,6 +219,17 @@ var diode = new FlatNoLead
 };
 ComponentModel model = diode.Build();
 ```
+
+## Terminals that climb the end faces
+
+Some two-terminal chip diodes in DFN outlines, such as Comchip's CDBU0240, are a laminate with
+plated terminals. Each terminal runs under the body and then up its end face. `TerminalRise`
+carries each terminal's metal up the outer face it exits by, from the underside to that height.
+The plating is `TerminalRiseThickness` thick, set flush into the face, over the terminal's
+width. Give A3 as the plating's thickness under the body, since A3 sets the terminal's
+thickness there. The rise is part of the terminal, but its seating contact is still its
+underside. It works for terminals in rows and for terminals placed one by one, as long as they
+reach the body's edge.
 
 ## Full parameter set: QFN
 
@@ -442,8 +457,11 @@ ComponentModel model = son.Build();
 
 ## What the build rejects
 
-- A pin-1 band that reaches past the middle of the top, has no width, or lies under a top pad,
-  or a `Pin1BandWidth` without `Pin1Mark.Band`.
+- A pin-1 band that reaches past the middle of the top, has no width, has a negative offset, or
+  lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without `Pin1Mark.Band`.
+- A terminal rise no higher than A3 or as high as A, with pulled-back terminals or wettable
+  flanks, or with its plating as thick as a terminal is long. A `TerminalRiseThickness` with no
+  `TerminalRise`.
 - A top pad off the top, overlapping another, with no size or a corner radius of half its
   smaller side, set in half the moulding's thickness or more, or a top pad thickness or
   protrusion with no top pads.

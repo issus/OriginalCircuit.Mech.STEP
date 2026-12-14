@@ -301,4 +301,48 @@ public sealed class NoLeadPackageTests
         lga.Build();
         Assert.Contains("band", Assert.Throws<ArgumentException>(() => (lga with { Pin1 = Pin1Mark.Band }).Build()).Message);
     }
+    [Fact]
+    public void Dfn_terminals_can_climb_the_end_faces_and_the_band_sit_at_the_end()
+    {
+        // A CDBU0240-style chip diode: 0.05 plating terminals 0.35 under the body, climbing 0.30
+        // up each end face; the band right at pin 1's end.
+        var p = new FlatNoLead
+        {
+            Kind = "DFN", E = 1.0, D = 0.6, A = 0.4, A3 = 0.05, ND = 1, Pitch = 0.5, LeadWidth = 0.5, L = 0.35,
+            TerminalRise = 0.30, Pin1 = Pin1Mark.Band, Pin1BandOffset = 0,
+        };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Box3 pin1 = m.Body("pin1").Bounds;
+        Assert.Equal(-0.5, pin1.Min.X, 9);
+        Assert.Equal(0.30, pin1.Max.Z, 9);
+        Assert.Equal((0.35 * 0.5 * 0.05) + (0.03 * 0.5 * (0.30 - 0.05)), m.Body("pin1").MassProperties.Volume, 12);
+        Assert.Equal(m.Body("pin1").MassProperties.Volume, m.Body("pin2").MassProperties.Volume, 12);
+        Assert.Equal(0.35 * 0.5, m.Pin("1").ContactArea, 9);
+        Assert.Contains(m.Body("pin2").Faces, f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Z.X) > 0.999 && Math.Abs(pl.Frame.Origin.X - 0.47) < 1e-9);
+
+        (double x0, double x1, _, _) = FaceRange(m, "body", "pin-1 band");
+        Assert.Equal(-0.5, x0, 9);
+        Assert.Equal(-0.35, x1, 9);
+
+        // Placed terminals climb the face they exit by.
+        var placed = new FlatNoLead
+        {
+            Kind = "DFN", E = 0.6, D = 1.0, A = 0.4, A3 = 0.05, TerminalRise = 0.25, TerminalRiseThickness = 0.04,
+            Terminals = [new FlatNoLeadTerminal(PackageSide.Top, 0, 0.325, 0.5, 0.35), new FlatNoLeadTerminal(PackageSide.Bottom, 0, -0.325, 0.5, 0.35)],
+        };
+        m = Checks.AssertClean(placed.Build(), export: false);
+        Assert.Equal(0.25, m.Body("pin1").Bounds.Max.Z, 9);
+        Assert.Equal((0.35 * 0.5 * 0.05) + (0.04 * 0.5 * 0.20), m.Body("pin1").MassProperties.Volume, 12);
+
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRise = 0.40 }).Build());              // to the top
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRise = 0.05 }).Build());              // no higher than A3
+        Assert.Throws<ArgumentException>(() => (p with { PullBack = 0.05 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { WettableFlankDepth = 0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRiseThickness = 0.35 }).Build());     // as thick as the terminal is long
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRise = null, TerminalRiseThickness = 0.03 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1BandOffset = -0.01 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1BandOffset = 0.40 }).Build());            // past the middle
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Dot }).Build());              // an offset with no band
+    }
 }
