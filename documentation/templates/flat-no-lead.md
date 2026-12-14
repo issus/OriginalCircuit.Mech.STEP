@@ -54,6 +54,7 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `Pin1BandOffset` | | With `Pin1Mark.Band`: the gap from pin 1's end of the body to the band's near edge (0 for right at the end) | min(0.1, 0.05 × the body's length that way) |
 | `TerminalRise` | | How far each terminal's metal climbs its outer end face from the underside, as plating up a laminate's end | None |
 | `TerminalRiseThickness` | | The thickness of that plating, set flush into the end face | 0.03 |
+| `TerminalRiseWidth` | | The width of the rise's strip across the terminal, centred on it | The terminal's width |
 | `TopPads` | | Exposed metal on the top, each a `TopPad(X, Y, Width, Length) { CornerRadius }` (see below) | None |
 | `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
 | `TopPadProtrusion` | | How far the top pads stand above the top; the envelope grows by it | 0: flush |
@@ -228,8 +229,13 @@ carries each terminal's metal up the outer face it exits by, from the underside 
 The plating is `TerminalRiseThickness` thick, set flush into the face, over the terminal's
 width. Give A3 as the plating's thickness under the body, since A3 sets the terminal's
 thickness there. The rise is part of the terminal, but its seating contact is still its
-underside. It works for terminals in rows and for terminals placed one by one, as long as they
-reach the body's edge.
+underside. It works for terminals in rows and for terminals placed one by one.
+
+`TerminalRiseWidth` narrows the rise to a strip centred on the terminal. With a `PullBack`, as
+on Nexperia's DFN1608D-2 with its side pads, the terminal stops short of the end and a strip of
+lead frame, A3 thick and flush with the underside, joins it to the end across the pull-back.
+The plating climbs the end face from there, as wide as the strip. The strip is bare metal on the
+underside, so it adds its pull-back × width to the terminal's seating contact.
 
 ## Full parameter set: QFN
 
@@ -459,9 +465,9 @@ ComponentModel model = son.Build();
 
 - A pin-1 band that reaches past the middle of the top, has no width, has a negative offset, or
   lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without `Pin1Mark.Band`.
-- A terminal rise no higher than A3 or as high as A, with pulled-back terminals or wettable
-  flanks, or with its plating as thick as a terminal is long. A `TerminalRiseThickness` with no
-  `TerminalRise`.
+- A terminal rise no higher than A3 or as high as A, with wettable flanks, with its plating as
+  thick as a terminal is long, or with a strip no wider than 0 or wider than the terminal. A
+  `TerminalRiseThickness` or `TerminalRiseWidth` with no `TerminalRise`.
 - A top pad off the top, overlapping another, with no size or a corner radius of half its
   smaller side, set in half the moulding's thickness or more, or a top pad thickness or
   protrusion with no top pads.

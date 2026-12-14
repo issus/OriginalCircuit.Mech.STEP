@@ -337,12 +337,54 @@ public sealed class NoLeadPackageTests
 
         Assert.Throws<ArgumentException>(() => (p with { TerminalRise = 0.40 }).Build());              // to the top
         Assert.Throws<ArgumentException>(() => (p with { TerminalRise = 0.05 }).Build());              // no higher than A3
-        Assert.Throws<ArgumentException>(() => (p with { PullBack = 0.05 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { WettableFlankDepth = 0.1 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { TerminalRiseThickness = 0.35 }).Build());     // as thick as the terminal is long
         Assert.Throws<ArgumentException>(() => (p with { TerminalRise = null, TerminalRiseThickness = 0.03 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRise = null, TerminalRiseWidth = 0.2 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { Pin1BandOffset = -0.01 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { Pin1BandOffset = 0.40 }).Build());            // past the middle
         Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Dot }).Build());              // an offset with no band
+    }
+
+    [Fact]
+    public void A_pulled_back_dfn_terminal_can_reach_the_end_by_a_narrow_strip_and_climb_it()
+    {
+        // A PMEG4020EPK-style DFN: terminals 0.3 long stop 0.05 short of each end; a strip 0.25
+        // wide, A3 thick, joins each to the end, and the plating climbs the end face as wide.
+        var p = new FlatNoLead
+        {
+            Kind = "DFN", E = 1.0, D = 0.6, A = 0.4, A3 = 0.05, ND = 1, Pitch = 0.5, LeadWidth = 0.5, L = 0.3,
+            PullBack = 0.05, TerminalRise = 0.30, TerminalRiseWidth = 0.25,
+        };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Box3 pin1 = m.Body("pin1").Bounds;
+        Assert.Equal(-0.5, pin1.Min.X, 9);
+        Assert.Equal(0.5, pin1.Size.Y, 9);
+        Assert.Equal(0.30, pin1.Max.Z, 9);
+
+        // At the end face, only the strip's width reaches it.
+        double[] ys = [.. m.Body("pin1").Faces
+            .Where(f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Z.X) > 0.999 && Math.Abs(pl.Frame.Origin.X + 0.5) < 1e-9)
+            .SelectMany(f => f.OuterLoop.Coedges.Select(c => c.StartVertex.Point.Y))];
+        Assert.Equal(-0.125, ys.Min(), 9);
+        Assert.Equal(0.125, ys.Max(), 9);
+
+        // The pad, the strip across the pull-back, and the plating above the strip.
+        double pad = 0.3 * 0.5 * 0.05, strip = 0.05 * 0.25 * 0.05, plating = 0.03 * 0.25 * (0.30 - 0.05);
+        Assert.Equal(pad + strip + plating, m.Body("pin1").MassProperties.Volume, 12);
+        Assert.Equal(m.Body("pin1").MassProperties.Volume, m.Body("pin2").MassProperties.Volume, 12);
+
+        // The strip is bare lead frame on the underside, so it seats with the pad.
+        Assert.Equal((0.3 * 0.5) + (0.05 * 0.25), m.Pin("1").ContactArea, 9);
+
+        // Without a width the strip is the terminal's own width; a narrow rise works flush too.
+        m = Checks.AssertClean((p with { TerminalRiseWidth = null }).Build(), export: false);
+        Assert.Equal(pad + (0.05 * 0.5 * 0.05) + (0.03 * 0.5 * (0.30 - 0.05)), m.Body("pin1").MassProperties.Volume, 12);
+        m = Checks.AssertClean((p with { PullBack = 0, L = 0.35 }).Build(), export: false);
+        Assert.Equal((0.35 * 0.5 * 0.05) + (0.03 * 0.25 * (0.30 - 0.05)), m.Body("pin1").MassProperties.Volume, 12);
+
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRiseWidth = 0.6 }).Build());   // wider than the terminal
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRiseWidth = 0 }).Build());
     }
 }

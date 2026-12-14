@@ -206,6 +206,13 @@ public sealed record FlatNoLead : PackageTemplate
     public Dim? TerminalRiseThickness { get; init; }
 
     /// <summary>
+    /// The width of a <see cref="TerminalRise"/>'s strip across the terminal, centred on it (default
+    /// the terminal's own width). With a <see cref="PullBack"/>, a strip this wide and A3 thick
+    /// joins the terminal to the body's edge across the pull-back.
+    /// </summary>
+    public Dim? TerminalRiseWidth { get; init; }
+
+    /// <summary>
     /// Exposed metal on the top, such as a top-cooled part's drain clip (default none). Each is
     /// set into the moulding, flush with its top or standing <see cref="TopPadProtrusion"/> proud,
     /// in the terminals' finish. They are not terminals.
@@ -353,10 +360,12 @@ public sealed record FlatNoLead : PackageTemplate
         {
             double rise = ctx.Positive("terminal rise", terminalRise);
             double th = ctx.Use("terminal rise thickness", TerminalRiseThickness, 0.03, "typical plating");
-            if (!(rise > a3) || !(rise < a) || pullBack > 0 || WettableFlankDepth is not null)
+            if (!(rise > a3) || !(rise < a) || WettableFlankDepth is not null)
             {
-                throw new ArgumentException($"{Kind}: a terminal rise ({rise}) must be above the lead frame (A3 {a3}) and below the top (A {a}), on terminals flush with the sides and without wettable flanks.");
+                throw new ArgumentException($"{Kind}: a terminal rise ({rise}) must be above the lead frame (A3 {a3}) and below the top (A {a}), without wettable flanks.");
             }
+
+            double? riseWidth = TerminalRiseWidth is Dim rw ? ctx.Use("terminal rise width", rw) : null;
 
             for (int i = 0; i < pins.Count; i++)
             {
@@ -374,14 +383,44 @@ public sealed record FlatNoLead : PackageTemplate
                     throw new ArgumentException($"{Kind}: the terminal rise's plating ({th}) must be thinner than terminal {i + 1} is long ({deep:0.###}).");
                 }
 
-                Profile foot = outlines[i].Intersect(Profile.Rect(sx, sy, c));
-                rises[i] = Feature.Extrude(foot, Workplane.XY, rise, new ExtrudeOptions(Name: "terminal rise"));
-                pins[i] = pins[i].Union(rises[i]!);
+                // Across the terminal: its own width, or the strip's, centred on it.
+                bool alongY = exits[i] is PackageSide.Left or PackageSide.Right;
+                double across = alongY ? extent.Max.Y - extent.Min.Y : extent.Max.X - extent.Min.X;
+                double centre = alongY ? (extent.Min.Y + extent.Max.Y) / 2 : (extent.Min.X + extent.Max.X) / 2;
+                double width = riseWidth ?? across;
+                if (!(width > 0) || width > across + 1e-9)
+                {
+                    throw new ArgumentException($"{Kind}: the terminal rise's strip ({width} wide) must be no wider than terminal {i + 1} ({across:0.###}).");
+                }
+
+                Profile Strip(double depth) => exits[i] switch
+                {
+                    PackageSide.Left => Profile.Rect(depth, width, new Vec2(-hx + (depth / 2), centre)),
+                    PackageSide.Right => Profile.Rect(depth, width, new Vec2(hx - (depth / 2), centre)),
+                    PackageSide.Bottom => Profile.Rect(width, depth, new Vec2(centre, -hy + (depth / 2))),
+                    _ => Profile.Rect(width, depth, new Vec2(centre, hy - (depth / 2))),
+                };
+                Solid up;
+                if (pullBack > 0)
+                {
+                    // A lead-frame strip across the pull-back, reaching a little into the terminal, and
+                    // the plating up the end face, as wide as the strip.
+                    Solid bridge = Feature.Extrude(Strip(pullBack + Math.Min(0.05, deep / 2)), Workplane.XY, a3, new ExtrudeOptions(Name: "terminal strip"));
+                    up = bridge.Union(Feature.Extrude(Strip(th), Workplane.XY, rise, new ExtrudeOptions(Name: "terminal rise")));
+                }
+                else
+                {
+                    Profile foot = riseWidth is null ? outlines[i].Intersect(Profile.Rect(sx, sy, c)) : outlines[i].Intersect(Strip(th));
+                    up = Feature.Extrude(foot, Workplane.XY, rise, new ExtrudeOptions(Name: "terminal rise"));
+                }
+
+                rises[i] = up;
+                pins[i] = pins[i].Union(up);
             }
         }
-        else if (TerminalRiseThickness is not null)
+        else if (TerminalRiseThickness is not null || TerminalRiseWidth is not null)
         {
-            throw new ArgumentException($"{Kind}: a terminal rise thickness is given, but no terminal rise.");
+            throw new ArgumentException($"{Kind}: a terminal rise thickness or width is given, but no terminal rise.");
         }
 
         // The sawn block, from the standoff up; the lead frame is set into its underside. A pad and
