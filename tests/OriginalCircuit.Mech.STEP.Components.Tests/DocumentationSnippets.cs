@@ -448,6 +448,45 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel ChipArrayWideEnds()
+    {
+        // example: ChipArrayWideEnds
+        var array = new ChipArray
+        {
+            Style = ChipArrayStyle.Convex,
+            PinsPerSide = 4,
+            D = Dim.Range(1.90, 2.10, 2.00),
+            E = Dim.Range(0.90, 1.10, 1.00),
+            A = Dim.Range(0.35, 0.45, 0.40),
+            Pitch = 0.50,
+            LeadWidth = 0.30,
+            EndLeadWidth = 0.40,
+            L = 0.30,
+            TopLength = 0.20,
+        };
+        ComponentModel model = array.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel ChipArrayFlushEnds()
+    {
+        // example: ChipArrayFlushEnds
+        var array = new ChipArray
+        {
+            PinsPerSide = 2,
+            D = 1.00,
+            E = 1.00,
+            A = 0.35,
+            Pitch = 0.65,
+            LeadWidth = 0.40,
+            L = 0.25,
+        };
+        ComponentModel model = array.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel TopCooledDfn()
     {
         // example: TopCooledDfn

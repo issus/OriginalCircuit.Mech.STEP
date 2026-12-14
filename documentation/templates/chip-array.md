@@ -14,8 +14,14 @@ opposite edges and a black overcoat between them.
 
 The rows run along Y, with E across them (X) and D along them (Y). Pin 1 is at the top of the
 left side. Pins are numbered down the left and up the right, so a four-element array has pins 1
-to 4 on the left and 5 to 8 on the right. Each termination covers L of the top and L of the
-underside, joined down the edge. The envelope is E × D × A, centred.
+to 4 on the left and 5 to 8 on the right. Each termination covers L of the underside and
+`TopLength` (by default also L) of the top, joined down the edge. The envelope is E × D × A,
+centred.
+
+The first and last termination in each row can be wider than the rest (`EndLeadWidth`, b1).
+Every termination is centred on its pitch position. An end termination that would reach past
+the end of the substrate is cut off flush with it. Datasheet pitches often do not close at
+nominal, and two-element arrays often run their terminations right to the corners.
 
 | Body | Contents |
 | --- | --- |
@@ -34,7 +40,9 @@ underside, joined down the edge. The envelope is E × D × A, centred.
 | `A` | A (H) | Height | Required |
 | `Pitch` | e (P) | Termination pitch | Required |
 | `LeadWidth` | b | Termination width | Required |
-| `L` | L | How far each termination reaches in from the edge, along the top and the underside | Required |
+| `EndLeadWidth` | b1 | The width of the first and last termination in each row | `LeadWidth` |
+| `L` | L (W1) | How far each termination reaches in from the edge along the underside | Required |
+| `TopLength` | L1 (B) | How far each termination reaches in from the edge along the top | `L` |
 | `CoatThickness` | | The thickness of the termination and overcoat layers | min(0.03, 0.1 A) |
 | `NotchRadius` | | Concave only: the radius of the half-round notch | 0.3 × `LeadWidth` |
 | `Name` | | The part name | `{family}{e×100}P{D×100}X{E×100}X{A×100}-{pins}`, for example `RESCAV80P320X160X50-8` |
@@ -62,7 +70,9 @@ var array = new ChipArray
     A = Dim.Range(0.40, 0.60, 0.50),
     Pitch = 0.80,
     LeadWidth = Dim.Range(0.40, 0.60, 0.50),
+    EndLeadWidth = Dim.Range(0.40, 0.60, 0.50),
     L = Dim.Range(0.20, 0.50, 0.35),
+    TopLength = Dim.Range(0.20, 0.50, 0.35),
     CoatThickness = 0.03,
     NotchRadius = 0.15,
 };
@@ -71,15 +81,67 @@ ComponentModel model = array.Build();
 
 For a convex array, set `Style = ChipArrayStyle.Convex`. `NotchRadius` is then ignored.
 
+## Wider end terminations and a shorter top
+
+This convex four-element 0402 array has end terminations 0.40 wide and inner ones 0.30 wide.
+Each termination covers 0.30 of the underside but only 0.20 of the top. The overcoat stays
+clear of the top pads.
+
+<!-- example: ChipArrayWideEnds -->
+```csharp
+var array = new ChipArray
+{
+    Style = ChipArrayStyle.Convex,
+    PinsPerSide = 4,
+    D = Dim.Range(1.90, 2.10, 2.00),
+    E = Dim.Range(0.90, 1.10, 1.00),
+    A = Dim.Range(0.35, 0.45, 0.40),
+    Pitch = 0.50,
+    LeadWidth = 0.30,
+    EndLeadWidth = 0.40,
+    L = 0.30,
+    TopLength = 0.20,
+};
+ComponentModel model = array.Build();
+```
+
+## End terminations cut off flush
+
+Here two 0.40 terminations sit at 0.65 pitch on a 1.00 substrate. Centred on their pitch
+positions, they would reach 0.525 from the middle, past the end at 0.50. Each is cut off flush
+with the end, so it is 0.375 wide and its centre sits 0.0125 inward of the pitch position.
+
+<!-- example: ChipArrayFlushEnds -->
+```csharp
+var array = new ChipArray
+{
+    PinsPerSide = 2,
+    D = 1.00,
+    E = 1.00,
+    A = 0.35,
+    Pitch = 0.65,
+    LeadWidth = 0.40,
+    L = 0.25,
+};
+ComponentModel model = array.Build();
+```
+
+A concave termination is cut off in the same way, but its notch and the notch's lining must
+stay on the substrate.
+
 ## What the build rejects
 
-- `L` of half `E` or more.
-- A coat as thick as half of `A` or more.
-- `LeadWidth` as wide as the pitch or wider.
-- Concave: a notch radius plus the coat reaching half the termination width, or reaching `L`.
+- `L` or `TopLength` of half `E` or more.
+- A coat as thick as half of `A` or more, or as thick as `L` or `TopLength`.
+- Neighbouring terminations that overlap: `LeadWidth` as wide as the pitch, or the mean of
+  `LeadWidth` and `EndLeadWidth` as wide as the pitch. In a two-element row, both are end
+  terminations, so `EndLeadWidth` must be narrower than the pitch.
+- A termination whose pitch position lies off the end of the substrate.
+- Concave: a notch radius plus the coat reaching half the narrower termination width, or
+  reaching the shorter of `L` and `TopLength`.
+- Concave: an end termination cut off so far that its notch would not stay on the substrate.
 
 ## Not yet inputtable
 
-- One `L` serves both the top and the underside of each termination.
-- The end terminations cannot have their own width.
 - A termination cannot be left out.
+- Terminations are cut off at the substrate's ends; they do not wrap onto the end faces.

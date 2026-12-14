@@ -59,7 +59,9 @@ internal static class DocumentationExamples
             A = Dim.Range(0.40, 0.60, 0.50),
             Pitch = 0.80,
             LeadWidth = Dim.Range(0.40, 0.60, 0.50),
+            EndLeadWidth = Dim.Range(0.40, 0.60, 0.50),
             L = Dim.Range(0.20, 0.50, 0.35),
+            TopLength = Dim.Range(0.20, 0.50, 0.35),
             CoatThickness = 0.03,
             NotchRadius = 0.15,
         };
