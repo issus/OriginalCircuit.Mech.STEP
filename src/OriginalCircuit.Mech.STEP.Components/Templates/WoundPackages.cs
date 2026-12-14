@@ -590,18 +590,20 @@ public sealed record WireWoundInductor : PackageTemplate
         Solid upper = Feature.Extrude(topFlange, Workplane.XY.Offset(h - topH), topH, new ExtrudeOptions(Name: "top flange"));
         upper = Shapes.Round(ctx, upper, Edges.Of(Faces.Of("top flange").Role(FaceRole.EndCap)), round, "top round");
 
+        // The terminals: the flange's underside from each end in by tl, b wide, set flush into it.
+        // They are cut from the plain bottom flange before it is joined to the rest, which keeps
+        // the cuts cheap.
+        Profile right = Profile.Rect(tl, b, new Vec2(hx - (tl / 2), 0)).Intersect(flange);
+        Solid pin2 = Feature.Extrude(right, Workplane.XY, t, new ExtrudeOptions(Name: "terminal"));
+        Solid pin1 = Shapes.Place(pin2, PackageSide.Left, 0);
+        lower = lower.Subtract(pin1).Subtract(pin2);
+
         // The drum's core joins the flanges inside the resin, so the ferrite is one piece.
         double coreR = 0.5 * (Math.Min(thx, thy) - inset);
         Profile coreCircle = Profile.Circle(coreR);
         Solid core = lower.Union(Feature.Extrude(coreCircle, Workplane.XY.Offset(bottom), waistH, new ExtrudeOptions(Name: "core"))).Union(upper);
 
         Solid resin = Feature.Extrude(waist.Subtract(coreCircle), Workplane.XY.Offset(bottom), waistH, new ExtrudeOptions(Name: "resin"));
-
-        // The terminals: the flange's underside from each end in by tl, b wide, set flush into it.
-        Profile right = Profile.Rect(tl, b, new Vec2(hx - (tl / 2), 0)).Intersect(flange);
-        Solid pin2 = Feature.Extrude(right, Workplane.XY, t, new ExtrudeOptions(Name: "terminal"));
-        Solid pin1 = Shapes.Place(pin2, PackageSide.Left, 0);
-        core = core.Subtract(pin1).Subtract(pin2);
 
         Part part = new Part(name).Add("core", core, ctx.Palette.Ferrite).Add("resin", resin, ctx.Palette.Epoxy)
             .Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
