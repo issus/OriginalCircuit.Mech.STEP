@@ -166,6 +166,46 @@ var hsof = new SotFlatLead
 ComponentModel model = hsof.Build();
 ```
 
+## TO-277A: several pads and tie-bar ears
+
+Vishay's TO-277A (SMPC) has its cathode as a large exposed pad, one piece with the cathode lead.
+A tie bar runs along the far end, one piece with the pad, and its ears come out through the
+moulding's long sides. Give the pads one by one with `Pads` (see
+[pads placed one by one](dual-row-packages.md#pads-placed-one-by-one)). The bar overlaps the
+cathode pad, so the two are one body, `pad`, and one terminal.
+
+![A TO-277A style rectifier, its tie-bar ears out through the long sides](images/smpc.png)
+
+<!-- example: Smpc -->
+```csharp
+// A TO-277A (SMPC) style rectifier: two anode leads on the left, the cathode lead on the
+// right. The cathode pad joins it; a tie bar along the far end is one piece with the pad,
+// and its ears run out through the long sides past the moulding.
+var smpc = new SotFlatLead
+{
+    Name = "TO-277A",
+    Kind = "SMPC",
+    Leads = [new(PackageSide.Left, 1.0), new(PackageSide.Left, -1.0), new(PackageSide.Right, 0, 3.0)],
+    D = 6.0,
+    E1 = 4.4,
+    E = 4.8,
+    A = 1.1,
+    Pitch = 2.0,
+    LeadWidth = 0.8,
+    LeadThickness = 0.25,
+    L = 0.6,
+    Pads =
+    [
+        new FlatLeadPad(0.6, 0, 2.8, 4.6) { Joins = [3] },
+        new FlatLeadPad(1.2, 0, 0.4, 5.6)
+        {
+            Tabs = [new FlatNoLeadTab(1.2, 2.95, 0.4, 0.3), new FlatNoLeadTab(1.2, -2.95, 0.4, 0.3)],
+        },
+    ],
+};
+ComponentModel model = smpc.Build();
+```
+
 ## Not yet inputtable
 
 - Every lead runs the same distance under the body.

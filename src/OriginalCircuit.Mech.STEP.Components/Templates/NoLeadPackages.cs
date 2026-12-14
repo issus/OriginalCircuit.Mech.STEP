@@ -219,7 +219,7 @@ public sealed record FlatNoLead : PackageTemplate
     public Dim? TopPadProtrusion { get; init; }
 
     /// <summary>How far apart two separate pieces of lead frame must be, to count as apart.</summary>
-    private const double Apart = 1e-4;
+    internal const double Apart = 1e-4;
 
     private protected override PackageBuild Construct(BuildContext ctx)
     {
@@ -746,7 +746,7 @@ public sealed record FlatNoLead : PackageTemplate
     /// <see cref="Apart"/> is taken out and its neighbours extended to meet, so they keep their
     /// lines. Outlines with arcs or holes are left as they are.
     /// </summary>
-    private static Profile WithoutSlivers(Profile p)
+    internal static Profile WithoutSlivers(Profile p)
     {
         if (p.Holes.Count > 0 || p.Outer.Segments.Any(s => s is not LineSegment))
         {
@@ -787,7 +787,7 @@ public sealed record FlatNoLead : PackageTemplate
     }
 
     /// <summary>Whether two outlines overlap or come within <see cref="Apart"/> of each other.</summary>
-    private static bool Touch(Profile p, Profile q)
+    internal static bool Touch(Profile p, Profile q)
     {
         (Vec2 pMin, Vec2 pMax) = p.Bounds;
         (Vec2 qMin, Vec2 qMax) = q.Bounds;

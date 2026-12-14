@@ -381,4 +381,50 @@ public sealed class DualRowPackageTests
         Assert.Equal(byDefault - 0.1, MinX(Checks.AssertClean((so with { Pin1BandOffset = 0 }).Build(), export: false)), 9);
         Assert.Throws<ArgumentException>(() => (so with { Pin1 = Pin1Mark.Dimple, Pin1BandWidth = null, Pin1BandOffset = 0.3 }).Build());
     }
+
+    /// <summary>A TO-277A-style body: two anode leads on the left, a cathode lead on the right.</summary>
+    private static SotFlatLead Smpc(params FlatLeadPad[] pads) => new()
+    {
+        Kind = "SMPC",
+        Leads = [new(PackageSide.Left, 1.0), new(PackageSide.Left, -1.0), new(PackageSide.Right, 0, 3.0)],
+        D = 6.0, E1 = 4.4, E = 4.8, A = 1.1, Pitch = 2.0, LeadWidth = 0.8, LeadThickness = 0.25, L = 0.6,
+        Pads = pads,
+    };
+
+    [Fact]
+    public void Flat_lead_pads_can_be_placed_one_by_one_and_run_out_past_the_moulding()
+    {
+        // The cathode pad joins lead 3; its tabs are tie-bar ears out through the long sides, and
+        // a tie bar along the far end overlaps it, so all are one piece.
+        var cathode = new FlatLeadPad(0.6, 0, 2.8, 4.6) { Joins = [3], Tabs = [new FlatNoLeadTab(0.6, 2.75, 0.6, 1.1), new FlatNoLeadTab(0.6, -2.75, 0.6, 1.1)] };
+        var bar = new FlatLeadPad(1.2, 0, 0.4, 6.4);
+        ComponentModel m = Checks.AssertClean(Smpc(cathode, bar).Build());
+        Assert.Equal(["body", "pin1", "pin2", "pin3", "pad"], m.Part.Bodies.Select(x => x.Name));
+        Assert.Equal("pad", m.Pin("4").Function);
+
+        // The pad, the ears and the bar, less where lead 3 runs over the pad (1.6 to 2.0, 3.0 wide).
+        double area = (2.8 * 4.6) + (2 * 0.6 * 1.0) + (2 * 0.4 * 0.9) - (0.4 * 3.0);
+        Assert.Equal(area, m.Pin("4").ContactArea, 6);
+        Box3 pad = m.Body("pad").Bounds;
+        Assert.Equal(3.3, pad.Max.Y, 9);
+        Assert.Equal(-3.3, pad.Min.Y, 9);
+        Assert.Equal(3.3, m.Envelope.Bounds.Max.Y, 9);
+        Assert.Equal(0, pad.Min.Z, 9);
+
+        // Pads apart are separate bodies and terminals.
+        m = Checks.AssertClean(Smpc(new FlatLeadPad(0.6, 0, 2.8, 4.6) { Joins = [3] }, new FlatLeadPad(-1.15, 0, 0.3, 0.8)).Build(), export: false);
+        Assert.Equal(["body", "pin1", "pin2", "pin3", "pad 1", "pad 2"], m.Part.Bodies.Select(x => x.Name));
+        Assert.Equal("pad", m.Pin("5").Function);
+        Assert.Equal(0.3 * 0.8, m.Pin("5").ContactArea, 9);
+
+        // What cannot be made.
+        Assert.Throws<ArgumentException>(() => (Smpc(cathode) with { E2 = 1.0, D2 = 1.0 }).Build());                                                 // both ways
+        Assert.Throws<ArgumentException>(() => Smpc(cathode with { Tabs = [new FlatNoLeadTab(0.6, 3.1, 0.6, 0.4)] }).Build());                        // a tab off the pad
+        Assert.Throws<ArgumentException>(() => Smpc(cathode with { Tabs = [new FlatNoLeadTab(2.4, 2.0, 0.6, 0.4)] }).Build());                        // past the lead tips
+        Assert.Throws<ArgumentException>(() => Smpc(cathode with { Joins = null }).Build());                                                         // over lead 3 unjoined
+        Assert.Throws<ArgumentException>(() => Smpc(new FlatLeadPad(0, 0, 1.0, 1.0) { Joins = [3] }).Build());                                        // does not reach lead 3
+        Assert.Throws<ArgumentException>(() => Smpc(new FlatLeadPad(0, 3.5, 1.0, 0.4)).Build());                                                     // not under the moulding
+        Assert.Throws<ArgumentException>(() => Smpc(new FlatLeadPad(-1.4, 1.0, 1.0, 0.4)).Build());                                                  // onto lead 1
+        Assert.Throws<ArgumentException>(() => Smpc(new FlatLeadPad(0, 0, 1.0, 1.0) { Joins = [4] }).Build());                                        // no such lead
+    }
 }
