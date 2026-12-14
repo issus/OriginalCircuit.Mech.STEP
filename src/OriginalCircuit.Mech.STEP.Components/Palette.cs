@@ -105,6 +105,9 @@ public sealed record Palette
     /// <summary>The laminate substrate of a chip LED.</summary>
     public Appearance LedSubstrate { get; init; } = Appearance.FromHex("#EFE9D8", "white laminate");
 
+    /// <summary>The glass body of a MELF diode: translucent amber.</summary>
+    public Appearance Glass { get; init; } = Appearance.FromHex("#C9822B", "amber glass") with { Transparency = 0.4 };
+
     /// <summary>A printed cathode mark on an LED: green, so it shows on a white housing.</summary>
     public Appearance CathodeMark { get; init; } = Appearance.FromHex("#2E8B57", "cathode mark");
 
