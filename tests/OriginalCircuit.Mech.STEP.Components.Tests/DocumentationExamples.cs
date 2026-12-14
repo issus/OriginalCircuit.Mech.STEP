@@ -117,6 +117,36 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel Do218Ac()
+    {
+        // example: Do218Ac
+        var tvs = new Do218
+        {
+            Name = "DO-218AC",
+            E = Dim.Range(13.3, 13.7, 13.5),
+            D = Dim.Range(8.3, 8.7, 8.5),
+            A = Dim.Range(4.7, 5.0, 4.85),
+            A1 = 0.10,
+            H = Dim.Range(15.0, 16.0, 15.5),
+            E2 = Dim.Range(8.7, 9.3, 9.0),
+            E3 = Dim.Range(9.7, 10.3, 10.0),
+            D2 = Dim.Range(9.5, 10.5, 10.0),
+            HeatSinkThickness = 1.90,
+            LeadWidth = Dim.Range(2.4, 3.0, 2.7),
+            LeadThickness = Dim.Range(0.5, 0.7, 0.6),
+            A2 = Dim.Range(2.5, 3.5, 3.0),
+            L = Dim.Range(1.5, 2.5, 2.0),
+            Draft = 5,
+            TopRound = 0.20,
+            Band = Do218Band.Lead,
+            BandWidth = 1.20,
+            BandOffset = 0.50,
+        };
+        ComponentModel model = tvs.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel TantalumCapacitor()
     {
         // example: TantalumCapacitor
