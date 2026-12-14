@@ -107,4 +107,33 @@ public sealed class ChipDiodeTests
         Assert.Throws<ArgumentException>(() => (Castellated0805 with { PinFunctions = ["K"] }).Build());
         Assert.Throws<ArgumentException>(() => (Castellated0805 with { BottomMark = ChipLedBottomMark.Bar, BottomMarkSize = 0.6 }).Build());
     }
+
+    [Fact]
+    public void A_chip_diode_can_have_narrower_terminations_and_a_set_band_offset()
+    {
+        // An SD0805-style part: 1.00 castellated terminations on a 1.30 body, the band 0.585 from the cathode's end.
+        ChipDiode p = Castellated0805 with { W = 1.30, TerminalWidth = 1.00, BandOffset = 0.585 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+
+        // Centred across the width, on the underside, the end and the top.
+        Box3 pin = m.Body("pin1").Bounds;
+        Assert.Equal(-0.5, pin.Min.Y, 9);
+        Assert.Equal(0.5, pin.Max.Y, 9);
+        Assert.Equal(1.0, pin.Max.Z, 9);
+        Assert.Equal((0.40 * 1.00) - (Math.PI * 0.15 * 0.15 / 2), m.Pin("1").ContactArea, 3);
+        double cores = 2 * Math.PI * 0.15 * 0.15 / 2 * 1.0;
+        Assert.Equal((2.00 * 1.30 * 1.00) - cores, m.Part.Bodies.Sum(b => b.Solid.MassProperties.Volume), 9);
+
+        (double min, double max) = XRange(m, "body", "cathode band");
+        Assert.Equal(-1.0 + 0.585, min, 9);
+        Assert.Equal(-1.0 + 0.585 + 0.30, max, 9);
+
+        // Too wide or no width; a band over the cathode's top termination or past the middle.
+        Assert.Throws<ArgumentException>(() => (p with { TerminalWidth = 1.31 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TerminalWidth = 0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TerminalWidth = 0.40 }).Build());   // too narrow for the castellation
+        Assert.Throws<ArgumentException>(() => (p with { BandOffset = 0.30 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { BandOffset = 0.75 }).Build());
+    }
 }
