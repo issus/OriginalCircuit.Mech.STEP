@@ -267,6 +267,19 @@ public sealed record AluminiumElectrolytic : PackageTemplate
     }
 }
 
+/// <summary>Which of a semi-shielded drum's flanges carry corner notches.</summary>
+public enum CornerNotchFlanges
+{
+    /// <summary>Both flanges.</summary>
+    Both,
+
+    /// <summary>The bottom flange only.</summary>
+    Bottom,
+
+    /// <summary>The top flange only.</summary>
+    Top,
+}
+
 /// <summary>How a wire-wound power inductor is built.</summary>
 public enum InductorStyle
 {
@@ -343,6 +356,30 @@ public sealed record WireWoundInductor : PackageTemplate
 
     /// <summary>A semi-shielded inductor: the slot's depth in from the side (with <see cref="WireNotchWidth"/>; default min(0.3, 0.4 × half its width)).</summary>
     public Dim? WireNotchDepth { get; init; }
+
+    /// <summary>
+    /// A semi-shielded inductor: the width along X of the square notch cut into each flange
+    /// corner, in from the corner of the flange's rectangle, where the wire leaves (default none).
+    /// </summary>
+    public Dim? CornerNotchWidth { get; init; }
+
+    /// <summary>A semi-shielded inductor: the corner notch's depth along Y, in from the corner (default <see cref="CornerNotchWidth"/>).</summary>
+    public Dim? CornerNotchDepth { get; init; }
+
+    /// <summary>A semi-shielded inductor: which flanges carry the corner notches (default both).</summary>
+    public CornerNotchFlanges CornerNotchFlanges { get; init; }
+
+    /// <summary>A semi-shielded inductor: the top flange's length along X (default <see cref="L"/>; at most L).</summary>
+    public Dim? TopFlangeLength { get; init; }
+
+    /// <summary>A semi-shielded inductor: the top flange's width along Y (default <see cref="W"/>; at most W).</summary>
+    public Dim? TopFlangeWidth { get; init; }
+
+    /// <summary>
+    /// A semi-shielded inductor: the radius of the circle rounding the top flange's corners
+    /// (default <see cref="FlangeRadius"/> scaled by the ratio of the flanges' diagonals).
+    /// </summary>
+    public Dim? TopFlangeRadius { get; init; }
 
     /// <summary>An unshielded inductor's top flange diameter.</summary>
     public Dim? FlangeDiameter { get; init; }
@@ -437,34 +474,55 @@ public sealed record WireWoundInductor : PackageTemplate
             throw new ArgumentException($"INDM: the waist inset ({inset}) must be under a quarter of the smaller side, the terminals ({b} × {tl}) no wider than the body and shorter than half of it, and the top round ({round}) under the top flange.");
         }
 
-        // The flange: the rectangle with its corners cut by the circle, and the wire notches.
-        double fy = Math.Sqrt((radius * radius) - (hx * hx));
-        Profile Rounded(double ax, double ay, double r) => Profile.Begin(new Vec2(ax, -Math.Sqrt((r * r) - (ax * ax))))
-            .LineTo(new Vec2(ax, Math.Sqrt((r * r) - (ax * ax)))).ArcTo(new Vec2(Math.Sqrt((r * r) - (ay * ay)), ay), Vec2.Zero)
-            .LineTo(new Vec2(-Math.Sqrt((r * r) - (ay * ay)), ay)).ArcTo(new Vec2(-ax, Math.Sqrt((r * r) - (ax * ax))), Vec2.Zero)
-            .LineTo(new Vec2(-ax, -Math.Sqrt((r * r) - (ax * ax)))).ArcTo(new Vec2(-Math.Sqrt((r * r) - (ay * ay)), -ay), Vec2.Zero)
-            .LineTo(new Vec2(Math.Sqrt((r * r) - (ay * ay)), -ay)).ArcTo(new Vec2(ax, -Math.Sqrt((r * r) - (ax * ax))), Vec2.Zero).Close();
-        // The waist follows the flange in by the inset, unless that leaves its corners square.
-        double wx = hx - inset, wy = hy - inset, wr = radius - inset;
-        Profile flange = Rounded(hx, hy, radius), waist = wr * wr < (wx * wx) + (wy * wy) ? Rounded(wx, wy, wr) : Profile.Rect(2 * wx, 2 * wy);
-        var notches = new List<Profile>();
+        // The flanges: each a rectangle with its corners cut by a circle, notched where the wire
+        // leaves. The top one may be smaller than the bottom.
+        double thx = ctx.Use("top flange length", TopFlangeLength, l, "the same as L") / 2, thy = ctx.Use("top flange width", TopFlangeWidth, w, "the same as W") / 2;
+        double topDiagonal = Math.Sqrt((thx * thx) + (thy * thy));
+        double topRadius = ctx.Use("top flange radius", TopFlangeRadius, radius * topDiagonal / diagonal, "the bottom flange's, scaled");
+        if (!(thx > 0) || !(thy > 0) || thx > hx + 1e-9 || thy > hy + 1e-9)
+        {
+            throw new ArgumentException($"INDM: the top flange ({2 * thx} × {2 * thy}) must be no larger than the bottom one ({l} × {w}).");
+        }
+
+        if (!(topRadius > Math.Max(thx, thy)) || !(topRadius < topDiagonal))
+        {
+            throw new ArgumentException($"INDM: the top flange's corner radius ({topRadius:0.###}) must lie between half its longer side ({Math.Max(thx, thy)}) and half its diagonal ({topDiagonal:0.###}).");
+        }
+
+        if (!(inset < Math.Min(thx, thy) / 2))
+        {
+            throw new ArgumentException($"INDM: the waist inset ({inset}) must be under a quarter of the top flange's smaller side ({2 * Math.Min(thx, thy)}).");
+        }
+
+        static double Leg(double r, double a) => Math.Sqrt((r * r) - (a * a));
+        Profile Rounded(double ax, double ay, double r) => Profile.Begin(new Vec2(ax, -Leg(r, ax)))
+            .LineTo(new Vec2(ax, Leg(r, ax))).ArcTo(new Vec2(Leg(r, ay), ay), Vec2.Zero)
+            .LineTo(new Vec2(-Leg(r, ay), ay)).ArcTo(new Vec2(-ax, Leg(r, ax)), Vec2.Zero)
+            .LineTo(new Vec2(-ax, -Leg(r, ax))).ArcTo(new Vec2(-Leg(r, ay), -ay), Vec2.Zero)
+            .LineTo(new Vec2(Leg(r, ay), -ay)).ArcTo(new Vec2(ax, -Leg(r, ax)), Vec2.Zero).Close();
+
+        // The waist follows the smaller (top) flange in by the inset, unless that leaves its corners square.
+        double wx = thx - inset, wy = thy - inset, wr = topRadius - inset;
+        Profile flange = Rounded(hx, hy, radius), topFlange = Rounded(thx, thy, topRadius);
+        Profile waist = wr * wr < (wx * wx) + (wy * wy) ? Rounded(wx, wy, wr) : Profile.Rect(2 * wx, 2 * wy);
+        const double Over = 0.1;
         if (WireNotchWidth is Dim notchWidth)
         {
-            // A slot square into the side, half the width each way of the centre line.
+            // A slot square into the middle of each terminal side, half the width each way of the centre line.
             double half = ctx.Positive("wire notch width", notchWidth) / 2;
             double depth = WireNotchDepth is Dim nd ? ctx.Positive("wire notch depth", nd) : ctx.Use("wire notch depth", null, Math.Min(0.3, 0.4 * half), "a shallow notch");
-            if (!(half < fy) || !(depth < tl) || !(depth < hx / 2))
+            if (!(half < Leg(radius, hx)) || !(half < Leg(topRadius, thx)) || !(depth < tl) || !(depth < thx / 2))
             {
-                throw new ArgumentException($"INDM: the wire notch ({2 * half} wide, {depth} deep) must lie within the flat of the terminal side ({2 * fy:0.###}) and be shallower than the terminals ({tl}).");
+                throw new ArgumentException($"INDM: the wire notch ({2 * half} wide, {depth} deep) must lie within the flat of each flange's terminal side ({2 * Leg(topRadius, thx):0.###} on top) and be shallower than the terminals ({tl}).");
             }
 
-            const double Over = 0.1;
-            notches.Add(Profile.Rect(depth + Over, 2 * half, new Vec2(hx - ((depth - Over) / 2), 0)));
-            notches.Add(Profile.Rect(depth + Over, 2 * half, new Vec2(-(hx - ((depth - Over) / 2)), 0)));
-            flange = notches.Aggregate(flange, (x, cut) => x.Subtract(cut));
+            Profile[] Slots(double ax) =>
+                [Profile.Rect(depth + Over, 2 * half, new Vec2(ax - ((depth - Over) / 2), 0)), Profile.Rect(depth + Over, 2 * half, new Vec2(-(ax - ((depth - Over) / 2)), 0))];
+            flange = Slots(hx).Aggregate(flange, (x, cut) => x.Subtract(cut));
+            topFlange = Slots(thx).Aggregate(topFlange, (x, cut) => x.Subtract(cut));
             if (depth > inset)
             {
-                waist = notches.Aggregate(waist, (x, cut) => x.Subtract(cut));
+                waist = Slots(thx).Aggregate(waist, (x, cut) => x.Subtract(cut));
             }
         }
         else if (WireNotchDepth is not null)
@@ -472,13 +530,68 @@ public sealed record WireWoundInductor : PackageTemplate
             throw new ArgumentException("INDM: give the wire notch's width with its depth.");
         }
 
+        if (CornerNotchWidth is Dim cornerWidth)
+        {
+            // A rectangle in from each corner of the flange's rectangle, cut from its rounded outline.
+            double nw = ctx.Positive("corner notch width", cornerWidth);
+            double nd = CornerNotchDepth is Dim cd ? ctx.Positive("corner notch depth", cd) : ctx.Use("corner notch depth", null, nw, "the same as the width");
+            Profile[] Corners(double ax, double ay) =>
+                [.. new[] { (1, 1), (-1, 1), (-1, -1), (1, -1) }.Select(q => Profile.Rect(nw + Over, nd + Over, new Vec2(q.Item1 * (ax - ((nw - Over) / 2)), q.Item2 * (ay - ((nd - Over) / 2)))))];
+            Profile Notched(Profile outline, string which, double ax, double ay, double r)
+            {
+                if (!(nw < ax) || !(nd < ay))
+                {
+                    throw new ArgumentException($"INDM: a corner notch {nw} × {nd} must stay short of the middle of the {which} flange's sides ({2 * ax} × {2 * ay}).");
+                }
+
+                if (((ax - nw) * (ax - nw)) + ((ay - nd) * (ay - nd)) >= r * r)
+                {
+                    throw new ArgumentException($"INDM: a corner notch {nw} × {nd} lies wholly in the corner the {which} flange's rounding ({r:0.###}) already takes off.");
+                }
+
+                return Corners(ax, ay).Aggregate(outline, (x, cut) => x.Subtract(cut));
+            }
+
+            bool onBottom = CornerNotchFlanges != CornerNotchFlanges.Top, onTop = CornerNotchFlanges != CornerNotchFlanges.Bottom;
+            if (onBottom && hy - nd < b / 2)
+            {
+                throw new ArgumentException($"INDM: a corner notch {nd} deep reaches the terminals ({b} wide) on the bottom flange.");
+            }
+
+            var cuts = new List<Profile>();
+            if (onBottom)
+            {
+                flange = Notched(flange, "bottom", hx, hy, radius);
+                cuts.AddRange(Corners(hx, hy));
+            }
+
+            if (onTop)
+            {
+                topFlange = Notched(topFlange, "top", thx, thy, topRadius);
+                cuts.AddRange(Corners(thx, thy));
+            }
+
+            // The waist follows the cut where a notch reaches into it.
+            foreach (Profile cut in cuts)
+            {
+                if (Profile.Boolean(waist, cut, ProfileBooleanOp.Intersect).Count > 0)
+                {
+                    waist = waist.Subtract(cut);
+                }
+            }
+        }
+        else if (CornerNotchDepth is not null)
+        {
+            throw new ArgumentException("INDM: give the corner notch's width with its depth.");
+        }
+
         double waistH = h - topH - bottom;
         Solid lower = Feature.Extrude(flange, Workplane.XY, bottom, new ExtrudeOptions(Name: "bottom flange"));
-        Solid upper = Feature.Extrude(flange, Workplane.XY.Offset(h - topH), topH, new ExtrudeOptions(Name: "top flange"));
+        Solid upper = Feature.Extrude(topFlange, Workplane.XY.Offset(h - topH), topH, new ExtrudeOptions(Name: "top flange"));
         upper = Shapes.Round(ctx, upper, Edges.Of(Faces.Of("top flange").Role(FaceRole.EndCap)), round, "top round");
 
         // The drum's core joins the flanges inside the resin, so the ferrite is one piece.
-        double coreR = 0.5 * (Math.Min(hx, hy) - inset);
+        double coreR = 0.5 * (Math.Min(thx, thy) - inset);
         Profile coreCircle = Profile.Circle(coreR);
         Solid core = lower.Union(Feature.Extrude(coreCircle, Workplane.XY.Offset(bottom), waistH, new ExtrudeOptions(Name: "core"))).Union(upper);
 

@@ -45,6 +45,12 @@ L × W × H, centred.
 | `WaistInset` | | Semi-shielded only: how far the resin sits in from the flanges' edges | 0.06 × min(L, W) |
 | `WireNotchWidth` | | Semi-shielded only: width of the slot in the middle of each terminal side, through both flanges, where the wire leaves | No slot |
 | `WireNotchDepth` | | Semi-shielded only: the slot's depth in from the side | min(0.3, 0.2 × the width) |
+| `CornerNotchWidth` | | Semi-shielded only: the width along X of the square notch cut into each flange corner, in from the corner of the flange's rectangle | No corner notches |
+| `CornerNotchDepth` | | Semi-shielded only: the corner notch's depth along Y, in from the corner | `CornerNotchWidth` |
+| `CornerNotchFlanges` | | Semi-shielded only: `CornerNotchFlanges.Both`, `Bottom` or `Top` | `Both` |
+| `TopFlangeLength` | | Semi-shielded only: the top flange's length along X, at most L | L |
+| `TopFlangeWidth` | | Semi-shielded only: the top flange's width along Y, at most W | W |
+| `TopFlangeRadius` | | Semi-shielded only: the radius of the circle rounding the top flange's corners | `FlangeRadius` × (the top flange's diagonal ÷ the bottom one's) |
 | `FlangeDiameter` | | Unshielded only: the top flange's diameter | 0.95 × min(L, W) |
 | `WindingDiameter` | | Unshielded only: the winding's diameter | 0.82 × the flange |
 | `TopRound` | | Radius rounding the top edges | min(0.2, 0.04 × min(L, W, H)) |
@@ -132,7 +138,10 @@ var srn = new WireWoundInductor
     TerminalThickness = 0.10,
     BaseHeight = 1.35,
     TopFlangeHeight = 0.99,
+    TopFlangeLength = 6.00,
+    TopFlangeWidth = 6.00,
     FlangeRadius = 3.40,
+    TopFlangeRadius = 3.40,
     WaistInset = 0.35,
     WireNotchWidth = 1.40,
     WireNotchDepth = 0.30,
@@ -147,6 +156,38 @@ are set flush into the bottom flange. The resin is slotted too where the slot is
 `WaistInset`. `CornerChamfer`, `TerminalHeight`, `FlangeDiameter` and `WindingDiameter` are
 ignored for semi-shielded inductors.
 
+### Corner notches and a smaller top flange
+
+Some drums, such as ABRACON's ASPI-4030S, let the wire out through square notches at the
+flange corners, instead of or as well as the mid-side slot. `CornerNotchWidth` (along X) and
+`CornerNotchDepth` (along Y) cut a rectangle in from each corner of the flange's rectangle. The
+cut is taken from the rounded outline, so a notch must reach in past the rounding.
+`CornerNotchFlanges` picks the flanges notched. The resin is cut too wherever a notch reaches
+into it. A notch on the bottom flange must stay clear of the terminals, so with terminals the
+full width of the body, only the top flange can be notched.
+
+The top flange can be smaller than the bottom one, as on ASPI-0315FS (2.6 square on 3.0).
+`TopFlangeLength` and `TopFlangeWidth` set its size. Its corners are rounded by
+`TopFlangeRadius`, by default the bottom's radius scaled to the top's size. The resin's
+`WaistInset` and the drum's hidden core are measured from the top flange, so nothing stands out
+past it.
+
+<!-- example: SmallTopFlangeDrum -->
+```csharp
+// An ASPI-0315FS-style drum: a 2.6 square top flange on a 3.0 square bottom one, its
+// corners notched 0.4 for the wire.
+var aspi = new WireWoundInductor
+{
+    Style = InductorStyle.SemiShielded,
+    L = 3.0, W = 3.0, H = 1.5,
+    TerminalWidth = 1.0, TerminalLength = 0.7,
+    BaseHeight = 0.45, TopFlangeHeight = 0.33,
+    TopFlangeLength = 2.6, TopFlangeWidth = 2.6,
+    CornerNotchWidth = 0.4, CornerNotchFlanges = CornerNotchFlanges.Top,
+};
+ComponentModel model = aspi.Build();
+```
+
 ## What the build rejects
 
 - Terminals as wide as the end face between its chamfers, or reaching half of L.
@@ -155,8 +196,13 @@ ignored for semi-shielded inductors.
   `FlangeRadius` that does not lie between half the longer side and half the diagonal.
 - Semi-shielded: a waist inset of a quarter of the smaller side or more, terminals wider than the
   body or reaching half of L, or a top round as thick as the top flange.
-- Semi-shielded: a wire slot wider than the flat of the terminal side, or as deep as the
-  terminals. A `WireNotchDepth` given without `WireNotchWidth`.
+- Semi-shielded: a wire slot wider than the flat of either flange's terminal side, or as deep as
+  the terminals. A `WireNotchDepth` given without `WireNotchWidth`.
+- Semi-shielded: a corner notch reaching the middle of a flange's side, lying wholly in the
+  corner its rounding already takes off, or reaching the terminals on the bottom flange. A
+  `CornerNotchDepth` given without `CornerNotchWidth`.
+- Semi-shielded: a top flange larger than the bottom one, a `TopFlangeRadius` outside half its
+  longer side to half its diagonal, or a waist inset of a quarter of its smaller side or more.
 
 ## Not yet inputtable
 

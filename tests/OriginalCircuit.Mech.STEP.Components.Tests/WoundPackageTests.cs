@@ -240,4 +240,71 @@ public sealed class WoundPackageTests
         Assert.Throws<ArgumentException>(() => (p with { WireNotchWidth = 1.4, WireNotchDepth = 1.6 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { WireNotchDepth = 0.3 }).Build());
     }
+
+    private static bool HasPlane(Solid s, Vec3 axis, double at) =>
+        s.Faces.Any(f => f.Surface is PlaneGeom pl && Math.Abs(Math.Abs(pl.Frame.Z.Dot(axis)) - 1) < 1e-9 && Math.Abs(pl.Frame.Origin.Dot(axis) - at) < 1e-9);
+
+    [Fact]
+    public void A_semi_shielded_top_flange_can_be_smaller_than_the_bottom_one()
+    {
+        // An ASPI-0315FS-style drum: a 2.6 square top flange on a 3.0 square bottom one.
+        var p = new WireWoundInductor
+        {
+            Style = InductorStyle.SemiShielded, L = 3.0, W = 3.0, H = 1.5, TerminalWidth = 1.0, TerminalLength = 0.7,
+            BaseHeight = 0.45, TopFlangeHeight = 0.33, TopFlangeLength = 2.6, TopFlangeWidth = 2.6,
+        };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Solid core = m.Body("core");
+        Assert.True(HasPlane(core, Vec3.UnitX, 1.3) && HasPlane(core, Vec3.UnitX, 1.5));
+
+        // The top corners are rounded by the bottom's radius scaled to the top's size, and the
+        // resin is inset (0.18) from the smaller, top flange.
+        double radius = 0.8 * Math.Sqrt(2 * 1.5 * 1.5);
+        Assert.Contains(core.Faces, f => f.Surface is CylinderGeom c && Math.Abs(c.Radius - (radius * 1.3 / 1.5)) < 1e-9);
+        Assert.Contains(core.Faces, f => f.Surface is CylinderGeom c && Math.Abs(c.Radius - radius) < 1e-9);
+        Assert.Equal(1.3 - 0.18, m.Body("resin").Bounds.Max.X, 9);
+
+        Checks.AssertClean((p with { TopFlangeRadius = 1.6 }).Build(), export: false);
+        Assert.Throws<ArgumentException>(() => (p with { TopFlangeLength = 3.2 }).Build());   // larger than the bottom
+        Assert.Throws<ArgumentException>(() => (p with { TopFlangeRadius = 1.2 }).Build());   // inside its sides
+        Assert.Throws<ArgumentException>(() => (p with { TopFlangeRadius = 1.9 }).Build());   // past its corners
+        Assert.Throws<ArgumentException>(() => (p with { WaistInset = 0.66 }).Build());       // a quarter of the top's side
+    }
+
+    [Fact]
+    public void Semi_shielded_flanges_can_be_notched_at_their_corners()
+    {
+        // 1.0 square notches in from each corner of a 6 × 6 drum, both flanges; the resin's
+        // rounded corners reach into them, so it is cut too.
+        WireWoundInductor p = WireWoundInductor.SemiShieldedDrum(6.0, 4.5) with { CornerNotchWidth = 1.0 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Solid core = m.Body("core");
+        foreach (double at in new[] { 2.0, -2.0 })
+        {
+            Assert.True(HasPlane(core, Vec3.UnitX, at) && HasPlane(core, Vec3.UnitY, at));
+        }
+
+        Assert.True(HasPlane(m.Body("resin"), Vec3.UnitX, 2.0));
+        Assert.Equal(m.Pin("1").ContactArea, m.Pin("2").ContactArea, 9);
+        Assert.Equal(1.5 * 2.4, m.Pin("2").ContactArea, 9);   // the terminals clear of the notches
+
+        // Shallower notches stay clear of the resin; a depth of its own; the top flange alone.
+        ComponentModel shallow = Checks.AssertClean((p with { CornerNotchWidth = 0.8 }).Build(), export: false);
+        Assert.False(HasPlane(shallow.Body("resin"), Vec3.UnitX, 2.2));
+        Assert.True(HasPlane(shallow.Body("core"), Vec3.UnitX, 2.2));
+        ComponentModel deep = Checks.AssertClean((p with { CornerNotchWidth = 0.8, CornerNotchDepth = 1.2 }).Build(), export: false);
+        Assert.True(HasPlane(deep.Body("core"), Vec3.UnitY, 1.8));
+
+        // With terminals the full width, only the top flange can be notched.
+        var srn = new WireWoundInductor { Style = InductorStyle.SemiShielded, L = 6.0, W = 6.0, H = 4.5, TerminalWidth = 6.0, TerminalLength = 1.75, CornerNotchWidth = 0.8 };
+        Assert.Throws<ArgumentException>(() => srn.Build());
+        Checks.AssertClean((srn with { CornerNotchFlanges = CornerNotchFlanges.Top }).Build(), export: false);
+
+        Assert.Throws<ArgumentException>(() => (p with { CornerNotchWidth = 0.3 }).Build());     // wholly in the rounded-off corner
+        Assert.Throws<ArgumentException>(() => (p with { CornerNotchWidth = 3.0 }).Build());     // to the middle of a side
+        Assert.Throws<ArgumentException>(() => (p with { CornerNotchWidth = 0.8, CornerNotchDepth = 1.9 }).Build());   // into the terminals
+        Assert.Throws<ArgumentException>(() => (p with { CornerNotchWidth = null, CornerNotchDepth = 0.8 }).Build());
+    }
 }

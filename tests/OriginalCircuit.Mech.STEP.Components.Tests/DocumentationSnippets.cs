@@ -509,6 +509,25 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel SmallTopFlangeDrum()
+    {
+        // example: SmallTopFlangeDrum
+        // An ASPI-0315FS-style drum: a 2.6 square top flange on a 3.0 square bottom one, its
+        // corners notched 0.4 for the wire.
+        var aspi = new WireWoundInductor
+        {
+            Style = InductorStyle.SemiShielded,
+            L = 3.0, W = 3.0, H = 1.5,
+            TerminalWidth = 1.0, TerminalLength = 0.7,
+            BaseHeight = 0.45, TopFlangeHeight = 0.33,
+            TopFlangeLength = 2.6, TopFlangeWidth = 2.6,
+            CornerNotchWidth = 0.4, CornerNotchFlanges = CornerNotchFlanges.Top,
+        };
+        ComponentModel model = aspi.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel TopCooledDfn()
     {
         // example: TopCooledDfn
