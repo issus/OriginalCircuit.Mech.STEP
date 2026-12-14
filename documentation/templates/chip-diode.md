@@ -38,17 +38,21 @@ for a printed bottom mark, and `Tin` for the terminations.
 | `WrapRound` | Whether the terminations wrap round the ends; otherwise they are pads on the underside only | `true` |
 | `TerminalLength` | How far each termination reaches along the underside from its end | Required |
 | `TopTerminalLength` | How far each wrap-round termination reaches along the top | `TerminalLength` |
+| `TerminalWidth` | The terminations' extent across the width (Y), centred, on the underside, the end and the top | `W` |
 | `NotchDiameter` | The castellations' diameter (0 for plain ends; wrap-round terminations only) | 0 |
 | `CoatThickness` | The plating's thickness, and an underside pad's | min(0.03, 0.1A) |
 | `BandWidth` | The cathode band's width along X (0 for none) | 0.15L |
+| `BandOffset` | The gap from the cathode's end of the body to the band's near edge | `TopTerminalLength` + 0.05 (0.05 with underside pads) |
 | `BottomMark` | `ChipLedBottomMark.None`, `Bar`, `Triangle` or `Tab` | `None` |
 | `BottomMarkSize` | The bar's width along X, the triangle's length, or the tab's side | As for [chip LEDs](chip-led.md) |
 | `AnodeFirst` | Whether pin 1 is the anode | `false` |
 | `PinFunctions` | What each pin is, in pin order | `"K"`, `"A"` (`"A"`, `"K"` with `AnodeFirst`) |
 | `Name` | The part name | `DIOC{L}{W}X{A}` in the IPC-7351 style, for example `DIOC2012X100` |
 
-The cathode band runs across the full width. It starts 0.05 inside the cathode's top
+The cathode band runs across the full width. By default it starts 0.05 inside the cathode's top
 termination, or 0.05 in from the cathode's end when the terminations are underside pads only.
+`BandOffset` places it from the drawing instead. A termination narrower than `W` is set into
+the body, centred, with the body showing either side of it.
 The bottom marks are placed as on a [chip LED](chip-led.md): with the default orientation the
 bar sits in the cathode's half of the gap, the triangle points to the cathode and the tab is on
 the cathode's termination.
@@ -65,9 +69,11 @@ var diode = new ChipDiode
     WrapRound = true,
     TerminalLength = Dim.Range(0.30, 0.50, 0.40),
     TopTerminalLength = Dim.Range(0.25, 0.45, 0.35),
+    TerminalWidth = 1.25,
     NotchDiameter = 0.30,
     CoatThickness = 0.03,
     BandWidth = 0.30,
+    BandOffset = 0.40,
     BottomMark = ChipLedBottomMark.None,
     AnodeFirst = false,
     PinFunctions = ["K", "A"],
@@ -83,13 +89,15 @@ For a moulded part soldered by pads on its underside, set `WrapRound = false` an
 - Terminations, underneath or on top, that leave less than 0.05 between them.
 - Plating as thick as a third of `A` or half the shorter termination.
 - A castellation that, with its plating and 0.05 to spare, does not fit inside its termination
-  (its length, and half the width).
+  (its length, and half its width).
 - A castellation without wrap-round terminations.
-- A cathode band that would reach within 0.05 of the anode's top termination (or the anode's end).
+- A `TerminalWidth` of 0 or less, or wider than `W`.
+- A cathode band that starts over the cathode's top termination or reaches past the middle of
+  the top.
 - A bottom mark too large for the gap between the terminations.
 - `PinFunctions` that do not name two pins.
 
 ## Not yet inputtable
 
-- Only two full-width terminations, one on each end.
+- Only two terminations, one on each end, centred across the width.
 - The body is a plain block: no drafted or rounded moulding, and no separate substrate under it.
