@@ -83,6 +83,18 @@ public sealed record BumpedDie : PackageTemplate
     /// <summary>The coating's colour (default the palette's black epoxy).</summary>
     public Appearance? CoatingColour { get; init; }
 
+    /// <summary>An orientation mark on the die's top, such as a laser dot (default none).</summary>
+    public Pin1Mark? Pin1 { get; init; }
+
+    /// <summary>The mark's diameter (default min(1.0, 10 % of the die's smaller side)).</summary>
+    public Dim? Pin1Diameter { get; init; }
+
+    /// <summary>
+    /// The terminal the mark is over: it goes at the corner of the top nearest that terminal, inset
+    /// from both edges (default the top-left corner).
+    /// </summary>
+    public string? Pin1Terminal { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         string kind = Family;
@@ -174,10 +186,49 @@ public sealed record BumpedDie : PackageTemplate
         }
 
         string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{kind}{Math.Round(e * 100):0}X{Math.Round(d * 100):0}-{outlines.Count}");
-        var part = new Part(name).Add("die", Feature.Extrude(die, Workplane.XY.Offset(a1), t - coat, new ExtrudeOptions(Name: "die")), ctx.Palette.Silicon);
-        if (coat > 0)
+        Solid dieSolid = Feature.Extrude(die, Workplane.XY.Offset(a1), t - coat, new ExtrudeOptions(Name: "die"));
+        Solid? coatSolid = coat > 0 ? Feature.Extrude(die, Workplane.XY.Offset(a1 + t - coat), coat, new ExtrudeOptions(Name: "coating")) : null;
+
+        // The orientation mark, at the corner of the top nearest its terminal (else the top left),
+        // inset as the BGA's A1 mark is.
+        Pin1Mark mark = Pin1 ?? Pin1Mark.None;
+        if (mark != Pin1Mark.None)
         {
-            part = part.Add("coating", Feature.Extrude(die, Workplane.XY.Offset(a1 + t - coat), coat, new ExtrudeOptions(Name: "coating")), CoatingColour ?? ctx.Palette.Epoxy);
+            double small = Math.Min(d, e);
+            double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(1.0, 0.1 * small), "proportional to the top");
+            double inset = (dia / 2) + Math.Min(0.5, 0.08 * small);
+            if (!(dia > 0) || !(inset + (dia / 2) < small / 2))
+            {
+                throw new ArgumentException($"{kind}: a pin-1 mark {dia} across does not fit on the top.");
+            }
+
+            (double sx, double sy) = (-1, 1);
+            if (Pin1Terminal is string pin1)
+            {
+                DieTerminal over = terminalList.FirstOrDefault(x => x.Name == pin1)
+                    ?? throw new ArgumentException($"{kind}: the pin-1 mark is over terminal '{pin1}', which the die does not have.");
+                (sx, sy) = (over.X > 0 ? 1 : -1, over.Y < 0 ? -1 : 1);
+            }
+
+            Vec2 at = new(sx * (hx - inset), sy * (hy - inset));
+            if (coatSolid is not null)
+            {
+                coatSolid = Shapes.MarkPin1(ctx, coatSolid, mark, a1 + t, at, dia, Math.Min(0.05, 0.5 * coat), ctx.Palette.Marking);
+            }
+            else
+            {
+                dieSolid = Shapes.MarkPin1(ctx, dieSolid, mark, a1 + t, at, dia, Math.Min(0.05, 0.1 * t), ctx.Palette.Marking);
+            }
+        }
+        else if (Pin1Diameter is not null || Pin1Terminal is not null)
+        {
+            throw new ArgumentException($"{kind}: a pin-1 mark diameter or terminal is given, but no mark.");
+        }
+
+        var part = new Part(name).Add("die", dieSolid, ctx.Palette.Silicon);
+        if (coatSolid is not null)
+        {
+            part = part.Add("coating", coatSolid, CoatingColour ?? ctx.Palette.Epoxy);
         }
 
         // One spherical bump per diameter, built at the origin and moved into place.
