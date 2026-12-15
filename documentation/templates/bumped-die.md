@@ -31,6 +31,14 @@ spherical bump's contact is its outline in plan.
 Colours come from the palette: `Silicon` for the die, `Epoxy` for a coating (or `CoatingColour`),
 and `Tin` for the terminals.
 
+An orientation mark, such as the laser dot EPC put over the gate on the back of their GaN dies,
+is given with `Pin1`. It goes at the corner of the top nearest the terminal named by
+`Pin1Terminal`: the corner on the same side of the centre in X and in Y (right if X > 0, else
+left; bottom if Y < 0, else top). Without `Pin1Terminal` it goes at the top-left corner. It is
+inset from both edges by its radius plus min(0.5, 8 % of the die's smaller side), as the BGA's
+A1 mark is. The mark is painted in the palette's `Marking` colour, on the coating if there is
+one.
+
 ## Parameters
 
 | Property | Symbol | Meaning | If omitted |
@@ -44,6 +52,9 @@ and `Tin` for the terminals.
 | `Terminals` | | The bumps and bars | Required |
 | `CoatingThickness` | | A coating on the die's backside | None |
 | `CoatingColour` | | The coating's colour | The palette's `Epoxy` |
+| `Pin1` | | An orientation mark on the top: `Pin1Mark.Dot`, `Dimple` or `None` | `None` |
+| `Pin1Diameter` | | The mark's diameter | min(1.0, 10 % of the die's smaller side) |
+| `Pin1Terminal` | | The terminal the mark is at the corner nearest | The top-left corner |
 | `Name` | | The part name | `{Kind}{E×100}X{D×100}-{terminals}` |
 
 ## Full parameter set
@@ -79,8 +90,10 @@ ComponentModel model = die.Build();
 - A terminal reaching outside the die, or two terminals that overlap.
 - A spherical bump no taller than A1, which would not reach the die.
 - A coating as thick as the die, or a coating colour with no coating.
+- A pin-1 mark that does not fit on the top, a band, a `Pin1Terminal` the die does not have, or a
+  `Pin1Diameter` or `Pin1Terminal` with no mark.
 
 ## Not yet inputtable
 
-- Pin-1 marks and the die's markings: a bare die is plain.
+- The die's markings beyond an orientation mark.
 - Under-bump metal, and bumps of different heights.
