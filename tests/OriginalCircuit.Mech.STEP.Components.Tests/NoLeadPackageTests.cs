@@ -387,4 +387,29 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (p with { TerminalRiseWidth = 0.6 }).Build());   // wider than the terminal
         Assert.Throws<ArgumentException>(() => (p with { TerminalRiseWidth = 0 }).Build());
     }
+
+    [Fact]
+    public void A_pqfn_with_no_edge_terminals_has_its_pads_as_the_pins()
+    {
+        // An EPC-style PQFN: three bars across the body, each necked down to both long edges.
+        static FlatNoLeadPad Bar(double x) => new(x, 0, 0.5, 1.6)
+        {
+            Tabs = [new FlatNoLeadTab(x, 0.9, 0.3, 0.2), new FlatNoLeadTab(x, -0.9, 0.3, 0.2)],
+        };
+        var p = new FlatNoLead { Kind = "PQFN", E = 3.0, D = 2.0, A = 0.6, Terminals = [], Pads = [Bar(-1), Bar(0), Bar(1)] };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("PQFN-3", m.Part.Name);
+        Assert.Equal(["1", "2", "3"], m.Terminals.Select(t => t.Name));
+        Assert.All(m.Terminals, t => Assert.Equal("pad", t.Function));
+        Assert.Equal((0.5 * 1.6) + (2 * 0.3 * 0.2), m.Pin("1").ContactArea, 9);
+        Assert.Equal(-1.0, m.Pin("1").ContactBounds.Min.Y, 9);
+        Assert.Equal(1.0, m.Pin("3").ContactBounds.Max.Y, 9);
+        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1dot");
+
+        Assert.Throws<ArgumentException>(() => (p with { Pads = null }).Build());                          // nothing to be the pins
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Band }).Build());                 // no terminal to mark
+        Assert.Throws<ArgumentException>(() => (p with { TerminalRise = 0.3 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { ND = 2 }).Build());
+    }
 }

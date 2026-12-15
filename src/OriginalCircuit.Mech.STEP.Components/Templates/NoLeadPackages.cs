@@ -140,7 +140,11 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>Terminals on each of the top and bottom sides (along E); 0 for a DFN.</summary>
     public int NE { get; init; }
 
-    /// <summary>Every terminal placed explicitly, in pin order; in place of <see cref="ND"/>, <see cref="NE"/>, the pitch, b and L.</summary>
+    /// <summary>
+    /// Every terminal placed explicitly, in pin order; in place of <see cref="ND"/>, <see cref="NE"/>,
+    /// the pitch, b and L. An empty list means no edge terminals at all: the exposed pads are then
+    /// the only pins, numbered from 1.
+    /// </summary>
     public IReadOnlyList<FlatNoLeadTerminal>? Terminals { get; init; }
 
     /// <summary>D2: the exposed pad's length along Y (with <see cref="E2"/>; none if not given).</summary>
@@ -246,7 +250,7 @@ public sealed record FlatNoLead : PackageTemplate
         List<Profile> outlines;
         List<PackageSide> exits;
         double reach = 0;
-        if (Terminals is { Count: > 0 } listed)
+        if (Terminals is { } listed)
         {
             if (ND != 0 || NE != 0 || RoundedTerminals || CornerChamfer is not null)
             {
@@ -338,7 +342,7 @@ public sealed record FlatNoLead : PackageTemplate
         {
             double pd = ctx.Positive("D2", padD), pe = ctx.Positive("E2", padE);
             double chamfer = ctx.Use("pad chamfer", PadChamfer, 0, "square pad");
-            bool clear = Terminals is { Count: > 0 }
+            bool clear = Terminals is not null
                 ? pe / 2 < hx && pd / 2 < hy && !outlines.Any(o => Touch(o, Profile.Rect(pe, pd)))
                 : pe / 2 < hx - reach && pd / 2 < (NE > 0 ? hy - reach : hy);
             if (!clear || !(chamfer < Math.Min(pd, pe) / 2))
@@ -351,6 +355,11 @@ public sealed record FlatNoLead : PackageTemplate
                 ? Profile.Polygon([new(-px, -py), new(px, -py), new(px, py), new(-px + chamfer, py), new(-px, py - chamfer)])
                 : Profile.Rect(pe, pd);
             pads.Add((outline, outline));
+        }
+
+        if (pins.Count == 0 && (pads.Count == 0 || TerminalRise is not null || Pin1 == Pin1Mark.Band || WettableFlankHeight is not null || WettableFlankDepth is not null))
+        {
+            throw new ArgumentException($"{Kind}: with no edge terminals there must be exposed pads, and no terminal rise, wettable flanks or pin-1 band, which go by the terminals.");
         }
 
         // Plating up the end faces: each terminal's footprint within the plating's thickness of its
@@ -506,7 +515,9 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         var terminals = new List<TerminalSpec>();
-        string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Kind}-{pins.Count}{(pads.Count == 0 ? "" : "-EP")}");
+        string name = Name ?? (pins.Count == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{Kind}-{pads.Count}")
+            : string.Create(CultureInfo.InvariantCulture, $"{Kind}-{pins.Count}{(pads.Count == 0 ? "" : "-EP")}"));
         Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
         part = TopMetal.Add(part, topPads, ctx.Palette.Tin);
         for (int k = 0; k < padSolids.Count; k++)

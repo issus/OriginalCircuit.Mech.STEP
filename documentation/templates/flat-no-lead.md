@@ -137,6 +137,12 @@ pitch. Each `FlatNoLeadTerminal(Exit, X, Y, Width, Length)` is a rectangle centr
 end there must be at the body's edge, less `PullBack`. Within 0.001, it is put exactly on the
 edge. A terminal can have shaped `Corners`, as a pad can. Terminals must not overlap or touch.
 
+An empty list, `Terminals = []`, means no edge terminals at all, as on EPC's GaN PQFNs, whose
+pins are bars across the body necked down to its edges. Give each bar as a pad in `Pads`, with
+its necks as `Tabs` out to the edges. The pads are then the only pins, numbered 1, 2, … in
+`Pads` order, each with function `"pad"`. The default name is `Kind` and the number of pads,
+such as `PQFN-3`, and the pin-1 dot still goes at the top-left corner.
+
 ## Wettable flanks and corner chamfers
 
 `WettableFlankDepth` step-cuts each terminal's outer end from underneath, as JEDEC and AEC-Q100
@@ -463,6 +469,8 @@ ComponentModel model = son.Build();
 
 ## What the build rejects
 
+- No edge terminals (`Terminals = []`) and no exposed pads, or with a terminal rise, wettable
+  flanks or a pin-1 band, which all go by the terminals.
 - A pin-1 band that reaches past the middle of the top, has no width, has a negative offset, or
   lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without `Pin1Mark.Band`.
 - A terminal rise no higher than A3 or as high as A, with wettable flanks, with its plating as
