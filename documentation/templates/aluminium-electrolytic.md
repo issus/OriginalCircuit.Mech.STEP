@@ -41,6 +41,7 @@ the largest of C, A and D along X, the larger of A and D along Y, and H in heigh
 | `GrooveRadius` | | Radius of the sealing groove near the can's foot (0 for none) | min(0.25, 0.04 D) |
 | `Vent` | | The vent stamped into the top: `VentShape.None`, `Cross`, `Y` or `K` | `Cross` for D of 8 and more, else `None` |
 | `VentWidth` | | Width of the vent's scored arms | 0.03 D, from 0.1 to 0.4 |
+| `TopMarkInset` | | The distance of the polarity mark's chord from the can's axis: the mark is the segment of the top beyond it | 0.1 × the radius |
 | `AntiVibration` | | The anti-vibration (vibration-proof) form: holder and dummy terminals | `false` |
 | `HolderHeight` | | Anti-vibration: height of the holder's corner posts above the seating plane | 0.4 H |
 | `DummyWidth` | T (Panasonic) | Anti-vibration: each dummy terminal's width across the terminals (Y) | 0.13 A, or to fill `DummySpan` |
@@ -138,6 +139,7 @@ palette's `PolarityMark`.
 - A height too small for the plate, the top round and the groove.
 - Terminals as wide as the plate between its chamfers.
 - A vent at least half as wide as its arms are long.
+- A `TopMarkInset` that is negative or past the top's flat.
 - Anti-vibration: a holder no higher than the plate, or reaching the can's top round; a can too
   big to leave room for the posts; dummy terminals that reach the terminals, pass the plate's edges,
   or cut into its chamfers.

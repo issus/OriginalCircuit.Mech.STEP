@@ -299,4 +299,34 @@ public sealed class RadialCapacitorTests
         Assert.Throws<ArgumentException>(() => (ok with { Mounting = RadialMounting.Left, BendRadius = 3.0 }).Build());   // wider than the room to the seal
         Assert.Throws<ArgumentOutOfRangeException>(() => RadialCapacitor.Electrolytic(7, 11));
     }
+
+    [Fact]
+    public void A_radial_can_can_be_marked_on_its_top_instead_of_its_sleeve()
+    {
+        // ϕ10 standing: no stripe; the top printed beyond a chord 0.5 (0.1r) toward the cathode (+X),
+        // the vent bare within the print and dark outside it.
+        RadialCapacitor p = RadialCapacitor.Electrolytic(10, 12.5) with { PolarityMark = RadialPolarityMark.Top };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Assert.DoesNotContain(m.Part.Bodies, b => b.Name.StartsWith("stripe", StringComparison.Ordinal));
+        Face[] mark = [.. m.Body("top").Faces.Where(f => f.Lineage?.Feature == "polarity mark" && f.Lineage?.Role == FaceRole.Imprint)];
+        Assert.NotEmpty(mark);
+        Assert.All(mark, f => Assert.Equal(Palette.Default.CanMarking, f.Appearance));
+        Assert.Equal(0.5, mark.SelectMany(f => f.Loops[0].Coedges).Min(c => c.StartVertex.Point.X), 9);
+        Face[] vent = [.. m.Body("top").Faces.Where(f => f.Lineage?.Feature == "vent" && f.Lineage?.Role == FaceRole.Imprint)];
+        Assert.Contains(vent, f => f.Appearance == Palette.Default.Aluminium);
+        Assert.Contains(vent, f => f.Appearance == Palette.Default.CanMarking);
+
+        // A narrower band: the chord further out.
+        m = Checks.AssertClean((p with { TopMarkInset = 3.0 }).Build(), export: false);
+        Assert.Equal(3.0, m.Body("top").Faces.Where(f => f.Lineage?.Feature == "polarity mark").SelectMany(f => f.Loops[0].Coedges).Min(c => c.StartVertex.Point.X), 9);
+
+        // Lying, the mark faces the cathode as the stripe would: toward −Y.
+        m = Checks.AssertClean((RadialCapacitor.Electrolytic(8, 11.5, RadialMounting.Right) with { PolarityMark = RadialPolarityMark.Top }).Build(), export: false);
+        Assert.All(m.Body("top").Faces.Where(f => f.Lineage?.Feature == "polarity mark").SelectMany(f => f.Loops[0].Coedges), c => Assert.True(c.StartVertex.Point.Y < 0));
+
+        Assert.Throws<ArgumentException>(() => (p with { StripeBothSides = true }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { StripeAngle = 70 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { TopMarkInset = 4.5 }).Build());                 // off the top
+        Assert.Throws<ArgumentException>(() => (p with { PolarityMark = RadialPolarityMark.Stripe, TopMarkInset = 1.0 }).Build());
+    }
 }
