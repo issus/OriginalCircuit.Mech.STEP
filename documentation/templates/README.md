@@ -15,7 +15,8 @@ each manufacturer's drawing in full, as the examples here do.
 | [Chip passives](chip-passive.md) | `ChipPassive` | Chip resistors, MLCCs, chip inductors and ferrite beads, 01005 to 2512 |
 | [Metal-frame MLCCs](metal-frame-capacitor.md) | `MetalFrameCapacitor` | TDK CKG MegaCap, KEMET KPS, Murata KRM: one or two MLCC chips between J-lead metal frames |
 | [Chip arrays](chip-array.md) | `ChipArray` | Resistor and capacitor arrays, convex and concave |
-| [Moulded capacitors](moulded-capacitor.md) | `MouldedCapacitor` | Tantalum, niobium-oxide and polymer chip capacitors (EIA cases), wraparound or undertab |
+| [Moulded capacitors](moulded-capacitor.md) | `MouldedCapacitor` | Tantalum, niobium-oxide and polymer chip capacitors (EIA cases), wraparound, undertab, or leadframeless with plated caps or L-shaped plates |
+| [Stacked capacitors](stacked-capacitor.md) | `StackedCapacitor` | Stacks of moulded chip capacitors in metal frames (Vishay T54 M2, E2–E6, 3E, 6E) |
 | [Aluminium electrolytics](aluminium-electrolytic.md) | `AluminiumElectrolytic` | V-chip cans on a seat plate, with a cross, Y or K top vent |
 | [Radial electrolytics](radial-capacitor.md) | `RadialCapacitor` | Through-hole radial electrolytics, standing or lying left or right of their holes |
 | [Wire-wound inductors](wire-wound-inductor.md) | `WireWoundInductor` | Shielded and unshielded (drum-core) power inductors |

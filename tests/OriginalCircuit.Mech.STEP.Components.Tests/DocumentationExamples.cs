@@ -222,6 +222,64 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel LShapeCapacitor()
+    {
+        // example: LShapeCapacitor
+        // Vishay T54 case EL: leadframeless, an L-shaped plate up each end and under it, notched.
+        var polymer = new MouldedCapacitor
+        {
+            Name = "T54-EL",
+            CaseCode = "7343-43",
+            Dielectric = CapacitorDielectric.Polymer,
+            Terminations = CapacitorTerminations.LShape,
+            L = Dim.Range(7.0, 7.6, 7.3),
+            W = Dim.Range(4.0, 4.6, 4.3),
+            H = 4.3,
+            F = Dim.Range(2.2, 2.6, 2.4),
+            S = Dim.Range(1.1, 1.5, 1.3),
+            TerminationThickness = 0.10,
+            NotchWidth = 1.10,
+            NotchDepth = 0.35,
+            BandWidth = 1.00,
+            TopRound = 0.05,
+        };
+        ComponentModel model = polymer.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel StackedE6()
+    {
+        // example: StackedE6
+        // Vishay T54 E6 (8089-133): 3 × 2 EE chips between two frames.
+        var stack = new StackedCapacitor
+        {
+            Name = "T54-E6",
+            Dielectric = CapacitorDielectric.Polymer,
+            L = Dim.Range(7.62, 8.38, 8.0),
+            W = Dim.Range(8.6, 9.2, 8.9),
+            H = Dim.Range(12.92, 13.68, 13.3),
+            F = Dim.Range(7.1, 7.7, 7.4),
+            S = Dim.Range(1.52, 2.28, 1.9),
+            Rows = 3,
+            Columns = 2,
+            Chips = StackedChip.PlatedCap,
+            FrameThickness = 0.15,
+            EndGap = 0.20,
+            RowGap = 0.10,
+            ColumnGap = 0.20,
+            ChipCapLength = 1.30,
+            ChipCapThickness = 0.05,
+            DimpleDiameter = 1.50,
+            DimpleDepth = 0.05,
+            TopRound = 0.05,
+            BandWidth = 0.70,
+        };
+        ComponentModel model = stack.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel UndertabCapacitor()
     {
         // example: UndertabCapacitor
