@@ -1,0 +1,131 @@
+using OriginalCircuit.Mech.STEP.Geometry;
+using OriginalCircuit.Mech.STEP.Modeling;
+
+namespace OriginalCircuit.Mech.STEP.Components.Tests;
+
+public sealed class PinHeaderTests
+{
+    [Fact]
+    public void A_vertical_header_has_its_posts_through_the_insulator_and_board()
+    {
+        // Würth 61300621121: 2 × 3 at 2.54, posts 0.64 square, 6.0 above a 2.54 insulator, 3.0 below the board.
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.PinHeaderDual());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], m.Terminals.Select(t => t.Name));
+
+        // Numbered across the rows: 1 top-left, 2 below it, 3 to the right of 1.
+        Checks.AssertPinAt(m, "1", -2.54, 1.27);
+        Checks.AssertPinAt(m, "2", -2.54, -1.27);
+        Checks.AssertPinAt(m, "3", 0, 1.27);
+        Checks.AssertPinAt(m, "6", 2.54, -1.27);
+        Assert.Equal(0.64 * 0.64, m.Pin("1").ContactArea, 9);
+
+        Box3 body = m.Body("body").Bounds;
+        Assert.Equal(7.62, body.Size.X, 9);
+        Assert.Equal(5.08, body.Size.Y, 9);
+        Assert.Equal(0, body.Min.Z, 9);
+        Assert.Equal(2.54, body.Max.Z, 9);
+
+        Box3 pin = m.Body("pin1").Bounds;
+        Assert.Equal(-3.0, pin.Min.Z, 9);
+        Assert.Equal(8.54, pin.Max.Z, 9);
+        Assert.Equal(Palette.Default.Gold, m.Body("pin1").Appearance);
+
+        // The insulator is a block less the posts' holes and two notches on each long side.
+        double notches = 2 * 2 * 0.25 * 0.25;
+        Assert.Equal(((7.62 * 5.08) - (6 * 0.64 * 0.64) - notches) * 2.54, m.Body("body").MassProperties.Volume, 6);
+
+        // Numbered along the rows instead: 1 to 3 along the top, 4 to 6 along the bottom.
+        m = Checks.AssertClean(new PinHeader { Rows = 2, PinsPerRow = 3, Numbering = HeaderNumbering.AlongRows }.Build(), export: false);
+        Checks.AssertPinAt(m, "2", 0, 1.27);
+        Checks.AssertPinAt(m, "4", -2.54, -1.27);
+    }
+
+    [Fact]
+    public void A_single_row_of_defaults_takes_the_usual_dimensions()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderSingle(), export: false);
+        Assert.Equal("HDR1X10P254V", m.Part.Name);
+        Assert.Equal(10, m.Terminals.Count);
+        Checks.AssertPinAt(m, "1", -11.43, 0);
+        Checks.AssertPinAt(m, "10", 11.43, 0);
+        Assert.Equal(new Box3(new Vec3(-12.7, -1.27, -3.0), new Vec3(12.7, 1.27, 8.54)), m.Envelope.Bounds);
+    }
+
+    [Fact]
+    public void A_right_angle_header_lies_behind_its_holes_with_its_tails_bent_down()
+    {
+        // Würth 61300821021: 2 × 4. The first row's pins at 1.27, their tails 1.5 behind the
+        // insulator; the second row's at 3.81, 2.54 further back.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderRightAngle());
+        Checks.AssertFillsEnvelope(m);
+        Checks.AssertPinAt(m, "1", -3.81, 1.27);
+        Checks.AssertPinAt(m, "2", -3.81, -1.27);
+        Assert.Equal(0.64 * 0.64, m.Pin("2").ContactArea, 9);
+
+        Box3 body = m.Body("body").Bounds;
+        Assert.Equal(1.27 + 1.5, body.Min.Y, 9);
+        Assert.Equal(1.27 + 1.5 + 2.54, body.Max.Y, 9);
+        Assert.Equal(0, body.Min.Z, 9);
+        Assert.Equal(5.08, body.Max.Z, 9);
+
+        // Pin 1: level at 1.27 out to 6.0 past the front, down to 3.0 below the board.
+        Box3 pin1 = m.Body("pin1").Bounds;
+        Assert.Equal(1.27 + 0.32, pin1.Max.Z, 9);
+        Assert.Equal(-3.0, pin1.Min.Z, 9);
+        Assert.Equal(5.31 + 6.0, pin1.Max.Y, 9);
+        Assert.Equal(1.27 - 0.32, pin1.Min.Y, 9);
+        Assert.Equal(3.81 + 0.32, m.Body("pin2").Bounds.Max.Z, 9);
+        Assert.Equal(-1.27 - 0.32, m.Body("pin2").Bounds.Min.Y, 9);
+        Assert.Contains(m.Body("pin1").Faces, f => f.Surface is not PlaneGeom);
+    }
+
+    [Fact]
+    public void A_surface_mount_header_stands_on_feet_that_alternate_or_run_outward()
+    {
+        // One row: pin 1's foot toward +Y, pin 2's toward −Y, 2.27 from the post's centre.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderSmd());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("HDR1X08P254V-SMD", m.Part.Name);
+        (Vec2 min, Vec2 max) = m.Pin("1").ContactBounds;
+        Assert.Equal(-0.32, min.Y, 9);
+        Assert.Equal(2.27, max.Y, 9);
+        Assert.Equal(-2.27, m.Pin("2").ContactBounds.Min.Y, 9);
+        Assert.Equal(0.64 * (2.27 + 0.32), m.Pin("1").ContactArea, 9);
+        Assert.Equal(0.64, m.Body("body").Bounds.Min.Z, 9);
+        Assert.Equal(0, m.Body("pin1").Bounds.Min.Z, 9);
+
+        // Two rows: each row's feet outward.
+        m = Checks.AssertClean(DocumentationSnippets.PinHeaderSmdDual(), export: false);
+        Assert.Equal(1.27 + 2.27, m.Pin("1").ContactBounds.Max.Y, 9);
+        Assert.Equal(-1.27 - 2.27, m.Pin("2").ContactBounds.Min.Y, 9);
+        Assert.Equal(-1.27 - 2.27, m.Pin("4").ContactBounds.Min.Y, 9);
+    }
+
+    [Fact]
+    public void A_pin_header_rejects_what_it_cannot_make()
+    {
+        var p = new PinHeader { Rows = 2, PinsPerRow = 4 };
+        p.Build();
+        Assert.Throws<ArgumentException>(() => (p with { PinsPerRow = 0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Rows = 0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { PinSize = 2.6 }).Build());                     // wider than the pitch
+        Assert.Throws<ArgumentException>(() => (p with { TipChamfer = 0.32 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { BodyLength = 7.0 }).Build());                  // shorter than the posts' span
+        Assert.Throws<ArgumentException>(() => (p with { BodyWidth = 2.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { NotchDepth = 1.0 }).Build());                  // into the posts
+        Assert.Throws<ArgumentException>(() => (p with { TailLength = 0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FootLength = 2.0 }).Build());                  // feet on a through-hole header
+        Assert.Throws<ArgumentException>(() => (p with { TailOffset = 1.5 }).Build());                  // only for right angle
+        Assert.Throws<ArgumentException>(() => (p with { Style = HeaderStyle.RightAngle, BendRadius = 2.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Style = HeaderStyle.RightAngle, BendRadius = 0.3 }).Build());
+
+        var smd = p with { Mount = HeaderMount.SurfaceMount };
+        smd.Build();
+        Assert.Throws<ArgumentException>(() => (smd with { Style = HeaderStyle.RightAngle }).Build());
+        Assert.Throws<ArgumentException>(() => (smd with { Rows = 3 }).Build());
+        Assert.Throws<ArgumentException>(() => (smd with { TailLength = 3.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (smd with { BodyStandoff = 0.3 }).Build());              // down on the feet
+        Assert.Throws<ArgumentException>(() => (smd with { FootLength = 1.0 }).Build());                // under the insulator
+    }
+}

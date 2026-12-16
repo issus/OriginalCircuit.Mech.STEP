@@ -141,6 +141,34 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel PinHeaderDual()
+    {
+        // example: PinHeaderDual
+        var header = new PinHeader
+        {
+            Name = "61300621121",
+            Mount = HeaderMount.ThroughHole,
+            Style = HeaderStyle.Vertical,
+            Rows = 2,
+            PinsPerRow = 3,
+            Pitch = 2.54,
+            RowPitch = 2.54,
+            PinSize = Dim.Range(0.49, 0.79, 0.64),
+            TipChamfer = 0.15,
+            BodyLength = Dim.Range(7.32, 7.92, 7.62),
+            BodyWidth = Dim.Range(4.93, 5.23, 5.08),
+            BodyHeight = Dim.Range(2.39, 2.69, 2.54),
+            BodyStandoff = 0,
+            MatingLength = Dim.Range(5.8, 6.2, 6.0),
+            TailLength = Dim.Range(2.8, 3.2, 3.0),
+            NotchDepth = 0.25,
+            Numbering = HeaderNumbering.AcrossRows,
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel Do218Ac()
     {
         // example: Do218Ac

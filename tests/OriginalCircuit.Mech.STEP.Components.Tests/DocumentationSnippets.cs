@@ -631,4 +631,44 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel PinHeaderSingle()
+    {
+        // example: PinHeaderSingle
+        // A 1 × 10 vertical through-hole header, everything else the 2.54 mm defaults.
+        var header = new PinHeader { PinsPerRow = 10 };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel PinHeaderRightAngle()
+    {
+        // example: PinHeaderRightAngle
+        // A 2 × 4 right-angle header, as Würth's 61300821021.
+        var header = new PinHeader { Style = HeaderStyle.RightAngle, Rows = 2, PinsPerRow = 4 };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel PinHeaderSmd()
+    {
+        // example: PinHeaderSmd
+        // A 1 × 8 surface-mount header: the feet alternate sides, pin 1's toward +Y.
+        var header = new PinHeader { Mount = HeaderMount.SurfaceMount, PinsPerRow = 8 };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel PinHeaderSmdDual()
+    {
+        // example: PinHeaderSmdDual
+        // A 2 × 5 surface-mount header: each row's feet run outward.
+        var header = new PinHeader { Mount = HeaderMount.SurfaceMount, Rows = 2, PinsPerRow = 5 };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
 }

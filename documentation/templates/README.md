@@ -34,6 +34,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Flat no-lead packages](flat-no-lead.md) | `FlatNoLead` | QFN, DFN, SON, power DFNs with placed terminals and pads |
 | [Dual in-line packages](dip.md) | `Dip` | PDIP, 300 and 600 mil, through-hole, with omitted places |
 | [TO-92](to-92.md) | `To92` | TO-92 (TO-226), two or three leads, straight or formed out to a wider pitch |
+| [Pin headers](pin-header.md) | `PinHeader` | Male breakaway pin headers: through-hole vertical and right angle in any number of rows, surface mount in one or two |
 | [Land grid arrays](lga.md) | `Lga` | LGA grids, perimeter LGAs, explicit land lists |
 | [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP, on balls or copper pillars |
 | [Bumped bare dies](bumped-die.md) | `BumpedDie` | Bare flip-chip dies (EPC eGaN) on round bumps and stadium solder bars placed one by one |
