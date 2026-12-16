@@ -671,4 +671,34 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel PlatedCapCapacitor()
+    {
+        // example: PlatedCapCapacitor
+        // Vishay T54 case EE: a moulded block between two MLCC-style plated caps.
+        var polymer = new MouldedCapacitor
+        {
+            Dielectric = CapacitorDielectric.Polymer,
+            Terminations = CapacitorTerminations.PlatedCap,
+            CaseCode = "7343-43",
+            L = 7.3, W = 4.3, H = 4.3, S = 1.3,
+        };
+        ComponentModel model = polymer.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel StackedM2()
+    {
+        // example: StackedM2
+        // Vishay T54 M2 (8060-45): two plain M1 chips stacked between the frames.
+        var stack = new StackedCapacitor
+        {
+            L = 8.0, W = 6.0, H = 4.5, F = 4.5, S = 2.2,
+            Rows = 2, Chips = StackedChip.Plain,
+        };
+        ComponentModel model = stack.Build();
+        // end example
+        return model;
+    }
 }

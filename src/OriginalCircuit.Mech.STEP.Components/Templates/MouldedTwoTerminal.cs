@@ -257,6 +257,20 @@ public enum CapacitorTerminations
     /// face-down parts). The moulding runs the full length L.
     /// </summary>
     BottomOnly,
+
+    /// <summary>
+    /// Leadframeless, MLCC-style: a square-edged moulded block between two plated caps, each S
+    /// long over its end face, top, underside and sides (Vishay T54/T59 case EE, "3-sided
+    /// wraparound"). The moulding is inset from the caps' outsides by the plating's thickness.
+    /// </summary>
+    PlatedCap,
+
+    /// <summary>
+    /// Leadframeless, L-shaped: a square-edged moulded block, at each end a plate F wide up the end
+    /// face and S long under the body, set flush into the underside, with an optional notch at its
+    /// outer edge (Vishay T54/T59 cases EL and M1, "L-shape J-style").
+    /// </summary>
+    LShape,
 }
 
 /// <summary>
@@ -331,9 +345,25 @@ public sealed record MouldedCapacitor : PackageTemplate
     /// <summary>The centre terminal's centre along the body from the body's centre (X; default 0).</summary>
     public Dim? CentreTerminalOffset { get; init; }
 
+    /// <summary>L-shaped terminations: the width (across Y) of the notch at the under-plate's outer edge (B on Vishay's drawing; default none).</summary>
+    public Dim? NotchWidth { get; init; }
+
+    /// <summary>L-shaped terminations: the notch's depth in from the end (D on Vishay's drawing).</summary>
+    public Dim? NotchDepth { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double l = ctx.Positive("L", L), w = ctx.Positive("W", W), h = ctx.Positive("H", H);
+        if (Terminations is CapacitorTerminations.PlatedCap or CapacitorTerminations.LShape)
+        {
+            return Leadframeless(ctx, l, w, h);
+        }
+
+        if (NotchWidth is not null || NotchDepth is not null)
+        {
+            throw new ArgumentException("CAPMP: a termination notch is only for L-shaped terminations.");
+        }
+
         double c = ctx.Use("termination thickness", TerminationThickness, 0.10, "typical lead-frame thickness");
         bool under = Terminations == CapacitorTerminations.BottomOnly;
         if (!under && Standoff is not null)
@@ -342,12 +372,7 @@ public sealed record MouldedCapacitor : PackageTemplate
         }
 
         double body = under ? l : ctx.Derive("body length", l - (2 * c), "L less the terminations on the ends");
-        (Appearance colour, Appearance band) = Dielectric switch
-        {
-            CapacitorDielectric.Polymer => (ctx.Palette.Epoxy, ctx.Palette.Band),
-            CapacitorDielectric.Niobium => (Appearance.FromHex("#E07B24", "niobium orange"), Appearance.FromHex("#5A3214", "anode band")),
-            _ => (ctx.Palette.Tantalum, Appearance.FromHex("#6B4A1E", "anode band")),
-        };
+        (Appearance colour, Appearance band) = LeadframelessChip.Colours(ctx, Dielectric);
         string name = Name ?? $"CAPMP-{CaseCode ?? $"{l:0.0}x{w:0.0}x{h:0.0}"}";
         double f = ctx.Positive("F", F), s = ctx.Positive("S", S);
         double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, 0.05 * Math.Min(w, h)), "proportional to the body");
@@ -385,6 +410,101 @@ public sealed record MouldedCapacitor : PackageTemplate
         return TwoTerminal.Build(ctx, new TwoTerminalSpec(name, body, w, l, h, standoff, f, c, s, LeadForm.Flat, 3,
             ctx.Use("exit height", ExitHeight, standoff, "parting line at the underside, the ends flush with the plates"),
             topRound, bandWidth, colour, band, "+", "-", Undertab: true, Centre: centre));
+    }
+
+    /// <summary>The leadframeless forms: plated caps, or L-shaped plates, on a square-edged block.</summary>
+    private PackageBuild Leadframeless(BuildContext ctx, double l, double w, double h)
+    {
+        bool capped = Terminations == CapacitorTerminations.PlatedCap;
+        string name = Name ?? $"CAPMP-{CaseCode ?? $"{l:0.0}x{w:0.0}x{h:0.0}"}";
+        if (Standoff is not null || ExitHeight is not null || CentreTerminalLength is not null || CentreTerminalWidth is not null || CentreTerminalOffset is not null)
+        {
+            throw new ArgumentException($"{name}: leadframeless terminations take no standoff, exit height or centre terminal.");
+        }
+
+        double s = ctx.Positive("S", S);
+        double t = ctx.Use("termination thickness", TerminationThickness, capped ? 0.05 : 0.10, capped ? "typical plating" : "typical end plate");
+        double round = ctx.Use("top round", TopRound, 0.05, "slightly rounded moulding");
+        (Appearance colour, Appearance bandColour) = LeadframelessChip.Colours(ctx, Dielectric);
+        Solid body, pin1, pin2;
+        double top, x0, x1, halfY;
+        if (capped)
+        {
+            if (F.Nominal != 0 && Math.Abs(F.Nominal - w) > 1e-9)
+            {
+                throw new ArgumentException($"{name}: plated caps are the full width W ({w}); F ({F.Nominal}) is not used.");
+            }
+
+            if (NotchWidth is not null || NotchDepth is not null)
+            {
+                throw new ArgumentException($"{name}: a termination notch is only for L-shaped terminations.");
+            }
+
+            (body, pin1, pin2) = LeadframelessChip.Plated(ctx, -l / 2, l / 2, -w / 2, w / 2, 0, h, s, t, round, name);
+            (top, x0, x1, halfY) = (h - t, (-l / 2) + s, (l / 2) - s, (w / 2) - t - round);
+        }
+        else
+        {
+            double f = ctx.Positive("F", F);
+            if (!(t < s) || !(s < l / 2) || f > w + 1e-9 || !(t < h - 0.05))
+            {
+                throw new ArgumentException($"{name}: the plates ({f} wide, {t} thick, {s} under the body) must be thinner than they run under it, not meet, and fit the {w} × {h} end.");
+            }
+
+            double nb = 0, nd = 0;
+            if (NotchWidth is Dim gb && NotchDepth is Dim gd)
+            {
+                (nb, nd) = (ctx.Positive("notch width", gb), ctx.Positive("notch depth", gd));
+                if (!(nb < f) || !(nd < s))
+                {
+                    throw new ArgumentException($"{name}: the notch ({nb} × {nd}) must be narrower than the plate ({f}) and shallower than its run under the body ({s}).");
+                }
+            }
+            else if (NotchWidth is not null || NotchDepth is not null)
+            {
+                throw new ArgumentException($"{name}: give the notch's width and depth together.");
+            }
+
+            // The block, L less the end plates, its top perimeter rounded; each plate up the end face
+            // (stopping 0.05 below the top) and under the end, set into a pocket in the underside.
+            double mx = (l / 2) - t;
+            body = Feature.Extrude(Profile.Rect(2 * mx, w), Workplane.XY, h, new ExtrudeOptions(Name: "body"));
+            body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Role(FaceRole.EndCap)), round, "top round");
+            Solid Plate(double sign)
+            {
+                double xEnd = sign * l / 2, xIn = sign * ((l / 2) - s), xFace = sign * mx;
+                Solid plate = Primitives.Box(new Vec3(Math.Min(xEnd, xFace), -f / 2, 0), new Vec3(Math.Max(xEnd, xFace), f / 2, h - 0.05), name: "end plate")
+                    .Union(Primitives.Box(new Vec3(Math.Min(xEnd, xIn), -f / 2, 0), new Vec3(Math.Max(xEnd, xIn), f / 2, t), name: "under plate"));
+                if (nb > 0)
+                {
+                    // The cutter runs past the end, never past the notch's inner edge.
+                    double xn = sign * ((l / 2) - nd), xOut = xEnd + (sign * 0.01);
+                    plate = plate.Subtract(Primitives.Box(new Vec3(Math.Min(xOut, xn), -nb / 2, -0.01), new Vec3(Math.Max(xOut, xn), nb / 2, t + 0.01), name: "notch"));
+                }
+
+                return plate;
+            }
+
+            (pin1, pin2) = (Plate(-1), Plate(1));
+            body = body.Subtract(pin1).Subtract(pin2);
+            (top, x0, x1, halfY) = (h, -mx + round, mx - round, (w / 2) - round);
+        }
+
+        // The anode band across the top at pin 1's end.
+        double bandWidth = ctx.Use("band width", BandWidth, ChipLed.Round2(0.15 * (x1 - x0)), "15 % of the moulding's length");
+        if (bandWidth > 0)
+        {
+            double from = x0 + 0.05, to = Math.Min(from + bandWidth, 0);
+            if (!(to > from) || !(halfY - 0.05 > 0))
+            {
+                throw new ArgumentException($"{name}: the anode band ({bandWidth}) does not fit on the top.");
+            }
+
+            body = Shapes.Band(ctx, body, top, new Vec2(from, -(halfY - 0.05)), new Vec2(to, halfY - 0.05), bandColour, "polarity band");
+        }
+
+        Part part = new Part(name).Add("body", body, colour).Add("pin1", pin1, ctx.Palette.Tin).Add("pin2", pin2, ctx.Palette.Tin);
+        return new PackageBuild(part, Envelope.Centred(l, w, h), [new("1", "pin1", "+"), new("2", "pin2", "-")]);
     }
 
     /// <summary>

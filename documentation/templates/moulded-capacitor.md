@@ -38,15 +38,17 @@ them. Set `Standoff` to the termination thickness to have it sit on the plates i
 | `H` | H | Height | Required |
 | `F` | F | Termination width | Required |
 | `S` | S | The termination's contact length under the body, from the end | Required |
-| `Terminations` | | `CapacitorTerminations.Wraparound` (J-bend) or `BottomOnly` (undertab, face-down) | `Wraparound` |
-| `TerminationThickness` | | Termination thickness. With wraparound terminations it is also the body's standoff. | 0.10 |
+| `Terminations` | | `CapacitorTerminations.Wraparound` (J-bend), `BottomOnly` (undertab, face-down), `PlatedCap` or `LShape` (leadframeless; see below) | `Wraparound` |
+| `TerminationThickness` | | Termination thickness. With wraparound terminations it is also the body's standoff. | 0.10; `PlatedCap` 0.05 |
 | `Standoff` | | Bottom-only: the moulding's underside above the seating plane, 0 to the termination thickness | 0: plates set flush into the underside |
 | `ExitHeight` | | Height at which the terminations leave the body's ends. Bottom-only: the moulding's parting line. | Wraparound c + 0.35 (H − c); bottom-only the standoff |
 | `BandWidth` | | Width of the anode band on the top (0 for none) | 15 % of the body length |
-| `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(W, H)) |
+| `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(W, H)); leadframeless 0.05 |
 | `CentreTerminalLength` | | A centre terminal under the body: its length along it (X) | None: no centre terminal |
 | `CentreTerminalWidth` | | The centre terminal's width across the body (Y) | F |
 | `CentreTerminalOffset` | | The centre terminal's centre along X, from the body's centre | 0 |
+| `NotchWidth` | B | `LShape`: the width (Y) of a notch at the outer edge of each under-plate | None: no notch |
+| `NotchDepth` | D | `LShape`: the notch's depth in from the end | None |
 | `Name` | | The part name | `CAPMP-{CaseCode}`, or `CAPMP-{L}x{W}x{H}` |
 
 ## Presets
@@ -134,6 +136,71 @@ var polymer = MouldedCapacitor.Case("V", CapacitorDielectric.Polymer) with
 ComponentModel model = polymer.Build();
 ```
 
+## Leadframeless terminations
+
+Vishay's leadframeless polymer tantalums (T52, T54, T58, T59) have no lead frame. Their
+moulding is a square-edged block, its top perimeter rounded by `TopRound` (0.05 by default).
+Their terminations take one of two forms. Neither takes a `Standoff`, an `ExitHeight` or a
+centre terminal.
+
+With `CapacitorTerminations.PlatedCap` (case EE, "3-sided wraparound"), each end has an
+MLCC-style plated cap S long over the end face, top, underside and sides. The moulding runs
+between the caps, inset from their outsides by the plating's thickness, `TerminationThickness`
+(0.05 by default). The caps are the full width W, so F is not used: leave it out, or give it as
+W. Each terminal's seating contact is its cap's underside, S × W. The band is printed on the
+moulding's top at the anode end.
+
+![A Vishay EE (7343-43) with plated caps](images/polymer-capacitor-ee.png)
+
+<!-- example: PlatedCapCapacitor -->
+```csharp
+// Vishay T54 case EE: a moulded block between two MLCC-style plated caps.
+var polymer = new MouldedCapacitor
+{
+    Dielectric = CapacitorDielectric.Polymer,
+    Terminations = CapacitorTerminations.PlatedCap,
+    CaseCode = "7343-43",
+    L = 7.3, W = 4.3, H = 4.3, S = 1.3,
+};
+ComponentModel model = polymer.Build();
+```
+
+With `CapacitorTerminations.LShape` (cases EL and M1, "L-shape J-style"), the block is L less
+the two end plates long and stands on the board. At each end an L-shaped plate F wide runs up
+the end face, stopping 0.05 below the top, and S long under the end. The plate is
+`TerminationThickness` thick (0.10 by default), and its under-plate is set into a pocket so
+the underside is flush. `NotchWidth` and `NotchDepth` cut a notch from the under-plate's outer
+edge, centred; the moulding fills it. Each terminal's seating contact is its under-plate less
+the notch.
+
+![A Vishay EL (7343-43) with notched L-shaped plates](images/polymer-capacitor-el.png)
+
+<!-- example: LShapeCapacitor -->
+```csharp
+// Vishay T54 case EL: leadframeless, an L-shaped plate up each end and under it, notched.
+var polymer = new MouldedCapacitor
+{
+    Name = "T54-EL",
+    CaseCode = "7343-43",
+    Dielectric = CapacitorDielectric.Polymer,
+    Terminations = CapacitorTerminations.LShape,
+    L = Dim.Range(7.0, 7.6, 7.3),
+    W = Dim.Range(4.0, 4.6, 4.3),
+    H = 4.3,
+    F = Dim.Range(2.2, 2.6, 2.4),
+    S = Dim.Range(1.1, 1.5, 1.3),
+    TerminationThickness = 0.10,
+    NotchWidth = 1.10,
+    NotchDepth = 0.35,
+    BandWidth = 1.00,
+    TopRound = 0.05,
+};
+ComponentModel model = polymer.Build();
+```
+
+Stacks of these chips held in metal frames are a separate template:
+[`StackedCapacitor`](stacked-capacitor.md).
+
 ## What the build rejects
 
 - Terminations that do not fit: the run out of the end, the drop down it and the fold under it
@@ -144,6 +211,12 @@ ComponentModel model = polymer.Build();
   terminations.
 - A centre terminal within 0.05 of an end terminal, wider than the body, or given a width or
   offset without a length.
+- Leadframeless terminations with a standoff, exit height or centre terminal.
+- Plated caps: an F other than W, a notch, caps that meet or are no longer than they are thick,
+  or plating half as thick as the part.
+- L-shaped plates: plates no shorter under the body than they are thick, meeting, wider than
+  the body, or reaching within 0.05 of the top. A notch as wide as the plate, as deep as its run
+  under the body, given with only one of its sizes, or on other terminations.
 
 ## Not yet inputtable
 
