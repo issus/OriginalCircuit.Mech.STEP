@@ -77,6 +77,12 @@ public sealed record AluminiumElectrolytic : PackageTemplate
     public Dim? VentWidth { get; init; }
 
     /// <summary>
+    /// The distance of the top's polarity mark's chord from the can's axis (default 0.1 × the
+    /// can's radius): the mark is the segment of the top beyond it, on the negative side.
+    /// </summary>
+    public Dim? TopMarkInset { get; init; }
+
+    /// <summary>
     /// The anti-vibration (vibration-proof) form: a holder whose corner posts clasp the can's
     /// foot, and dummy terminals beside the two terminals, soldered but not connected.
     /// </summary>
@@ -205,11 +211,16 @@ public sealed record AluminiumElectrolytic : PackageTemplate
         Solid can = Feature.Revolve(meridian, Workplane.XZ, Vec2.Zero, Vec2.UnitY, name: "can");
 
         // The negative half of the top printed dark: a segment of the top disc on the right.
-        double rt = r - round - 0.05, x0 = 0.1 * r;
+        double rt = r - round - 0.05;
+        double x0 = TopMarkInset is Dim inset ? ctx.Use("top mark inset", inset) : 0.1 * r;
+        if (TopMarkInset is not null && (x0 < 0 || !(x0 < rt)))
+        {
+            throw new ArgumentException($"CAPAE: the top mark's chord ({x0} from the axis) must lie on the top's flat (radius {rt:0.###}).");
+        }
+
         if (rt > x0)
         {
-            double y0 = Math.Sqrt((rt * rt) - (x0 * x0));
-            Profile mark = Profile.Begin(new Vec2(x0, -y0)).ArcTo(new Vec2(x0, y0), Vec2.Zero).Close();
+            Profile mark = Shapes.TopSegment(rt, x0, 0);
             can = ctx.Cosmetic("polarity mark", can, x => x.Imprint(mark, Workplane.XY.Offset(top), "polarity mark")
                 .Paint(Faces.Of("polarity mark").Role(FaceRole.Imprint), ctx.Palette.PolarityMark ?? ctx.Palette.CanMarking));
         }
@@ -226,7 +237,7 @@ public sealed record AluminiumElectrolytic : PackageTemplate
             }
 
             Profile score = Shapes.VentOutline(vent, arm, vw);
-            bool InMark(Face f) => rt > x0 && f.Loops.SelectMany(l => l.Coedges).All(c => c.StartVertex.Point.X > x0 - 1e-9);
+            bool InMark(Face f) => rt > x0 && Shapes.InTopSegment(f, x0, 0);
             can = ctx.Cosmetic("vent", can, x => x.Imprint(score, Workplane.XY.Offset(top), "vent")
                 .Paint(Faces.Of("vent").Role(FaceRole.Imprint).Where(f => !InMark(f), "outside the mark"), ctx.Palette.CanMarking)
                 .Paint(Faces.Of("vent").Role(FaceRole.Imprint).Where(InMark, "within the mark"), ctx.Palette.Aluminium));

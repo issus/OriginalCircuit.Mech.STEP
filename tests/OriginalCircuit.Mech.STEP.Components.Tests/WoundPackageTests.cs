@@ -307,4 +307,15 @@ public sealed class WoundPackageTests
         Assert.Throws<ArgumentException>(() => (p with { CornerNotchWidth = 0.8, CornerNotchDepth = 1.9 }).Build());   // into the terminals
         Assert.Throws<ArgumentException>(() => (p with { CornerNotchWidth = null, CornerNotchDepth = 0.8 }).Build());
     }
+
+    [Fact]
+    public void An_electrolytic_top_mark_can_be_a_narrower_band()
+    {
+        AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with { TopMarkInset = 2.5 };
+        ComponentModel m = Checks.AssertClean(p.Build(), export: false);
+        Face mark = Assert.Single(m.Body("can").Faces, f => f.Appearance == Palette.Default.CanMarking && f.Lineage?.Feature == "polarity mark");
+        Assert.Equal(2.5, mark.Loops[0].Coedges.Min(c => c.StartVertex.Point.X), 9);
+        Assert.Throws<ArgumentException>(() => (p with { TopMarkInset = 4.6 }).Build());   // past the flat
+        Assert.Throws<ArgumentException>(() => (p with { TopMarkInset = -0.1 }).Build());
+    }
 }

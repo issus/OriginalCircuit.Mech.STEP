@@ -77,6 +77,25 @@ public sealed record LeadPlacement(PackageSide Side, double Offset, Dim? Width =
 internal static class Shapes
 {
     /// <summary>
+    /// A can's printed polarity mark: the segment of a top disc of radius <paramref name="radius"/>
+    /// beyond a chord <paramref name="inset"/> from the axis, on the side at
+    /// <paramref name="angleDegrees"/> from +X.
+    /// </summary>
+    public static Profile TopSegment(double radius, double inset, double angleDegrees)
+    {
+        double a = angleDegrees * Math.PI / 180, half = Math.Sqrt((radius * radius) - (inset * inset));
+        Vec2 u = new(Math.Cos(a), Math.Sin(a)), v = new(-u.Y, u.X);
+        return Profile.Begin((inset * u) - (half * v)).ArcTo((inset * u) + (half * v), Vec2.Zero).Close();
+    }
+
+    /// <summary>Whether a face lies wholly within a <see cref="TopSegment"/>: every vertex beyond its chord.</summary>
+    public static bool InTopSegment(Face f, double inset, double angleDegrees)
+    {
+        double a = angleDegrees * Math.PI / 180;
+        return f.Loops.SelectMany(l => l.Coedges).All(c => (c.StartVertex.Point.X * Math.Cos(a)) + (c.StartVertex.Point.Y * Math.Sin(a)) > inset - 1e-9);
+    }
+
+    /// <summary>
     /// A moulded body: <paramref name="outline"/> at the parting line, drafted both ways from it,
     /// from <paramref name="bottom"/> to <paramref name="top"/>; its top and bottom perimeters
     /// rounded as cosmetic features.

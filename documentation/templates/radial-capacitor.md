@@ -46,7 +46,7 @@ three in quarter turns from there.
 | `sleeve` | The sleeve, less the stripe |
 | `stripe` | The polarity stripe: a sector of the sleeve on the cathode side (none with `StripeAngle = 0`) |
 | `sleeve 2`, `stripe 2` | With `StripeBothSides`: the second stripe, over the anode, and the sleeve split into two halves between the stripes |
-| `top` | The aluminium top, with the vent |
+| `top` | The aluminium top, with the vent and any printed polarity mark |
 | `seal` | The rubber seal |
 | `pin1`, `pin2` | The leads: the anode and the cathode |
 
@@ -78,6 +78,8 @@ the terminals' positions and the wire size from their contacts.
 | `JoggleAngle` | | Formed leads: the joggle's lean from vertical, degrees, at most 85 | 45, or steeper where 45 does not fit |
 | `StripeAngle` | | Width of the polarity stripe round the sleeve, degrees (0 for none) | 70 |
 | `StripeBothSides` | | Print a second stripe opposite the first, as bipolar parts are marked | `false` |
+| `PolarityMark` | | `RadialPolarityMark.Stripe`, or `Top` for a can printed on its top instead | `Stripe` |
+| `TopMarkInset` | | With `Top`: the distance of the mark's chord from the can's axis | 0.1 × the radius |
 | `TopRound` | | Radius of the sleeve's rolled top edge | min(0.4, 0.08ϕD) |
 | `TopRim` | | How far the sleeve's top lip reaches in from the outside | max(`TopRound` + 0.15, min(0.8, 0.1ϕD)) |
 | `TopRecess` | | How far the aluminium top lies below the lip | min(0.3, 0.04L) |
@@ -92,6 +94,12 @@ the terminals' positions and the wire size from their contacts.
 
 The body length is L whichever way the part is mounted: lying down, it reaches from
 `BendOffset` to `BendOffset` + L along X and stands ϕD (plus any standoff) high.
+
+Some cans, such as Rubycon's laminated-case radials, carry their polarity printed on the top
+instead of a stripe. With `PolarityMark = RadialPolarityMark.Top` the sleeve is plain, and the
+top is printed in the palette's `PolarityMark` colour (else `CanMarking`) beyond a chord
+`TopMarkInset` from the axis, on the cathode's side: where the stripe would face. Within the
+print the vent's score shows bare metal; outside it, it is printed dark.
 
 ## Formed leads
 
@@ -223,6 +231,8 @@ a bend of `BendRadius` that ends over the hole, and goes straight down through t
 - Lying mounts: a bend no wider than half the wire, or wider than the room between the holes
   and the seal.
 - A vent too wide for the top.
+- A top mark with a stripe angle or stripes on both sides; a top mark inset with the stripe, or
+  whose chord is not on the top.
 - Formed leads on a lying mount, formed leads as thick as their formed pitch, or a bend no wider
   than half the wire.
 - A joggle that does not fit between the board and the base, even at 85°: `FormHeight` below 0,

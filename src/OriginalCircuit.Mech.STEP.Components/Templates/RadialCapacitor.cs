@@ -4,6 +4,16 @@ using OriginalCircuit.Mech.STEP.Modeling;
 
 namespace OriginalCircuit.Mech.STEP.Components;
 
+/// <summary>Where a radial capacitor's polarity is printed.</summary>
+public enum RadialPolarityMark
+{
+    /// <summary>A stripe down the sleeve over the cathode.</summary>
+    Stripe,
+
+    /// <summary>A segment of the top over the cathode, printed on the top disc; no stripe.</summary>
+    Top,
+}
+
 /// <summary>How a radial through-hole part is mounted.</summary>
 public enum RadialMounting
 {
@@ -103,6 +113,16 @@ public sealed record RadialCapacitor : PackageTemplate
     /// </summary>
     public bool StripeBothSides { get; init; }
 
+    /// <summary>Where the polarity is printed: a stripe down the sleeve, or a segment of the top (default the stripe).</summary>
+    public RadialPolarityMark PolarityMark { get; init; }
+
+    /// <summary>
+    /// With <see cref="RadialPolarityMark.Top"/>, the distance of the mark's chord from the can's
+    /// axis (default 0.1 × the can's radius): the mark is the segment of the top beyond it, over
+    /// the cathode.
+    /// </summary>
+    public Dim? TopMarkInset { get; init; }
+
     /// <summary>The radius of the sleeve's rolled top edge (default min(0.4, 0.08ϕD)).</summary>
     public Dim? TopRound { get; init; }
 
@@ -162,7 +182,18 @@ public sealed record RadialCapacitor : PackageTemplate
         double recessB = ctx.Use("seal recess", SealRecess, Math.Min(0.3, 0.04 * l), "seal inside the sleeve lip");
         double groove = ctx.Use("groove radius", GrooveRadius, Math.Min(0.3, 0.04 * dia), "rolled sealing groove");
         double zg = groove > 0 ? ctx.Use("groove height", GrooveHeight, Math.Max((2 * groove) + rb + 0.1, Math.Min(1.5, 0.2 * l)), "near the base") : 0;
-        double stripe = ctx.Use("stripe angle", StripeAngle, 70, "typical polarity stripe", DimensionUnit.Degree);
+        bool topMark = PolarityMark == RadialPolarityMark.Top;
+        if (topMark && (StripeBothSides || StripeAngle is not null))
+        {
+            throw new ArgumentException($"{kind}: a can marked on its top has no sleeve stripe.");
+        }
+
+        if (!topMark && TopMarkInset is not null)
+        {
+            throw new ArgumentException($"{kind}: a top mark inset is given, but the polarity is marked by the stripe.");
+        }
+
+        double stripe = topMark ? 0 : ctx.Use("stripe angle", StripeAngle, 70, "typical polarity stripe", DimensionUnit.Degree);
         VentShape vent = Vent ?? (dia >= 6.3 - 1e-9 ? VentShape.Cross : VentShape.None);
         double sealT = Math.Min(0.5, 0.05 * l);
 
@@ -230,6 +261,21 @@ public sealed record RadialCapacitor : PackageTemplate
         // The aluminium top, its vent score imprinted; the rubber seal in the base.
         double topR = r - rimT;
         Solid top = Feature.Extrude(Profile.Circle(topR), Workplane.XY.Offset(floorT), TopDisc, new ExtrudeOptions(Name: "top"));
+
+        // A printed top: the segment beyond a chord over the cathode, on the visible top.
+        double markR = topR - 0.05, x0 = 0;
+        if (topMark)
+        {
+            x0 = ctx.Use("top mark inset", TopMarkInset, ChipLed.Round2(0.1 * r), "a tenth of the radius");
+            if (x0 < 0 || !(x0 < markR))
+            {
+                throw new ArgumentException($"{kind}: the top mark's chord ({x0} from the axis) must lie on the top (radius {topR:0.###}).");
+            }
+
+            top = ctx.Cosmetic("polarity mark", top, s => s.Imprint(Shapes.TopSegment(markR, x0, cathode), Workplane.XY.Offset(l - recessT), "polarity mark")
+                .Paint(Faces.Of("polarity mark").Role(FaceRole.Imprint), ctx.Palette.PolarityMark ?? ctx.Palette.CanMarking));
+        }
+
         if (vent != VentShape.None)
         {
             double w = ctx.Use("vent width", VentWidth, Math.Clamp(0.03 * dia, 0.1, 0.4), "pressed score"), arm = 0.7 * topR;
@@ -239,8 +285,11 @@ public sealed record RadialCapacitor : PackageTemplate
             }
 
             Profile score = Shapes.VentOutline(vent, arm, w);
+            // Within a printed mark the print does not fill the score, so there it shows bare metal.
+            bool InMark(Face f) => topMark && Shapes.InTopSegment(f, x0, cathode);
             top = ctx.Cosmetic("vent", top, s => s.Imprint(score, Workplane.XY.Offset(l - recessT), "vent")
-                .Paint(Faces.Of("vent").Role(FaceRole.Imprint), ctx.Palette.CanMarking));
+                .Paint(Faces.Of("vent").Role(FaceRole.Imprint).Where(f => !InMark(f), "outside the mark"), ctx.Palette.CanMarking)
+                .Paint(Faces.Of("vent").Role(FaceRole.Imprint).Where(InMark, "within the mark"), ctx.Palette.Aluminium));
         }
 
         bodies.Add(("top", top, ctx.Palette.Aluminium));
