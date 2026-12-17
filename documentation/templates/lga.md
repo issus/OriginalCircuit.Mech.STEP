@@ -144,7 +144,8 @@ ComponentModel model = lga.Build();
 - No grid, perimeter or land list.
 - A grid with only one of `Rows` and `Columns`, or lands as large as the pitch.
 - Perimeter lands without `LeadWidth` or `L`, or that do not fit the body.
-- A central pad that does not clear the perimeter lands.
+- A central pad that does not clear the perimeter lands: across X when there are lands on the
+  left and right, along Y when there are lands on the top and bottom, and the body otherwise.
 - A land outside the body, or two lands with the same name.
 - A substrate leaving no room for the cap under A.
 
