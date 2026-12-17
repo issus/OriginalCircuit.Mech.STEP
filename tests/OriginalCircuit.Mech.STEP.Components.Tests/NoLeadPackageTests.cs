@@ -212,6 +212,16 @@ public sealed class NoLeadPackageTests
         Assert.Equal(-1.4, m.Pin("1").ContactBounds.Min.X, 9);
         Checks.AssertPinAt(m, "1", null, 0.75, 1e-9);
         Assert.Equal(1.44, m.Pin("17").ContactArea, 9);
+
+        // Lands on two sides only (Skyworks MCM-6 2.3 × 1.7): the pad clears them across X and is
+        // bounded only by the body along Y, where there are none.
+        var sides = new Lga { E = 2.3, D = 1.7, A = 0.8, Pitch = 0.5, ND = 3, NE = 0, LeadWidth = 0.25, L = 0.35, E2 = 1.08, D2 = 1.4 };
+        Assert.Equal(1.08 * 1.4, Checks.AssertClean(sides.Build(), export: false).Pin("7").ContactArea, 9);
+        Assert.Throws<ArgumentException>(() => (sides with { E2 = 1.4 }).Build());              // into the side lands
+        Assert.Throws<ArgumentException>(() => (sides with { D2 = 1.7 }).Build());              // off the body
+        var ends = sides with { E = 1.7, D = 2.3, ND = 0, NE = 3, E2 = 1.4, D2 = 1.08 };
+        Assert.Equal(7, Checks.AssertClean(ends.Build(), export: false).Terminals.Count);
+        Assert.Throws<ArgumentException>(() => (ends with { D2 = 1.4 }).Build());
     }
 
     [Fact]

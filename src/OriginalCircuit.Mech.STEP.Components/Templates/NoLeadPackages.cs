@@ -1122,7 +1122,8 @@ public sealed record Lga : PackageTemplate
         if (D2 is Dim padD && E2 is Dim padE)
         {
             double pd = ctx.Positive("D2", padD), pe = ctx.Positive("E2", padE);
-            if (!(pe / 2 < hx - reach) || !(pd / 2 < hy - reach))
+            // Clear the side rows across X and the end rows along Y; a side with no row only bounds the pad.
+            if (!(pe / 2 < (ND > 0 ? hx - reach : hx)) || !(pd / 2 < (NE > 0 ? hy - reach : hy)))
             {
                 throw new ArgumentException($"LGA: the central pad ({pe} × {pd}) must clear the perimeter lands.");
             }
