@@ -48,7 +48,7 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `CornerChamfer` | | A 45° chamfer on the inner corner of each row's end terminals that faces the package corner (not with `Terminals` or `RoundedTerminals`) | None |
 | `WettableFlankDepth` | | How far in from the body's edge each terminal's wettable-flank step reaches | No step |
 | `WettableFlankHeight` | | How high the step reaches, up from the terminal's underside | A3 / 2 |
-| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Band` | `Dot` |
+| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot`, `Square` or `Band` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.5, 0.15 × min(E, D)) |
 | `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × the body's length that way (E for a left or right end, D for a top or bottom end) |
 | `Pin1BandOffset` | | With `Pin1Mark.Band`: the gap from pin 1's end of the body to the band's near edge (0 for right at the end) | min(0.1, 0.05 × the body's length that way) |

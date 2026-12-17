@@ -51,7 +51,7 @@ is the terminal named `TabPin`.
 | `Draft` | | Draft of the body's sides, degrees | 7 |
 | `TopRound` | | Radius rounding the body's top perimeter | min(0.2, 0.05 × min(D, A)) |
 | `TabSlots` | | Slots through the tab, each a `TabSlot(X, Y, Width, Length) { CornerRadius }` (see [LFPAK](#lfpak-a-slotted-mounting-base)) | None |
-| `Pin1` | | How pin 1 is marked on the top: `None`, `Dot`, `Dimple`, … | None |
+| `Pin1` | | How pin 1 is marked on the top: `None`, `Dot`, `Square`, `Dimple`, … | None |
 | `Pin1Diameter` | | The pin-1 mark's diameter | min(1.0, 0.15 × min(D, E)) |
 | `Name` | | The part name | `{Kind}-{Leads}` |
 

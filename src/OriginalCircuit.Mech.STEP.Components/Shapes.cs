@@ -65,6 +65,9 @@ public enum Pin1Mark
     /// two-terminal diodes. Only flat no-lead and dual-row packages draw it; the rest reject it.
     /// </summary>
     Band,
+
+    /// <summary>A printed square, its side the mark's diameter.</summary>
+    Square,
 }
 
 /// <summary>Where one lead or terminal is: its side, its offset along that side from the centre line, and optionally its own width.</summary>
@@ -347,7 +350,7 @@ internal static class Shapes
     public static double HalfAcross(PackageSide side, double halfX, double halfY) => side is PackageSide.Left or PackageSide.Right ? halfX : halfY;
 
     /// <summary>
-    /// Marks pin 1 on a planar top at <paramref name="top"/>: a dimple or a laser dot, as a cosmetic
+    /// Marks pin 1 on a planar top at <paramref name="top"/>: a dimple, a laser dot or a printed square, as a cosmetic
     /// feature, painted in <paramref name="colour"/> (default the palette's <see cref="Palette.Marking"/>)
     /// so it shows in renders.
     /// </summary>
@@ -365,6 +368,8 @@ internal static class Shapes
                 s => s.Dimple(Workplane.XY.Offset(top).MovedTo(at), diameter, depth, "pin1").Paint(Faces.Of("pin1"), paint),
                 s => Dot(s, top, at, diameter, paint)),
             Pin1Mark.Dot => ctx.Cosmetic("pin-1 dot", body, s => Dot(s, top, at, diameter, paint)),
+            Pin1Mark.Square => ctx.Cosmetic("pin-1 square", body,
+                s => s.Imprint(Profile.Rect(diameter, diameter, at), Workplane.XY.Offset(top), "pin1square").Paint(Faces.Of("pin1square").Role(FaceRole.Imprint), paint)),
             _ => body,
         };
     }

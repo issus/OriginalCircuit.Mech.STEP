@@ -85,7 +85,7 @@ example, pads 1.1 long with a 2.6 gap between them are at a pitch of 3.7.
 | `LidInset` | | How far the lid stops short of the base's edge, all round | 6 % of the smaller of L and W, from 0.12 to 0.35 |
 | `LidCornerRadius` | | Radius of the lid's corners in plan | 8 % of the lid's smaller side, at most 0.30, or larger if needed to clear the corner castellations |
 | `LidEdgeRound` | | Radius rounding the lid's top edge | min(0.04, 0.4 × the lid thickness) |
-| `Pin1` | | `Pin1Mark.Dot` or `Pin1Mark.None` | `Dot` with four pads, `None` with two |
+| `Pin1` | | `Pin1Mark.Dot` or `Pin1Mark.None` (a dimple, band or square is rejected) | `Dot` with four pads, `None` with two |
 | `Pin1Diameter` | | Diameter of the pin-1 dot | min(0.40, 0.12 × the lid's smaller side) |
 | `PinFunctions` | | What each pin is, in pin order, for example `["OE", "GND", "OUT", "VDD"]` | None |
 | `Rotation` | | Quarter turns anticlockwise from the IPC orientation, in degrees (common to every template) | 0 |

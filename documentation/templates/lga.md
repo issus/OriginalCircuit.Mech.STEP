@@ -41,7 +41,7 @@ D runs along Y and E along X. The envelope is E × D × A, centred.
 | `A1` | A1 | How far the lands stand proud of the underside | 0.02 |
 | `SubstrateThickness` | | The laminate substrate's thickness, for a substrate and cap | A single moulded block |
 | `Pitch` | e | Land pitch (grid and perimeter) | Required for a grid or perimeter |
-| `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | `Dot` |
+| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Square` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.6, 0.12 × min(E, D)) |
 | `Name` | | The part name | `LGA-{lands}`, not counting a central pad |
 | **Grid** | | | |

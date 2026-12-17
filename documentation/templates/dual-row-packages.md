@@ -61,7 +61,7 @@ height.
 | `LeadCombs` | | Flat leads only: bars joining neighbouring leads, outside the body or under it, each a `LeadComb(Pins, Length) { SlotLength }` (see [TOLL](sot-flat-lead.md#toll-a-source-comb-and-a-long-drain)) | None |
 | `PadStandoff` | | Height of the pads' underside above the seating plane | A1: flush with the moulding |
 | `Pads` | | Exposed pads placed one by one, each a `FlatLeadPad(X, Y, Width, Length) { Joins, Tabs }`, instead of `D2`, `E2`, `PadX`, `PadY` and `PadJoins` (see [TO-277A](sot-flat-lead.md#to-277a-several-pads-and-tie-bar-ears)) | None |
-| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Band` | Per template |
+| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot`, `Square` or `Band` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
 | `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × E1 (or D, if pin 1's lead is on the top or bottom) |
 | `Pin1BandOffset` | | With `Pin1Mark.Band`: the gap from the edge of the top's flat at pin 1's end to the band's near edge | min(0.1, 0.05 × E1) |

@@ -42,7 +42,7 @@ and back along the top. An exposed pad is the next pin number, with function `"p
 | `BendRadius` | | Lead bend radius, to the centre line | max(c, 0.1) |
 | `Draft` | | Draft of the body's sides, degrees | 12 |
 | `TopRound` | | Radius rounding the body's top perimeter (the bottom gets half) | min(0.1, 0.05 × min(E1, D1, 2 (A − A1))) |
-| `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot` | `Dimple` |
+| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Square` | `Dimple` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(1.0, 0.1 × min(E1, D1)) |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
 
