@@ -222,6 +222,34 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel WoundBalun()
+    {
+        // example: WoundBalun
+        // TDK ATB2012: a wound balun, a ferrite drum core under a ferrite plate, two terminals per flange.
+        var balun = new FourTerminalChipCoil
+        {
+            Name = "ATB2012",
+            L = Dim.Range(1.8, 2.2, 2.0),
+            W = Dim.Range(1.0, 1.4, 1.2),
+            H = Dim.Range(1.1, 1.3, 1.2),
+            F = 0.40,
+            TerminalWidth = 0.35,
+            TerminalGap = 0.50,
+            TerminalLength = 0.40,
+            TerminalHeight = 0.40,
+            FlangeLift = 0.03,
+            PlateThickness = 0.37,
+            WindingWidth = 0.86,
+            BarrelBottom = 0.20,
+            BarrelRound = 0.07,
+            WireDiameter = 0.07,
+            Turns = 11,
+        };
+        ComponentModel model = balun.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel LShapeCapacitor()
     {
         // example: LShapeCapacitor
