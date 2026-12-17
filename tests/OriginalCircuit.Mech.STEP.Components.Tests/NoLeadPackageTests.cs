@@ -100,6 +100,34 @@ public sealed class NoLeadPackageTests
     }
 
     [Fact]
+    public void A_lidded_body_stands_a_drafted_lid_on_a_full_size_base()
+    {
+        // MACOM AQFN-12: base 3.00 square to 0.52, the lid 2.70 square at its top (1.10), drafted 10°.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.LiddedQfn());
+        Checks.AssertFillsEnvelope(m);
+        Solid body = m.Body("body");
+        Assert.Equal(3.0, body.Bounds.Size.X, 9);
+        Assert.Equal(1.10, body.Bounds.Max.Z, 9);
+
+        // The lid's top, 2.70 square at A; its foot, 2 × 0.58 × tan 10° wider, on the base's top at 0.52.
+        Box3 TopOf(double z) => body.Faces.Where(f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Origin.Z - z) < 1e-9 && Math.Abs(Math.Abs(pl.Frame.Z.Z) - 1) < 1e-9)
+            .SelectMany(f => f.OuterLoop.Coedges.Select(c => c.StartVertex.Point)).Aggregate(Box3.Empty, (b, p) => b.Union(p));
+        Assert.Equal(2.70, TopOf(1.10).Size.X, 6);
+        Assert.Equal(3.0, TopOf(0.52).Size.X, 6);
+        double grow = 0.58 * Math.Tan(10 * Math.PI / 180);
+        Assert.Contains(body.Faces, f => f.Lineage?.Feature == "lid" && f.OuterLoop.Coedges.Any(c => Math.Abs(c.StartVertex.Point.X - (1.35 + grow)) < 1e-9));
+
+        // The pin-1 dot sits on the lid's top; the terminals are unchanged.
+        FlatNoLead p = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with { A = 1.10 };
+        Assert.Equal(Checks.AssertClean(p.Build(), export: false).Pin("1").ContactArea, m.Pin("1").ContactArea, 9);
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.52 }).Build());                       // no lid size
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 1.2, LidD = 2.7, LidE = 2.7 }).Build()); // above A
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.1, LidD = 2.7, LidE = 2.7 }).Build()); // into the lead frame
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.52, LidD = 2.9, LidE = 2.7 }).Build()); // its foot past the base
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.52, LidD = 2.7, LidE = 2.7, LidDraft = 50 }).Build());
+    }
+
+    [Fact]
     public void Wettable_flanks_step_cut_each_terminal_and_corner_terminals_are_chamfered()
     {
         // A QFN-56 8 × 8 (Skyworks SKY62101A): the row ends chamfered 0.17 at their inner corners.

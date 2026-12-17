@@ -58,6 +58,10 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `TopPads` | | Exposed metal on the top, each a `TopPad(X, Y, Width, Length) { CornerRadius }` (see below) | None |
 | `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
 | `TopPadProtrusion` | | How far the top pads stand above the top; the envelope grows by it | 0: flush |
+| `BaseHeight` | | A stepped body: the full-size base block's top above the seating plane (with `LidD` and `LidE`) | None: one block to A |
+| `LidD` | | The lid's top length (Y) | Required with `BaseHeight` |
+| `LidE` | | The lid's top width (X) | Required with `BaseHeight` |
+| `LidDraft` | | The lid's side draft, in degrees | 10 |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
 
 ## Presets
@@ -195,6 +199,28 @@ FlatNoLead dfn = FlatNoLead.Dfn(8, 5.0, 6.0, 0.95) with
     Pin1 = Pin1Mark.None,
 };
 ComponentModel model = dfn.Build();
+```
+
+## A stepped body
+
+Some packages, such as MACOM's AQFN, have a stepped body: a base of the full D × E up to
+`BaseHeight`, with a smaller moulded lid on it up to A. The lid is `LidE` × `LidD` at its top,
+centred, and its sides are drafted out by `LidDraft` down to the base, where its foot must lie
+within the base's edges. The lead frame is set into the base's underside as usual, and a
+terminal rise climbs the base's end faces, below its top. The pin-1 mark, a band and top pads
+go on the lid's top. Both blocks are the one `body`.
+
+![A stepped 3 × 3 QFN-12: a base under a drafted lid](images/lidded-qfn.png)
+
+<!-- example: LiddedQfn -->
+```csharp
+// A stepped 3 × 3 QFN-12 (as MACOM's AQFN-12): a base 0.52 thick, the full 3.00 square,
+// under a drafted lid 2.70 square at its top, 1.10 overall.
+FlatNoLead qfn = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with
+{
+    A = 1.10, BaseHeight = 0.52, LidD = 2.70, LidE = 2.70,
+};
+ComponentModel model = qfn.Build();
 ```
 
 ## A band over pin 1
@@ -499,6 +525,9 @@ ComponentModel model = son.Build();
   with `Terminals` or `RoundedTerminals`.
 - A wettable flank with pulled-back terminals, a step height that is not under A3, a step as
   deep as a terminal is long, or a step height given without its depth.
+- A stepped body without both lid sizes, a base not above the lead frame or not below A, a lid
+  whose foot runs past the base's edges, or a draft of 45° or more. A terminal rise reaching the
+  base's top.
 
 ## Not yet inputtable
 

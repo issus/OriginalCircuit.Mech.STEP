@@ -742,4 +742,18 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel LiddedQfn()
+    {
+        // example: LiddedQfn
+        // A stepped 3 × 3 QFN-12 (as MACOM's AQFN-12): a base 0.52 thick, the full 3.00 square,
+        // under a drafted lid 2.70 square at its top, 1.10 overall.
+        FlatNoLead qfn = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with
+        {
+            A = 1.10, BaseHeight = 0.52, LidD = 2.70, LidE = 2.70,
+        };
+        ComponentModel model = qfn.Build();
+        // end example
+        return model;
+    }
 }
