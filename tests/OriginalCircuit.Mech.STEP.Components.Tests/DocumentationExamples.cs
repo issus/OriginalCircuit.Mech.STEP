@@ -222,6 +222,41 @@ internal static class DocumentationExamples
         return model;
     }
 
+    public static ComponentModel PinHeaderCapped()
+    {
+        // example: PinHeaderCapped
+        // Harwin M20-877 (10 way) with its pick-and-place cap: a T-section cap 10.00 × 5.08, its top
+        // 6.90 above the insulator, on a stem standing on the insulator over the posts.
+        var header = new PinHeader
+        {
+            Name = "M20-8771046P",
+            Mount = HeaderMount.SurfaceMount,
+            Style = HeaderStyle.Vertical,
+            Rows = 1,
+            PinsPerRow = 10,
+            Pitch = 2.54,
+            PinSize = 0.64,
+            TipChamfer = 0.15,
+            BodyLength = Dim.Range(25.05, 25.75, 25.4),
+            BodyWidth = 2.50,
+            BodyHeight = 2.54,
+            BodyStandoff = 1.59,
+            MatingLength = 5.80,
+            FootLength = 2.54,
+            NotchDepth = 0.25,
+            Numbering = HeaderNumbering.AcrossRows,
+            PinColour = Palette.Default.Gold,
+            CapLength = 10.00,
+            CapWidth = 5.08,
+            CapHeight = 6.90,
+            CapThickness = 1.20,
+            CapStemWidth = 2.10,
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel WoundBalun()
     {
         // example: WoundBalun

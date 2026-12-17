@@ -2,8 +2,9 @@
 
 Male breakaway pin headers, such as Würth's WR-PHD, Sullins' and Samtec's TSW and TSM. Square
 posts stand in rows through a plastic insulator with breakaway notches between positions. The
-template makes through-hole headers, vertical or right angle, in any number of rows, and
-surface-mount vertical headers in one or two rows.
+template makes through-hole and surface-mount headers, vertical or right angle, in any number
+of rows, and mixed headers with feet on their outer rows and tails on the rest. A vertical
+header can carry a pick-and-place cap.
 
 ![A 2 × 3 vertical header, as Würth's 61300621121, from six views](images/pin-header-2x3.png)
 
@@ -24,6 +25,7 @@ it takes. A surface-mount terminal's is its foot's underside.
 | --- | --- |
 | `body` | The insulator, black |
 | `pin1`, `pin2`, … | The posts, gold by default (`PinColour`) |
+| `cap` | The pick-and-place cap, where there is one |
 
 ### Vertical
 
@@ -52,7 +54,8 @@ ComponentModel model = header.Build();
 
 Each post stops on the board in a foot as thick as the post, running out from the post's
 centre for `FootLength`. The insulator stands on the feet by default. In one row, the feet
-alternate sides, pin 1's toward +Y. In two rows, each row's feet run outward.
+alternate sides, pin 1's toward +Y. In two rows, each row's feet run outward. Only the outer
+rows of a header can be surface mount.
 
 ![A 1 × 8 surface-mount header, its feet alternating](images/pin-header-smd.png)
 
@@ -72,6 +75,89 @@ var header = new PinHeader { Mount = HeaderMount.SurfaceMount, Rows = 2, PinsPer
 ComponentModel model = header.Build();
 ```
 
+A surface-mount right-angle header (`Style = HeaderStyle.RightAngle`) lies on its side as the
+through-hole one does, its insulator on the board by default. Each pin bends down behind it,
+and its leg stops on a foot running out from the leg's centre for `FootLength` (1.0 by
+default). In one row, the feet run away from the insulator. In two rows, the first row's feet
+run toward it and must stop short of it, unless it stands raised on them; the last row's run
+away. By default the bend is the post's side, tightened if need be so the first row's leg
+comes down onto its foot.
+
+![A 2 × 5 surface-mount right-angle header](images/pin-header-smd-right-angle.png)
+
+<!-- example: PinHeaderSmdRightAngle -->
+```csharp
+// A 2 × 5 surface-mount right-angle header (as Samtec TSM -DH): the posts level, the
+// insulator on the board, each leg bent down onto a foot.
+var header = new PinHeader
+{
+    Mount = HeaderMount.SurfaceMount, Style = HeaderStyle.RightAngle, Rows = 2, PinsPerRow = 5,
+};
+ComponentModel model = header.Build();
+```
+
+### Mixed mounts
+
+`RowMounts` gives each row's mount, first row first, in place of `Mount`. Surface-mount rows
+are made as above and through-hole rows as on a through-hole header. Only the outer rows may be
+surface mount. A vertical header with any surface-mount row stands on their feet by default.
+
+![A 3 × 5 header with its outer rows surface mount and its middle row through-hole](images/pin-header-mixed.png)
+
+<!-- example: PinHeaderMixed -->
+```csharp
+// A 3 × 5 header (as Samtec TSM -TM): the outer rows surface mount, the middle row through-hole.
+var header = new PinHeader
+{
+    Rows = 3, PinsPerRow = 5,
+    RowMounts = [HeaderMount.SurfaceMount, HeaderMount.ThroughHole, HeaderMount.SurfaceMount],
+};
+ComponentModel model = header.Build();
+```
+
+### Pick-and-place cap
+
+A vertical header can carry a flat plastic cap for pick and place. The cap is `CapLength`
+along the rows and `CapWidth` across them, centred on the grid, with its top `CapHeight` above
+the insulator's top. Its plate is `CapThickness` thick. With `CapStemWidth`, a stem that wide
+stands under the plate on the insulator, giving a T section; without one, the plate rests on
+the posts' tips. The stem, and the plate where the posts reach into it, are holed for the
+posts under them.
+
+![A Harwin M20-877 10-way header with its pick-and-place cap](images/pin-header-capped.png)
+
+<!-- example: PinHeaderCapped -->
+```csharp
+// Harwin M20-877 (10 way) with its pick-and-place cap: a T-section cap 10.00 × 5.08, its top
+// 6.90 above the insulator, on a stem standing on the insulator over the posts.
+var header = new PinHeader
+{
+    Name = "M20-8771046P",
+    Mount = HeaderMount.SurfaceMount,
+    Style = HeaderStyle.Vertical,
+    Rows = 1,
+    PinsPerRow = 10,
+    Pitch = 2.54,
+    PinSize = 0.64,
+    TipChamfer = 0.15,
+    BodyLength = Dim.Range(25.05, 25.75, 25.4),
+    BodyWidth = 2.50,
+    BodyHeight = 2.54,
+    BodyStandoff = 1.59,
+    MatingLength = 5.80,
+    FootLength = 2.54,
+    NotchDepth = 0.25,
+    Numbering = HeaderNumbering.AcrossRows,
+    PinColour = Palette.Default.Gold,
+    CapLength = 10.00,
+    CapWidth = 5.08,
+    CapHeight = 6.90,
+    CapThickness = 1.20,
+    CapStemWidth = 2.10,
+};
+ComponentModel model = header.Build();
+```
+
 ## Parameters
 
 The defaults are the common 2.54 mm header, as on Würth's WR-PHD drawings.
@@ -79,7 +165,8 @@ The defaults are the common 2.54 mm header, as on Würth's WR-PHD drawings.
 | Property | Symbol | Meaning | If omitted |
 | --- | --- | --- | --- |
 | `Mount` | | `HeaderMount.ThroughHole` or `SurfaceMount` | `ThroughHole` |
-| `Style` | | `HeaderStyle.Vertical` or `RightAngle` (through-hole only) | `Vertical` |
+| `Style` | | `HeaderStyle.Vertical` or `RightAngle` | `Vertical` |
+| `RowMounts` | | Each row's mount, first row first, in place of `Mount` | Every row `Mount` |
 | `Rows` | | The number of rows (surface mount: 1 or 2) | 1 |
 | `PinsPerRow` | | The number of pins in each row | Required |
 | `Pitch` | | The pitch along the rows | 2.54 |
@@ -89,16 +176,21 @@ The defaults are the common 2.54 mm header, as on Würth's WR-PHD drawings.
 | `BodyLength` | L | The insulator's length along the rows | `PinsPerRow` × `Pitch` |
 | `BodyWidth` | | The insulator's width across the rows; a right-angle header's height | `Rows` × `RowPitch` |
 | `BodyHeight` | | The insulator's thickness along the posts; a right-angle header's depth | 2.54 |
-| `BodyStandoff` | | The insulator's underside above the board | 0; surface mount, the feet's thickness |
+| `BodyStandoff` | | The insulator's underside above the board | 0; vertical with surface-mount rows, the feet's thickness |
 | `MatingLength` | | The posts past the insulator: above its top, or out of a right-angle header's front | 6.0 |
 | `TailLength` | | Through-hole: the tails below the board | 3.0 |
-| `TailOffset` | | Right angle: from the first row's tails to the insulator's rear | 1.5 |
-| `BendRadius` | | Right angle: each pin's bend radius at its centre line | `PinSize` |
-| `FootLength` | | Surface mount: each foot's length from its post's centre to its tip | 1.0 past the insulator |
+| `TailOffset` | | Right angle: from the first row's tails or legs to the insulator's rear | 1.5 |
+| `BendRadius` | | Right angle: each pin's bend radius at its centre line | `PinSize`, or less to bring the first surface-mount row's leg onto its foot |
+| `FootLength` | | Surface mount: each foot's length from its post's or leg's centre to its tip | Vertical, 1.0 past the insulator; right angle, 1.0 |
 | `NotchDepth` | | The depth of the V-shaped breakaway notches between columns (0 for none) | 0.25 |
 | `Numbering` | | `HeaderNumbering.AcrossRows` or `AlongRows` | `AcrossRows` |
 | `PinColour` | | The posts' plating | The palette's `Gold` |
-| `Name` | | The part name | `HDR` + rows + `X` + pins per row + `P` + pitch (hundredths) + `V` or `R`, and `-SMD`, e.g. `HDR2X05P254V-SMD` |
+| `CapLength` | | Vertical: a pick-and-place cap's length along the rows | None: no cap |
+| `CapWidth` | | The cap's width across the rows | Required with a cap |
+| `CapHeight` | | The cap's top above the insulator's top | Required with a cap |
+| `CapThickness` | | The cap plate's thickness | Resting on the posts' tips; with a stem, 1.0 |
+| `CapStemWidth` | | The width of a stem under the plate, standing on the insulator | None: the plate rests on the posts |
+| `Name` | | The part name | `HDR` + rows + `X` + pins per row + `P` + pitch (hundredths) + `V` or `R`, and `-SMD` (all rows) or `-MIX` (some), e.g. `HDR2X05P254V-SMD` |
 
 With only `PinsPerRow` given, a header is the usual 2.54 mm single row:
 
@@ -141,7 +233,8 @@ ComponentModel model = header.Build();
 ## What the build rejects
 
 - No rows or no pins in a row.
-- A surface-mount header that is right angle or has more than two rows.
+- A `RowMounts` entry missing or extra for a row, or a surface-mount row that is not an outer
+  row.
 - Posts as wide as the pitch or the row pitch, or a tip chamfer of half the post's side or more.
 - An insulator too small for the posts, standing below the board, or with no thickness. Posts
   that do not reach past their chamfer above or in front of it.
@@ -151,12 +244,16 @@ ComponentModel model = header.Build();
   `BendRadius` on a vertical header.
 - Right angle: a bend no wider than half the post, reaching the insulator's rear, or reaching
   the next row.
-- Surface mount: a `TailLength`, `TailOffset` or `BendRadius`; an insulator standing below the
-  feet's top; feet that do not run out past the insulator.
+- Surface mount: a `TailLength` with no through-hole row; a vertical insulator standing below
+  the feet's top, or feet that do not run out past it. Right angle: a bend that does not turn
+  down above its foot, or first-row feet running into an insulator on the board.
+- A pick-and-place cap on a right-angle header, without its length, width or height, with its
+  top not above the posts' tips, with no stem and its plate not reaching them, or on a stem
+  wider than itself.
 
 ## Not yet inputtable
 
-- Surface-mount right-angle headers, and surface-mount headers with more than two rows.
-- Shrouds, polarising keys, locating pegs and pick-and-place caps.
+- Surface-mount feet on an inner row.
+- Shrouds, polarising keys and locating pegs.
 - Stacked or dual insulators (spacers moved up the posts), and posts of different lengths.
 - Flattened surface-mount feet: a foot is as thick as the post.

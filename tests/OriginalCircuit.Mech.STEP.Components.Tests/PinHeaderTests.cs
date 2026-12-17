@@ -122,10 +122,78 @@ public sealed class PinHeaderTests
 
         var smd = p with { Mount = HeaderMount.SurfaceMount };
         smd.Build();
-        Assert.Throws<ArgumentException>(() => (smd with { Style = HeaderStyle.RightAngle }).Build());
+        Assert.Throws<ArgumentException>(() => (smd with { Style = HeaderStyle.RightAngle, BendRadius = 0.7 }).Build()); // onto the foot
+        Assert.Throws<ArgumentException>(() => (smd with { Style = HeaderStyle.RightAngle, FootLength = 1.5 }).Build()); // into the body
+        Assert.Throws<ArgumentException>(() => (smd with { RowMounts = [HeaderMount.SurfaceMount] }).Build());
+        Assert.Throws<ArgumentException>(() => (smd with { Rows = 3, RowMounts = [HeaderMount.ThroughHole, HeaderMount.SurfaceMount, HeaderMount.ThroughHole] }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { CapLength = 6.0, CapWidth = 5.08 }).Build());           // no height
+        Assert.Throws<ArgumentException>(() => (p with { CapLength = 6.0, CapWidth = 5.08, CapHeight = 5.0 }).Build()); // below the tips
+        Assert.Throws<ArgumentException>(() => (p with { CapLength = 6.0, CapWidth = 5.08, CapHeight = 8.0, CapThickness = 1.0 }).Build()); // floating
+        Assert.Throws<ArgumentException>(() => (p with { Style = HeaderStyle.RightAngle, CapLength = 6.0, CapWidth = 5.08, CapHeight = 8.0 }).Build());
         Assert.Throws<ArgumentException>(() => (smd with { Rows = 3 }).Build());
         Assert.Throws<ArgumentException>(() => (smd with { TailLength = 3.0 }).Build());
         Assert.Throws<ArgumentException>(() => (smd with { BodyStandoff = 0.3 }).Build());              // down on the feet
         Assert.Throws<ArgumentException>(() => (smd with { FootLength = 1.0 }).Build());                // under the insulator
+    }
+
+    [Fact]
+    public void A_surface_mount_right_angle_header_bends_its_legs_down_onto_feet()
+    {
+        // 2 × 5 on the board, the bend fitted so the first row's leg (1.27 up) lands on its foot.
+        // The first row's feet run toward the body, the second row's away.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderSmdRightAngle());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("HDR2X05P254R-SMD", m.Part.Name);
+        Assert.Equal(0, m.Body("body").Bounds.Min.Z, 9);
+        Assert.Equal(0, m.Body("pin1").Bounds.Min.Z, 9);
+        (Vec2 min, Vec2 max) = m.Pin("1").ContactBounds;
+        Assert.Equal(1.27 - 0.32, min.Y, 9);
+        Assert.Equal(1.27 + 1.0, max.Y, 9);
+        Assert.Equal(-1.27 - 1.0, m.Pin("2").ContactBounds.Min.Y, 9);
+        Assert.Equal(-1.27 + 0.32, m.Pin("2").ContactBounds.Max.Y, 9);
+        Assert.Equal(0.64 * 1.32, m.Pin("2").ContactArea, 9);
+
+        // One row: every foot away from the body.
+        m = Checks.AssertClean(new PinHeader { Mount = HeaderMount.SurfaceMount, Style = HeaderStyle.RightAngle, PinsPerRow = 4 }.Build(), export: false);
+        Assert.All(m.Terminals, t => Assert.Equal(-1.0, t.ContactBounds.Min.Y, 9));
+    }
+
+    [Fact]
+    public void A_mixed_header_has_feet_on_some_rows_and_tails_on_others()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderMixed());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("HDR3X05P254V-MIX", m.Part.Name);
+        Assert.Equal(0.64, m.Body("body").Bounds.Min.Z, 9);                    // on the outer rows' feet
+        Assert.Equal(0, m.Body("pin1").Bounds.Min.Z, 9);
+        Assert.Equal(-3.0, m.Body("pin2").Bounds.Min.Z, 9);
+        Assert.Equal(0.64 * 0.64, m.Pin("2").ContactArea, 9);
+        Assert.Equal(2.54 + 2.27, m.Pin("1").ContactBounds.Max.Y, 9);       // outward, 1.0 past the insulator
+        Assert.Equal(-2.54 - 2.27, m.Pin("3").ContactBounds.Min.Y, 9);
+    }
+
+    [Fact]
+    public void A_pick_and_place_cap_stands_over_the_posts()
+    {
+        // Harwin M20-877: the cap's top 6.90 above the insulator (4.13 up), the posts' tips 0.1 into its plate.
+        ComponentModel m = Checks.AssertClean(DocumentationExamples.PinHeaderCapped());
+        Checks.AssertFillsEnvelope(m);
+        Box3 cap = m.Body("cap").Bounds;
+        Assert.Equal(10.0, cap.Size.X, 9);
+        Assert.Equal(5.08, cap.Size.Y, 9);
+        Assert.Equal(4.13, cap.Min.Z, 9);
+        Assert.Equal(11.03, cap.Max.Z, 9);
+        Assert.Equal(11.03, m.Envelope.Bounds.Max.Z, 9);
+
+        // The stem and plate are holed for the four posts under them, up to the posts' tips.
+        double solid = (10.0 * 5.08 * 1.2) + (10.0 * 2.1 * (6.90 - 1.2));
+        double holes = 4 * 0.64 * 0.64 * 5.80;
+        Assert.Equal(solid - holes, m.Body("cap").MassProperties.Volume, 6);
+
+        // Without a stem the plate rests on the tips.
+        var plain = new PinHeader { PinsPerRow = 4, CapLength = 6.0, CapWidth = 5.08, CapHeight = 7.0 };
+        m = Checks.AssertClean(plain.Build(), export: false);
+        Assert.Equal(2.54 + 6.0, m.Body("cap").Bounds.Min.Z, 9);
+        Assert.Equal(6.0 * 5.08 * 1.0, m.Body("cap").MassProperties.Volume, 6);
     }
 }

@@ -714,4 +714,32 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel PinHeaderSmdRightAngle()
+    {
+        // example: PinHeaderSmdRightAngle
+        // A 2 × 5 surface-mount right-angle header (as Samtec TSM -DH): the posts level, the
+        // insulator on the board, each leg bent down onto a foot.
+        var header = new PinHeader
+        {
+            Mount = HeaderMount.SurfaceMount, Style = HeaderStyle.RightAngle, Rows = 2, PinsPerRow = 5,
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel PinHeaderMixed()
+    {
+        // example: PinHeaderMixed
+        // A 3 × 5 header (as Samtec TSM -TM): the outer rows surface mount, the middle row through-hole.
+        var header = new PinHeader
+        {
+            Rows = 3, PinsPerRow = 5,
+            RowMounts = [HeaderMount.SurfaceMount, HeaderMount.ThroughHole, HeaderMount.SurfaceMount],
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
 }
