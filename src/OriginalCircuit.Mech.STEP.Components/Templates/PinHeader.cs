@@ -132,20 +132,54 @@ public sealed record PinHeader : PackageTemplate
     /// <summary>The posts' plating (default the palette's gold).</summary>
     public Appearance? PinColour { get; init; }
 
+    /// <summary>
+    /// Each row's mount, first row first, in place of <see cref="Mount"/>: a mixed header with feet
+    /// on some rows and tails on others (Samtec -MT, TSM -TM). Only the outer rows of a header
+    /// with several may be surface mount.
+    /// </summary>
+    public IReadOnlyList<HeaderMount>? RowMounts { get; init; }
+
+    /// <summary>A pick-and-place cap's length along the rows (vertical headers; with <see cref="CapWidth"/> and <see cref="CapHeight"/>).</summary>
+    public Dim? CapLength { get; init; }
+
+    /// <summary>The cap's width across the rows.</summary>
+    public Dim? CapWidth { get; init; }
+
+    /// <summary>The cap's top above the insulator's top.</summary>
+    public Dim? CapHeight { get; init; }
+
+    /// <summary>The thickness of the cap's flat plate (default resting on the posts' tips; with a stem, 1.0).</summary>
+    public Dim? CapThickness { get; init; }
+
+    /// <summary>The width of a stem under the plate, across the rows, standing on the insulator (a T section; default none).</summary>
+    public Dim? CapStemWidth { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         string kind = Family;
         int rows = Rows, cols = PinsPerRow;
-        bool smt = Mount == HeaderMount.SurfaceMount, angled = Style == HeaderStyle.RightAngle;
+        bool angled = Style == HeaderStyle.RightAngle;
         if (rows < 1 || cols < 1)
         {
             throw new ArgumentException($"{kind}: give at least one row ({rows}) of at least one pin ({cols}).");
         }
 
-        if (smt && (angled || rows > 2))
+        if (RowMounts is not null && RowMounts.Count != rows)
         {
-            throw new ArgumentException($"{kind}: surface-mount headers are made vertical, in one or two rows.");
+            throw new ArgumentException($"{kind}: give a mount for each of the {rows} rows ({RowMounts.Count} given).");
         }
+
+        bool[] smtRow = [.. Enumerable.Range(0, rows).Select(r => (RowMounts?[r] ?? Mount) == HeaderMount.SurfaceMount)];
+        bool anySmt = smtRow.Any(x => x), anyTh = smtRow.Any(x => !x);
+        if (rows > 1 && smtRow.Skip(1).Take(rows - 2).Any(x => x))
+        {
+            throw new ArgumentException($"{kind}: only the outer rows can be surface mount, their feet running outward.");
+        }
+
+        // A surface-mount row's feet: +1 toward +Y, −1 toward −Y. One row of a vertical header
+        // alternates (pin 1's toward +Y); one row of a right-angle header runs away from the body.
+        // Of several rows the first runs toward +Y and the last toward −Y.
+        int FootDir(int r) => rows == 1 ? (angled ? -1 : 1) : (r == 0 ? 1 : -1);
 
         double pitch = ctx.Use("pitch", Pitch, 2.54, "0.1 in");
         double rowPitch = rows > 1 ? ctx.Use("row pitch", RowPitch, pitch, "the pitch") : pitch;
@@ -154,7 +188,8 @@ public sealed record PinHeader : PackageTemplate
         double length = ctx.Use("body length", BodyLength, ChipLed.Round2(cols * pitch), "one pitch per pin");
         double width = ctx.Use("body width", BodyWidth, ChipLed.Round2(rows * rowPitch), "one row pitch per row");
         double height = ctx.Use("body height", BodyHeight, 2.54, "typical insulator");
-        double standoff = ctx.Use("body standoff", BodyStandoff, smt ? s : 0, smt ? "on the feet" : "on the board");
+        bool onFeet = anySmt && !angled;
+        double standoff = ctx.Use("body standoff", BodyStandoff, onFeet ? s : 0, onFeet ? "on the feet" : "on the board");
         double mating = ctx.Use("mating length", MatingLength, 6.0, "typical mating post");
         double notch = ctx.Use("notch depth", NotchDepth, 0.25, "typical breakaway notch");
         if (!(s > 0) || !(s < pitch) || (rows > 1 && !(s < rowPitch)) || chamfer < 0 || !(chamfer < s / 2))
@@ -176,50 +211,63 @@ public sealed record PinHeader : PackageTemplate
         }
 
         double tail = 0, offset = 0, bend = 0, foot = 0;
-        if (smt)
+        if (!anyTh && TailLength is not null)
         {
-            if (TailLength is not null || TailOffset is not null || BendRadius is not null)
-            {
-                throw new ArgumentException($"{kind}: a surface-mount header has no tails or bends.");
-            }
-
-            if (standoff < s - 1e-9)
-            {
-                throw new ArgumentException($"{kind}: a surface-mount header's insulator ({standoff} up) must clear its feet ({s} thick).");
-            }
-
-            double edge = (width / 2) - (rows == 1 ? 0 : rowPitch / 2);
-            foot = ctx.Use("foot length", FootLength, ChipLed.Round2(edge + 1.0), "1.0 past the insulator");
-            if (!(foot > edge) || !(foot > s / 2))
-            {
-                throw new ArgumentException($"{kind}: the feet ({foot} from the posts' centres) must run out past the insulator ({edge:0.###}).");
-            }
+            throw new ArgumentException($"{kind}: a surface-mount header has no tails.");
         }
-        else
-        {
-            if (FootLength is not null)
-            {
-                throw new ArgumentException($"{kind}: a through-hole header has no feet.");
-            }
 
+        if (!anySmt && FootLength is not null)
+        {
+            throw new ArgumentException($"{kind}: a through-hole header has no feet.");
+        }
+
+        if (anyTh)
+        {
             tail = ctx.Use("tail length", TailLength, 3.0, "typical tail");
             if (!(tail > chamfer))
             {
                 throw new ArgumentException($"{kind}: the tails ({tail}) must run below the board past their chamfer ({chamfer}).");
             }
+        }
 
-            if (angled)
+        if (angled)
+        {
+            offset = ctx.Use("tail offset", TailOffset, 1.5, "typical right-angle header");
+
+            // A surface-mount row's leg comes down onto its foot: the bend must leave room above it.
+            double low = Enumerable.Range(0, rows).Where(r => smtRow[r]).Select(r => standoff + (width / 2) - ((((rows - 1) / 2.0) - r) * rowPitch)).DefaultIfEmpty(double.PositiveInfinity).Min();
+            bend = low - s < s
+                ? ctx.Use("bend radius", BendRadius, low - s, "turning down onto the feet")
+                : ctx.Use("bend radius", BendRadius, s, "the post's side");
+            if (!(bend > s / 2) || !(bend <= offset - (s / 2) + 1e-9) || (rows > 1 && !(bend < rowPitch - (s / 2))))
             {
-                offset = ctx.Use("tail offset", TailOffset, 1.5, "typical right-angle header");
-                bend = ctx.Use("bend radius", BendRadius, s, "the post's side");
-                if (!(bend > s / 2) || !(bend <= offset - (s / 2) + 1e-9) || (rows > 1 && !(bend < rowPitch - (s / 2))))
-                {
-                    throw new ArgumentException($"{kind}: the bends ({bend}) must be wider than half the post ({s / 2}), clear of the insulator ({offset} behind the tails) and of the next row.");
-                }
+                throw new ArgumentException($"{kind}: the bends ({bend}) must be wider than half the post ({s / 2}), clear of the insulator ({offset} behind the tails) and of the next row.");
             }
-            else if (TailOffset is not null || BendRadius is not null)
+        }
+        else if (TailOffset is not null || BendRadius is not null)
+        {
+            throw new ArgumentException($"{kind}: only a right-angle header has a tail offset or bend radius.");
+        }
+
+        if (anySmt)
+        {
+            // Vertical, the feet run out from under the insulator; right angle, from each leg.
+            double edge = (width / 2) - ((rows - 1) * rowPitch / 2);
+            foot = angled ? ctx.Use("foot length", FootLength, 1.0, "1.0 from the leg")
+                : ctx.Use("foot length", FootLength, ChipLed.Round2(edge + 1.0), "1.0 past the insulator");
+            if (!(foot > s / 2) || (!angled && !(foot > edge)))
             {
-                throw new ArgumentException($"{kind}: only a right-angle header has a tail offset or bend radius.");
+                throw new ArgumentException($"{kind}: the feet ({foot} from the posts' centres) must run out past the posts{(angled ? "" : $" and the insulator ({edge:0.###})")}.");
+            }
+
+            if (!angled && standoff < s - 1e-9)
+            {
+                throw new ArgumentException($"{kind}: a surface-mount header's insulator ({standoff} up) must clear its feet ({s} thick).");
+            }
+
+            if (angled && rows > 1 && smtRow[0] && standoff < s - 1e-9 && !(foot + (s / 2) <= offset + 1e-9))
+            {
+                throw new ArgumentException($"{kind}: the first row's feet ({foot}) run toward the body, and must stop short of it ({offset} behind the legs) or run under it raised on them.");
             }
         }
 
@@ -258,6 +306,10 @@ public sealed record PinHeader : PackageTemplate
             return outline;
         }
 
+        // A foot on the board under a post or leg at (0, yc), running out along dir.
+        Solid Foot(double yc, int dir) => Primitives.Box(
+            new Vec3(-s / 2, dir > 0 ? yc - (s / 2) : yc - foot, 0), new Vec3(s / 2, dir > 0 ? yc + foot : yc + (s / 2), s), name: "foot");
+
         var tip = EdgeTreatment.Chamfer(chamfer);
         Solid body;
         var rowPins = new Solid[rows];
@@ -268,7 +320,7 @@ public sealed record PinHeader : PackageTemplate
             body = Feature.Extrude(Insulator(0, Y), Workplane.XY.Offset(standoff), height, new ExtrudeOptions(Name: "body"));
             for (int r = 0; r < rows; r++)
             {
-                if (!smt)
+                if (!smtRow[r])
                 {
                     rowPins[r] = Feature.Extrude(Profile.Rect(s, s), Workplane.XY.Offset(-tail), tail + top + mating,
                         new ExtrudeOptions(StartEdges: chamfer > 0 ? tip : null, EndEdges: chamfer > 0 ? tip : null, Name: "pin"));
@@ -276,11 +328,9 @@ public sealed record PinHeader : PackageTemplate
                 }
 
                 // A post down to the foot, the foot running out from under it.
-                double dir = rows == 1 ? 1 : (r == 0 ? 1 : -1);
                 Solid post = Feature.Extrude(Profile.Rect(s, s), Workplane.XY.Offset(s), top + mating - s,
                     new ExtrudeOptions(EndEdges: chamfer > 0 ? tip : null, Name: "pin"));
-                double y0 = dir > 0 ? -s / 2 : -foot, y1 = dir > 0 ? foot : s / 2;
-                rowPins[r] = post.Union(Primitives.Box(new Vec3(-s / 2, y0, 0), new Vec3(s / 2, y1, s), name: "foot"));
+                rowPins[r] = post.Union(Foot(0, FootDir(r)));
             }
         }
         else
@@ -294,27 +344,103 @@ public sealed record PinHeader : PackageTemplate
             body = Feature.Extrude(Insulator(vCentre, Height), Workplane.XZ.Offset(-yFront), height, new ExtrudeOptions(Name: "body"));
             for (int r = 0; r < rows; r++)
             {
-                // From the mating tip back level, round the bend and down into the tail; built at x = 0.
-                double h = Height(r), yt = Y(r);
+                // From the mating tip back level, round the bend and down into the tail, or down
+                // to a foot on the board; built at x = 0.
+                double h = Height(r), yt = Y(r), down = smtRow[r] ? h - bend - s : h - bend + tail;
+                if (smtRow[r] && down < -1e-9)
+                {
+                    throw new ArgumentException($"{kind}: row {r + 1}'s bend ({bend}) must turn down above its foot ({h:0.###} up, the foot {s} thick): raise the body or tighten the bend.");
+                }
+
                 PlanarPath path = PlanarPath.Begin(Workplane.YZ, new Vec2(yFront + mating, h), new Vec2(-1, 0))
-                    .Line(yFront + mating - (yt + bend)).Arc(bend, Angle.Deg(90)).Line(h - bend + tail);
+                    .Line(yFront + mating - (yt + bend)).Arc(bend, Angle.Deg(90));
+                if (down > 1e-9)
+                {
+                    path = path.Line(down);
+                }
+
                 Solid pin = Feature.Sweep(Profile.Rect(s, s), path, "pin");
                 if (chamfer > 0)
                 {
-                    pin = ctx.Cosmetic("tip chamfer", pin,
-                        x => x.Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.StartCap)), chamfer, "tip chamfer")
-                              .Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.EndCap)), chamfer, "tip chamfer"));
+                    pin = smtRow[r]
+                        ? ctx.Cosmetic("tip chamfer", pin, x => x.Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.StartCap)), chamfer, "tip chamfer"))
+                        : ctx.Cosmetic("tip chamfer", pin,
+                            x => x.Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.StartCap)), chamfer, "tip chamfer")
+                                  .Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.EndCap)), chamfer, "tip chamfer"));
                 }
 
-                rowPins[r] = pin;
+                rowPins[r] = smtRow[r] ? pin.Union(Foot(yt, FootDir(r))) : pin;
                 top = Math.Max(top, h + (s / 2));
             }
         }
 
+        // The pick-and-place cap: a flat plate over the posts, on a stem or resting on their tips.
+        Solid? cap = null;
+        double capTop = 0, capHalfX = 0, capHalfY = 0;
+        if (CapLength is not null || CapWidth is not null || CapHeight is not null || CapThickness is not null || CapStemWidth is not null)
+        {
+            if (angled || CapLength is null || CapWidth is null || CapHeight is null)
+            {
+                throw new ArgumentException($"{kind}: a pick-and-place cap goes on a vertical header, with its length, width and height.");
+            }
+
+            double cl = ctx.Positive("cap length", CapLength.Value), cw = ctx.Positive("cap width", CapWidth.Value), ch = ctx.Positive("cap height", CapHeight.Value);
+            double tips = mating;
+            capTop = top + ch;
+            double? stem = CapStemWidth is Dim sw ? ctx.Positive("cap stem width", sw) : null;
+            double ct = stem is null
+                ? ctx.Use("cap thickness", CapThickness, ch - mating, "resting on the posts' tips")
+                : ctx.Use("cap thickness", CapThickness, 1.0, "typical cap plate");
+            if (!(ct > 0) || !(ct < ch) || !(ch > tips) || (stem is null && !(ch - ct <= tips + 1e-9)) || (stem is double st && !(st <= cw + 1e-9)))
+            {
+                throw new ArgumentException($"{kind}: the cap ({ch} up, {ct} thick) must stand above the posts' tips ({tips}) and rest on them or on a stem no wider than itself.");
+            }
+
+            Profile Holed(double w)
+            {
+                Profile outline = Profile.Rect(cl, w);
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        if (Math.Abs(X(c)) + (s / 2) < cl / 2 && Math.Abs(Y(r)) + (s / 2) < w / 2)
+                        {
+                            outline = outline.Subtract(Profile.Rect(s, s, new Vec2(X(c), Y(r))));
+                        }
+                    }
+                }
+
+                return outline;
+            }
+
+            // The plate, with the posts' ends in it where they reach it; the stem, holed for them.
+            double plateBottom = capTop - ct, tipZ = top + mating;
+            double holedTo = Math.Max(plateBottom, tipZ);
+            cap = Primitives.Box(new Vec3(-cl / 2, -cw / 2, holedTo), new Vec3(cl / 2, cw / 2, capTop), name: "cap");
+            if (holedTo > plateBottom + 1e-9)
+            {
+                cap = Feature.Extrude(Holed(cw), Workplane.XY.Offset(plateBottom), holedTo - plateBottom, new ExtrudeOptions(Name: "cap")).Union(cap);
+            }
+
+            if (stem is double stw)
+            {
+                cap = cap.Union(Feature.Extrude(Holed(stw), Workplane.XY.Offset(top), plateBottom - top, new ExtrudeOptions(Name: "cap stem")));
+            }
+
+            capHalfX = cl / 2;
+            capHalfY = cw / 2;
+        }
+
         // Number the places and put a pin in each.
+        string suffix = !anySmt ? "" : anyTh ? "-MIX" : "-SMD";
         string name = Name ?? string.Create(CultureInfo.InvariantCulture,
-            $"{kind}{rows}X{cols:00}P{Math.Round(pitch * 100):0}{(angled ? "R" : "V")}{(smt ? "-SMD" : "")}");
+            $"{kind}{rows}X{cols:00}P{Math.Round(pitch * 100):0}{(angled ? "R" : "V")}{suffix}");
         var part = new Part(name).Add("body", body, ctx.Palette.Epoxy);
+        if (cap is not null)
+        {
+            part = part.Add("cap", cap, ctx.Palette.Epoxy);
+        }
+
         var pins = new List<(int Number, Solid Solid, TerminalSpec Spec)>();
         Appearance plating = PinColour ?? ctx.Palette.Gold;
         for (int r = 0; r < rows; r++)
@@ -325,14 +451,14 @@ public sealed record PinHeader : PackageTemplate
                 string pin = number.ToString(CultureInfo.InvariantCulture);
                 double x = X(c), y = Y(r);
                 Solid solid = rowPins[r];
-                if (smt && rows == 1 && c % 2 == 1)
+                if (smtRow[r] && rows == 1 && !angled && c % 2 == 1)
                 {
                     solid = solid.Mirrored(Vec3.Zero, Vec3.UnitY);
                 }
 
                 // A right-angle pin is built at its row; the others at the origin.
                 solid = solid.Translated(new Vec3(x, angled ? 0 : y, 0));
-                IReadOnlyList<Vec2>? contact = smt ? null : [new(x - (s / 2), y - (s / 2)), new(x + (s / 2), y - (s / 2)), new(x + (s / 2), y + (s / 2)), new(x - (s / 2), y + (s / 2))];
+                IReadOnlyList<Vec2>? contact = smtRow[r] ? null : [new(x - (s / 2), y - (s / 2)), new(x + (s / 2), y - (s / 2)), new(x + (s / 2), y + (s / 2)), new(x - (s / 2), y + (s / 2))];
                 pins.Add((number, solid, new TerminalSpec(pin, $"pin{pin}", Contact: contact)));
             }
         }
@@ -344,21 +470,20 @@ public sealed record PinHeader : PackageTemplate
             terminals.Add(spec);
         }
 
-        double halfX = Math.Max(length, spanX) / 2;
+        double halfX = Math.Max(Math.Max(length, spanX) / 2, capHalfX);
         double yMin, yMax, zMax;
         if (angled)
         {
-            (yMin, yMax, zMax) = (Y(rows - 1) - (s / 2), yFront + mating, top);
+            yMin = Y(rows - 1) - (smtRow[rows - 1] && FootDir(rows - 1) < 0 ? foot : s / 2);
+            (yMax, zMax) = (yFront + mating, top);
         }
         else
         {
-            double halfY = Math.Max(width, spanY) / 2;
-            if (smt)
-            {
-                halfY = Math.Max(halfY, (rows == 1 ? 0 : rowPitch / 2) + foot);
-            }
-
-            (yMin, yMax, zMax) = (-halfY, halfY, top + mating);
+            double halfY = Math.Max(Math.Max(width, spanY) / 2, capHalfY);
+            double outer = (rows - 1) * rowPitch / 2;
+            yMax = smtRow[0] ? Math.Max(halfY, outer + foot) : halfY;
+            yMin = smtRow[rows - 1] ? -Math.Max(halfY, outer + foot) : -halfY;
+            zMax = Math.Max(top + mating, capTop);
         }
 
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, yMin, -tail), new Vec3(halfX, yMax, zMax))), terminals);
