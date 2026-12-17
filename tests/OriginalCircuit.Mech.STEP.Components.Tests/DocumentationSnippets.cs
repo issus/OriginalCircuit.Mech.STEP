@@ -701,4 +701,17 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel CommonModeChoke()
+    {
+        // example: CommonModeChoke
+        // A 2012 (0805) common-mode choke with a top plate; the terminals flush with the sides.
+        var choke = new FourTerminalChipCoil
+        {
+            L = 2.0, W = 1.2, H = 1.2, F = 0.45, TerminalWidth = 0.3, PlateThickness = 0.3,
+        };
+        ComponentModel model = choke.Build();
+        // end example
+        return model;
+    }
 }

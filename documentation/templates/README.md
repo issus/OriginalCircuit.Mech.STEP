@@ -21,6 +21,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Radial electrolytics](radial-capacitor.md) | `RadialCapacitor` | Through-hole radial electrolytics, standing or lying left or right of their holes |
 | [Wire-wound inductors](wire-wound-inductor.md) | `WireWoundInductor` | Shielded and unshielded (drum-core) power inductors |
 | [Wire-wound chip inductors](wire-wound-chip-inductor.md) | `WireWoundChipInductor` | RF chip coils: a ceramic former with flanges on the terminals, the winding round its barrel, an optional top coat |
+| [Four-terminal wound chips](four-terminal-chip-coil.md) | `FourTerminalChipCoil` | Wound baluns and common-mode chokes on a drum core, two terminals per flange (TDK ATB/ACM, Murata DLW, Bourns SRF) |
 | [Diodes](sod.md) | `Sod` | SOD-123/323/523, SOD-123F/323F, SMA/SMB/SMC |
 | [Dual-row packages](dual-row-packages.md) | `DualRowPackage` | The parameters and lead placement shared by the six templates below |
 | [SOIC](soic.md) | `Soic` | SOIC narrow (MS-012) and wide (MS-013), with or without an exposed pad |
