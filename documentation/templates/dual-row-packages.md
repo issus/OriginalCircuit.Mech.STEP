@@ -111,7 +111,8 @@ ComponentModel model = soic.Build();
 
 **Explicit leads.** `Leads` places every lead, in pin order, and overrides `PinsPerSide` and
 `Omit`. Each `LeadPlacement` gives a side (`PackageSide.Left` or `Right`), an offset along Y
-from the body's centre line, and optionally its own width.
+from the body's centre line, and optionally its own width. Flat leads can also take their own
+`StandOut` and `L` (see [unequal stand-outs](sot-flat-lead.md#unequal-stand-outs)).
 
 <!-- example: ExplicitLeads -->
 ```csharp
@@ -233,8 +234,10 @@ min(0.1, 0.05 × E1)), and moved in by any `Pin1Bevel`. It is printed in the pal
   offset, or lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without
   `Pin1Mark.Band`.
 - A top pad off the top's flat, overlapping another, or set in as deep as the leads.
+- A lead's own `StandOut` or `L` on gull-wing leads, or a negative stand-out.
 - A lead comb on gull-wing leads, joining fewer than two leads, leads on both sides, a lead that
-  does not exist, or running across a lead it does not join; reaching as far as the leads' tips;
+  does not exist, a lead with its own `StandOut` or `L`, or running across a lead it does not
+  join; reaching as far as the leads' tips;
   with a `SlotLength`, slots that end beyond the leads' inner ends or a comb running past them;
   without one, no `Length`; or running into the exposed pad.
 - E not larger than E1.

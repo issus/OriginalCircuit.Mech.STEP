@@ -271,6 +271,41 @@ public sealed class DualRowPackageTests
     }
 
     [Fact]
+    public void Flat_leads_can_stand_out_unequally_and_run_in_their_own_length()
+    {
+        // TO-277-style: anodes standing out 0.35 on the left, the cathode tab 0.25 on the right and 1.4 in.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.UnequalStandOuts());
+        Checks.AssertFillsEnvelope(m);
+        double h = 5.91 / 2;
+        Assert.Equal(-h - 0.35, m.Envelope.Bounds.Min.X, 9);
+        Assert.Equal(h + 0.25, m.Envelope.Bounds.Max.X, 9);
+        Assert.Equal(-h - 0.35, m.Body("pin1").Bounds.Min.X, 9);
+        Assert.Equal(-h + 0.5, m.Body("pin1").Bounds.Max.X, 9);
+        Assert.Equal(h + 0.25, m.Body("pin3").Bounds.Max.X, 9);
+        Assert.Equal(h - 1.4, m.Body("pin3").Bounds.Min.X, 9);
+        Assert.Equal(1.65 * 3.4, m.Pin("3").ContactArea, 9);
+        Assert.Equal(0.85 * 0.9, m.Pin("1").ContactArea, 9);
+
+        // A pad one piece with the cathode reaches to its tip, not past it.
+        var p = new SotFlatLead
+        {
+            Kind = "TO-277", D = 4.6, E1 = 5.91, E = 6.50, A = 1.1, LeadThickness = 0.25, L = 0.5, LeadWidth = 0.9,
+            Leads = [new(PackageSide.Left, 1.0) { StandOut = 0.35 }, new(PackageSide.Left, -1.0) { StandOut = 0.35 }, new(PackageSide.Right, 0, 3.4) { StandOut = 0.25, L = 1.4 }],
+        };
+        Checks.AssertClean((p with { Pads = [new FlatLeadPad(1.2, 0, 4.0, 3.4) { Joins = [3] }] }).Build(), export: false);
+        Assert.Throws<ArgumentException>(() => (p with { Pads = [new FlatLeadPad(1.25, 0, 4.0, 3.4) { Joins = [3] }] }).Build());
+
+        // Unset, every lead reaches E / 2 as before.
+        ComponentModel even = Checks.AssertClean((p with { Leads = [new(PackageSide.Left, 1.0), new(PackageSide.Left, -1.0), new(PackageSide.Right, 0, 3.4)] }).Build(), export: false);
+        Assert.Equal(3.25, even.Envelope.Bounds.Max.X, 9);
+        Assert.Equal(-3.25, even.Body("pin1").Bounds.Min.X, 9);
+
+        Assert.Throws<ArgumentException>(() => (p with { Leads = [new(PackageSide.Left, 1.0) { StandOut = -0.1 }, new(PackageSide.Right, 0)] }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Leads = [new(PackageSide.Left, 1.0) { StandOut = 0.3 }, new(PackageSide.Left, -1.0)], LeadCombs = [new LeadComb([1, 2], 0.1)] }).Build());
+        Assert.Throws<ArgumentException>(() => (Sot23.Standard(3) with { Leads = [new(PackageSide.Left, 0) { StandOut = 0.3 }, new(PackageSide.Right, 0)] }).Build());
+    }
+
+    [Fact]
     public void A_comb_joins_flat_leads_along_the_body_edge()
     {
         ComponentModel m = Checks.AssertClean(DocumentationExamples.Toll());

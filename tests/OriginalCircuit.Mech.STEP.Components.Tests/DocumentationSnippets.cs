@@ -776,4 +776,25 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel UnequalStandOuts()
+    {
+        // example: UnequalStandOuts
+        // A TO-277-style power diode (E1 5.91, E 6.50, as onsemi's CASE 340BQ): the two anodes stand
+        // out 0.35, the wide cathode tab 0.25 and runs 1.4 in under the body. Its other sizes are illustrative.
+        var diode = new SotFlatLead
+        {
+            Kind = "TO-277",
+            D = 4.6, E1 = 5.91, E = 6.50, A = 1.1, LeadThickness = 0.25, L = 0.5, LeadWidth = 0.9,
+            Leads =
+            [
+                new(PackageSide.Left, 1.0) { StandOut = 0.35 },
+                new(PackageSide.Left, -1.0) { StandOut = 0.35 },
+                new(PackageSide.Right, 0, 3.4) { StandOut = 0.25, L = 1.4 },
+            ],
+        };
+        ComponentModel model = diode.Build();
+        // end example
+        return model;
+    }
 }

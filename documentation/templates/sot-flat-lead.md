@@ -206,6 +206,30 @@ var smpc = new SotFlatLead
 ComponentModel model = smpc.Build();
 ```
 
-## Not yet inputtable
+## Unequal stand-outs
 
-- Every lead runs the same distance under the body.
+By default every lead's tip is at ±E/2 and every lead runs L in under the body. A lead placed
+with `Leads` can set its own: `StandOut`, how far its tip stands out from the body's side (its
+tip at E1/2 + `StandOut`), and `L`, how far it runs in under the body. The envelope reaches out to
+the furthest tip on each side, and a pad joined to a lead may reach out as far as that lead's tip.
+Combs join only leads of the package's own E and L.
+
+![A TO-277-style diode whose anodes and cathode tab stand out unequally](images/unequal-stand-outs.png)
+
+<!-- example: UnequalStandOuts -->
+```csharp
+// A TO-277-style power diode (E1 5.91, E 6.50, as onsemi's CASE 340BQ): the two anodes stand
+// out 0.35, the wide cathode tab 0.25 and runs 1.4 in under the body. Its other sizes are illustrative.
+var diode = new SotFlatLead
+{
+    Kind = "TO-277",
+    D = 4.6, E1 = 5.91, E = 6.50, A = 1.1, LeadThickness = 0.25, L = 0.5, LeadWidth = 0.9,
+    Leads =
+    [
+        new(PackageSide.Left, 1.0) { StandOut = 0.35 },
+        new(PackageSide.Left, -1.0) { StandOut = 0.35 },
+        new(PackageSide.Right, 0, 3.4) { StandOut = 0.25, L = 1.4 },
+    ],
+};
+ComponentModel model = diode.Build();
+```

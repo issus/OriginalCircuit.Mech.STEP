@@ -205,23 +205,49 @@ public abstract record DualRowPackage : PackageTemplate
         Profile outline = corner > 0 ? Profile.RoundedRect(e1, d, corner) : Profile.Rect(e1, d);
         Solid body = Shapes.Moulded(ctx, outline, a1, a, exit, draft, topRound, bottomRound);
 
-        // One lead per distinct width, built on the right at y = 0 and placed round the body.
-        var leadCache = new Dictionary<double, Solid>();
-        Solid Lead(double width)
+        // Each lead's inner end (a gull-wing's where it leaves the body) and tip, out from the
+        // centre: the package's L and E unless a flat lead gives its own L or stand-out.
+        var leadReach = new (double Inner, double Tip, bool Own)[places.Count];
+        for (int i = 0; i < places.Count; i++)
         {
-            if (!leadCache.TryGetValue(width, out Solid? lead))
+            LeadPlacement? placed = Leads is { Count: > 0 } ? Leads[i] : null;
+            if (placed?.StandOut is null && placed?.L is null)
+            {
+                leadReach[i] = (flat ? (e1 / 2) - Math.Min(l, e1 / 4) : e1 / 2, e / 2, false);
+                continue;
+            }
+
+            double standOut = placed.StandOut is Dim so ? ctx.Use($"stand-out (pin {i + 1})", so, 0, "") : (e - e1) / 2;
+            double li = placed.L is Dim gl ? ctx.Positive($"L (pin {i + 1})", gl) : l;
+            if (!flat || standOut < 0)
+            {
+                throw new ArgumentException($"{Family}: lead {i + 1}'s own stand-out or L applies to flat leads only, and stands out no less than 0 ({standOut}).");
+            }
+
+            leadReach[i] = ((e1 / 2) - Math.Min(li, e1 / 4), (e1 / 2) + standOut, true);
+        }
+
+        // One lead per distinct width and reach, built on the right at y = 0 and placed round the body.
+        var leadCache = new Dictionary<(double, double, double), Solid>();
+        Solid Lead(double width, double inner, double tip)
+        {
+            if (!leadCache.TryGetValue((width, inner, tip), out Solid? lead))
             {
                 lead = flat
-                    ? Shapes.FlatLead((e1 / 2) - Math.Min(l, e1 / 4), e / 2, c, width)
+                    ? Shapes.FlatLead(inner, tip, c, width)
                     : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width,
                         ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness"), l);
-                leadCache[width] = lead;
+                leadCache[(width, inner, tip)] = lead;
             }
 
             return lead;
         }
 
-        List<Solid> pins = [.. places.Select(p => Shapes.Place(Lead(p.Width), p.Side, p.Offset))];
+        List<Solid> pins = [.. places.Select((p, i) => Shapes.Place(Lead(p.Width, leadReach[i].Inner, leadReach[i].Tip), p.Side, p.Offset))];
+
+        // How far out the tips reach on each side: E / 2, or as far as that side's own stand-outs go.
+        double Side(PackageSide side) => Enumerable.Range(0, places.Count).Where(i => places[i].Side == side).Select(i => leadReach[i].Tip).DefaultIfEmpty(e / 2).Max();
+        double leftTip = Side(PackageSide.Left), rightTip = Side(PackageSide.Right);
         if (flat && a1 < c)
         {
             foreach (Solid pin in pins)
@@ -260,7 +286,6 @@ public abstract record DualRowPackage : PackageTemplate
                 throw new ArgumentException($"{Family}: the leads leave the body too low (exit {exit}) for an exposed pad under them.");
             }
 
-            double inner = flat ? (e1 / 2) - Math.Min(l, e1 / 4) : e1 / 2;
             var outlines = new List<Profile>();
             var cutBacks = new List<List<Solid>>();
             for (int k = 0; k < given.Count; k++)
@@ -295,7 +320,7 @@ public abstract record DualRowPackage : PackageTemplate
                 }
 
                 (Vec2 lo, Vec2 hi) = shape.Bounds;
-                if (lo.X < (-e / 2) - 1e-9 || hi.X > (e / 2) + 1e-9 || Profile.Boolean(shape, outline, ProfileBooleanOp.Intersect).Count == 0)
+                if (lo.X < -leftTip - 1e-9 || hi.X > rightTip + 1e-9 || Profile.Boolean(shape, outline, ProfileBooleanOp.Intersect).Count == 0)
                 {
                     throw new ArgumentException($"{which} must reach no further out than the lead tips (E {e}) and lie partly under the moulding.");
                 }
@@ -310,7 +335,7 @@ public abstract record DualRowPackage : PackageTemplate
                 for (int i = 0; i < places.Count; i++)
                 {
                     (PackageSide side, double offset, double width) = places[i];
-                    (double x0, double x1) = side == PackageSide.Right ? (inner, e / 2) : (-e / 2, -inner);
+                    (double x0, double x1) = side == PackageSide.Right ? (leadReach[i].Inner, leadReach[i].Tip) : (-leadReach[i].Tip, -leadReach[i].Inner);
                     Profile foot = Profile.Rect(x1 - x0, width, new Vec2((x0 + x1) / 2, offset));
                     bool touches = FlatNoLead.Touch(shape, foot);
                     if (!joins.Remove(i + 1))
@@ -399,6 +424,11 @@ public abstract record DualRowPackage : PackageTemplate
                 || comb.Pins.Select(n => places[n - 1].Side).Distinct().Count() != 1)
             {
                 throw new ArgumentException($"{Family}: comb {k} must join two or more different leads (1 to {places.Count}) on one side.");
+            }
+
+            if (comb.Pins.Any(n => leadReach[n - 1].Own))
+            {
+                throw new ArgumentException($"{Family}: comb {k} joins a lead with its own stand-out or L; combs join leads of the package's E and L.");
             }
 
             // Outside the body (the default): from the body's side out by Length, short of the tips.
@@ -549,7 +579,7 @@ public abstract record DualRowPackage : PackageTemplate
 
         double halfY = Math.Max(d / 2, places.Max(p => p.Side is PackageSide.Left or PackageSide.Right ? Math.Abs(p.Offset) + (p.Width / 2) : 0));
         halfY = padSolids.Aggregate(halfY, (y, ps) => Math.Max(y, Math.Max(ps.Bounds.Max.Y, -ps.Bounds.Min.Y)));
-        var envelope = new Envelope(new Box3(new Vec3(-e / 2, -halfY, 0), new Vec3(e / 2, halfY, a + proud)));
+        var envelope = new Envelope(new Box3(new Vec3(-Math.Max(leftTip, e1 / 2), -halfY, 0), new Vec3(Math.Max(rightTip, e1 / 2), halfY, a + proud)));
         return new PackageBuild(part, envelope, terminals);
     }
 

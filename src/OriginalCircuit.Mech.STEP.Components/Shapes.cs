@@ -74,7 +74,17 @@ public enum Pin1Mark
 /// <param name="Side">The side it leaves.</param>
 /// <param name="Offset">Its centre's coordinate along the side (Y on the left and right, X on the top and bottom).</param>
 /// <param name="Width">Its width, if it differs from the package's lead width.</param>
-public sealed record LeadPlacement(PackageSide Side, double Offset, Dim? Width = null);
+public sealed record LeadPlacement(PackageSide Side, double Offset, Dim? Width = null)
+{
+    /// <summary>
+    /// Flat leads: how far this lead's tip stands out from the body's side (default (E − E1) / 2,
+    /// its tip at E / 2). For leads that stand out unequally, as on TO-277.
+    /// </summary>
+    public Dim? StandOut { get; init; }
+
+    /// <summary>Flat leads: this lead's L, how far it runs in under the body (default the package's L).</summary>
+    public Dim? L { get; init; }
+}
 
 /// <summary>Shapes shared by the templates. Everything is built in the component frame.</summary>
 internal static class Shapes
