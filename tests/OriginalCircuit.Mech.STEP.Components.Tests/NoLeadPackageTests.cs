@@ -128,6 +128,45 @@ public sealed class NoLeadPackageTests
     }
 
     [Fact]
+    public void The_top_perimeter_and_a_lids_top_can_be_rounded()
+    {
+        static Box3 FlatAt(Solid body, double z) => body.Faces
+            .Where(f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Origin.Z - z) < 1e-9 && Math.Abs(Math.Abs(pl.Frame.Z.Z) - 1) < 1e-9)
+            .SelectMany(f => f.OuterLoop.Coedges.Select(c => c.StartVertex.Point)).Aggregate(Box3.Empty, (b, p) => b.Union(p));
+
+        // A 3 × 2 DFN rounded 0.1: the flat of the top shrinks by the round, the body's bounds do not.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.RoundedDfn());
+        Checks.AssertFillsEnvelope(m);
+        Solid body = m.Body("body");
+        Assert.Equal(2.0, body.Bounds.Size.X, 9);
+        Assert.Equal(0.85, body.Bounds.Max.Z, 9);
+        Assert.Equal(1.8, FlatAt(body, 0.85).Size.X, 6);
+        Assert.Equal(2.8, FlatAt(body, 0.85).Size.Y, 6);
+        Assert.Contains(body.Faces, f => f.Lineage?.Feature == "top round" && f.Surface is not PlaneGeom);
+
+        // Unset, the edges stay square and the model is as before.
+        FlatNoLead plain = FlatNoLead.Dfn(8, 3.0, 2.0, 0.5) with { A = 0.85 };
+        ComponentModel square = Checks.AssertClean(plain.Build(), export: false);
+        Assert.Equal(2.0, FlatAt(square.Body("body"), 0.85).Size.X, 6);
+        Assert.Equal(square.Body("body").Faces.Count, (plain with { TopRound = null, LidRound = null }).Build().Body("body").Faces.Count);
+
+        // A lidded body: the base's top perimeter rounded 0.04 (clear of the lid's 2.905 foot), the lid's 0.1.
+        FlatNoLead lidded = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with { A = 1.10, BaseHeight = 0.52, LidD = 2.70, LidE = 2.70, TopRound = 0.04, LidRound = 0.1 };
+        m = Checks.AssertClean(lidded.Build(), export: false);
+        body = m.Body("body");
+        // The top meets the 10°-drafted side at 100°, so the round sets back 0.1 / tan 50° from its edge.
+        Assert.Equal(2.70 - (2 * 0.1 / Math.Tan(50 * Math.PI / 180)), FlatAt(body, 1.10).Size.X, 6);
+        Assert.Contains(body.Faces, f => f.Lineage?.Feature == "lid round" && f.Surface is not PlaneGeom);
+        Assert.Contains(body.Faces, f => f.Lineage?.Feature == "top round" && f.Surface is not PlaneGeom);
+
+        Assert.Throws<ArgumentException>(() => (plain with { TopRound = 1.0 }).Build());                     // half the body
+        Assert.Throws<ArgumentException>(() => (plain with { TopRound = 0.7 }).Build());                     // into the lead frame
+        Assert.Throws<ArgumentException>(() => (plain with { LidRound = 0.1 }).Build());                     // no lid
+        Assert.Throws<ArgumentException>(() => (lidded with { LidRound = 0.6 }).Build());                    // the lid's height
+        Assert.Throws<ArgumentException>(() => (lidded with { TopRound = 0.1, LidD = 2.85 }).Build());       // the lid's foot on the round
+    }
+
+    [Fact]
     public void Wettable_flanks_step_cut_each_terminal_and_corner_terminals_are_chamfered()
     {
         // A QFN-56 8 × 8 (Skyworks SKY62101A): the row ends chamfered 0.17 at their inner corners.

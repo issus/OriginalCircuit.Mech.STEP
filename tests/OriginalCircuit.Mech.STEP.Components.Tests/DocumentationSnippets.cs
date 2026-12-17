@@ -766,4 +766,14 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel RoundedDfn()
+    {
+        // example: RoundedDfn
+        // An 8-lead 3 × 2 LFCSP (as ADI's ADL5350), its moulding's top perimeter rounded 0.1.
+        FlatNoLead dfn = FlatNoLead.Dfn(8, 3.0, 2.0, 0.5) with { A = 0.85, TopRound = 0.1 };
+        ComponentModel model = dfn.Build();
+        // end example
+        return model;
+    }
 }

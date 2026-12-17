@@ -62,6 +62,8 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `LidD` | | The lid's top length (Y) | Required with `BaseHeight` |
 | `LidE` | | The lid's top width (X) | Required with `BaseHeight` |
 | `LidDraft` | | The lid's side draft, in degrees | 10 |
+| `TopRound` | | A radius rounding the moulding's top perimeter; on a stepped body, the base's | None: square edges |
+| `LidRound` | | A stepped body: a radius rounding the lid's top perimeter | None: square edges |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
 
 ## Presets
@@ -201,6 +203,20 @@ FlatNoLead dfn = FlatNoLead.Dfn(8, 5.0, 6.0, 0.95) with
 ComponentModel model = dfn.Build();
 ```
 
+## Rounded edges
+
+`TopRound` rounds the moulding's top perimeter, as on many moulded LFCSPs. The pin-1 mark, a
+band and top pads stay on the flat inside the round. Left unset, the edges are square.
+
+![An 8-lead 3 × 2 LFCSP with its top perimeter rounded](images/rounded-dfn.png)
+
+<!-- example: RoundedDfn -->
+```csharp
+// An 8-lead 3 × 2 LFCSP (as ADI's ADL5350), its moulding's top perimeter rounded 0.1.
+FlatNoLead dfn = FlatNoLead.Dfn(8, 3.0, 2.0, 0.5) with { A = 0.85, TopRound = 0.1 };
+ComponentModel model = dfn.Build();
+```
+
 ## A stepped body
 
 Some packages, such as MACOM's AQFN, have a stepped body: a base of the full D × E up to
@@ -208,7 +224,8 @@ Some packages, such as MACOM's AQFN, have a stepped body: a base of the full D �
 centred, and its sides are drafted out by `LidDraft` down to the base, where its foot must lie
 within the base's edges. The lead frame is set into the base's underside as usual, and a
 terminal rise climbs the base's end faces, below its top. The pin-1 mark, a band and top pads
-go on the lid's top. Both blocks are the one `body`.
+go on the lid's top. Both blocks are the one `body`. `TopRound` rounds the base's top perimeter,
+and the lid's foot must stand on the flat inside it; `LidRound` rounds the lid's.
 
 ![A stepped 3 × 3 QFN-12: a base under a drafted lid](images/lidded-qfn.png)
 
@@ -527,7 +544,9 @@ ComponentModel model = son.Build();
   deep as a terminal is long, or a step height given without its depth.
 - A stepped body without both lid sizes, a base not above the lead frame or not below A, a lid
   whose foot runs past the base's edges, or a draft of 45° or more. A terminal rise reaching the
-  base's top.
+  base's top, or its top round.
+- A top round of half the body or more, reaching down into the lead frame, or leaving a lid's
+  foot on the round. A lid round without a lid, or of half the lid's top or its height or more.
 
 ## Not yet inputtable
 

@@ -245,6 +245,15 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>The lid's side draft in degrees, from its top outward down to the base (default 10).</summary>
     public Dim? LidDraft { get; init; }
 
+    /// <summary>
+    /// A radius rounding the moulding's top perimeter (default none: square edges). On a lidded
+    /// body it rounds the base's top perimeter; <see cref="LidRound"/> rounds the lid's.
+    /// </summary>
+    public Dim? TopRound { get; init; }
+
+    /// <summary>A radius rounding the lid's top perimeter, on a lidded body (default none: square edges).</summary>
+    public Dim? LidRound { get; init; }
+
     /// <summary>How far apart two separate pieces of lead frame must be, to count as apart.</summary>
     internal const double Apart = 1e-4;
 
@@ -281,6 +290,24 @@ public sealed record FlatNoLead : PackageTemplate
 
             (lx, ly) = (le / 2, ld / 2);
         }
+
+        // Rounds on the moulding's top perimeter (the base's, on a lidded body) and the lid's.
+        double topRound = TopRound is null ? 0 : ctx.Use("top round", TopRound, 0, "square edges");
+        double lidRound = LidRound is null ? 0 : ctx.Use("lid round", LidRound, 0, "square edges");
+        double lidGrow = (a - baseTop) * Math.Tan(lidDraft * Math.PI / 180);
+        if (topRound < 0 || !(topRound < Math.Min(hx, hy)) || !(topRound < baseTop - a3)
+            || (baseTop < a && !(lx + lidGrow <= hx - topRound + 1e-9 && ly + lidGrow <= hy - topRound + 1e-9)))
+        {
+            throw new ArgumentException($"{Kind}: the top round ({topRound}) must be under half the body ({e} × {d}), clear the lead frame (A3 {a3}) below the top ({baseTop}), and leave the lid's foot on the flat.");
+        }
+
+        if (lidRound < 0 || (lidRound > 0 && !(baseTop < a)) || !(lidRound < Math.Min(lx, ly)) || (baseTop < a && !(lidRound < a - baseTop)))
+        {
+            throw new ArgumentException($"{Kind}: a lid round ({lidRound}) needs a lid, and must be under half its top ({2 * lx} × {2 * ly}) and its height ({a - baseTop:0.###}).");
+        }
+
+        // The flat of the top that marks and top pads go on: the lid's, or the body's, less its round.
+        (double mx, double my) = baseTop < a ? (lx - lidRound, ly - lidRound) : (hx - topRound, hy - topRound);
 
         // The terminals, their outlines from above and the sides they run out to, in pin order.
         List<Solid> pins;
@@ -406,7 +433,7 @@ public sealed record FlatNoLead : PackageTemplate
         {
             double rise = ctx.Positive("terminal rise", terminalRise);
             double th = ctx.Use("terminal rise thickness", TerminalRiseThickness, 0.03, "typical plating");
-            if (!(rise > a3) || !(rise < baseTop) || WettableFlankDepth is not null)
+            if (!(rise > a3) || !(rise < baseTop - topRound) || WettableFlankDepth is not null)
             {
                 throw new ArgumentException($"{Kind}: a terminal rise ({rise}) must be above the lead frame (A3 {a3}) and below the top (A {a}), without wettable flanks.");
             }
@@ -472,11 +499,12 @@ public sealed record FlatNoLead : PackageTemplate
         // The sawn block, from the standoff up; the lead frame is set into its underside. A pad and
         // the terminals it joins are cut out together, so no faces of the cuts coincide.
         Solid body = Primitives.Box(new Vec3(-hx, -hy, a1), new Vec3(hx, hy, baseTop), name: "body");
+        body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Normal(Vec3.UnitZ)), topRound, "top round");
         if (baseTop < a)
         {
-            double grow = (a - baseTop) * Math.Tan(lidDraft * Math.PI / 180);
-            body = body.Union(Feature.Extrude(Profile.Rect(2 * (lx + grow), 2 * (ly + grow)), Workplane.XY.Offset(baseTop), a - baseTop,
-                new ExtrudeOptions(Draft: Angle.Deg(lidDraft), Name: "lid")));
+            Solid lid = Feature.Extrude(Profile.Rect(2 * (lx + lidGrow), 2 * (ly + lidGrow)), Workplane.XY.Offset(baseTop), a - baseTop,
+                new ExtrudeOptions(Draft: Angle.Deg(lidDraft), Name: "lid"));
+            body = body.Union(Shapes.Round(ctx, lid, Edges.Of(Faces.Of("lid").Role(FaceRole.EndCap)), lidRound, "lid round"));
         }
 
         List<Solid> padSolids = [];
@@ -523,10 +551,10 @@ public sealed record FlatNoLead : PackageTemplate
         if (mark == Pin1Mark.Band)
         {
             // Across the whole top (the lid's, on a lidded body) at the end over pin 1's terminal.
-            double length = exits[0] is PackageSide.Left or PackageSide.Right ? 2 * lx : 2 * ly;
+            double length = exits[0] is PackageSide.Left or PackageSide.Right ? 2 * mx : 2 * my;
             double width = ctx.Use("pin-1 band width", Pin1BandWidth, Math.Round(0.15 * length * 100) / 100, "15 % of the body's length");
             double offset = ctx.Use("pin-1 band offset", Pin1BandOffset, Math.Min(0.1, 0.05 * length), "just in from the end");
-            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Kind, exits[0], lx, ly, width, offset);
+            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Kind, exits[0], mx, my, width, offset);
             TopMetal.CheckClearOf(Kind, TopPads, min, max);
             body = Shapes.Band(ctx, body, a, min, max, ctx.Palette.Marking, "pin-1 band");
         }
@@ -537,9 +565,10 @@ public sealed record FlatNoLead : PackageTemplate
         else if (mark != Pin1Mark.None)
         {
             double top = 2 * Math.Min(lx, ly);
+            double edge = baseTop < a ? lidRound : topRound;
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.5, 0.15 * top), "proportional to the body");
             double inset = (dia / 2) + Math.Min(0.3, 0.08 * top);
-            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2(-lx + inset, ly - inset), dia, Math.Min(0.05, 0.1 * (baseTop < a ? a - baseTop : a)));
+            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2(-lx + edge + inset, ly - edge - inset), dia, Math.Min(0.05, 0.1 * (baseTop < a ? a - baseTop : a)));
         }
 
         (List<Solid> topPads, double proud) = (new List<Solid>(), 0.0);
@@ -553,7 +582,7 @@ public sealed record FlatNoLead : PackageTemplate
                 throw new ArgumentException($"{Kind}: the top pads must be set into the moulding by more than 0 and under half its thickness ({moulding / 2:0.###}), and stand no lower than its top.");
             }
 
-            (body, topPads) = TopMetal.Apply(Kind, body, givenTop, a, depth, proud, lx, ly);
+            (body, topPads) = TopMetal.Apply(Kind, body, givenTop, a, depth, proud, mx, my);
         }
         else if (TopPadThickness is not null || TopPadProtrusion is not null)
         {
