@@ -52,7 +52,7 @@ one.
 | `Terminals` | | The bumps and bars | Required |
 | `CoatingThickness` | | A coating on the die's backside | None |
 | `CoatingColour` | | The coating's colour | The palette's `Epoxy` |
-| `Pin1` | | An orientation mark on the top: `Pin1Mark.Dot`, `Dimple` or `None` | `None` |
+| `Pin1` | | An orientation mark on the top: `Pin1Mark.Dot`, `Square`, `Dimple` or `None` | `None` |
 | `Pin1Diameter` | | The mark's diameter | min(1.0, 10 % of the die's smaller side) |
 | `Pin1Terminal` | | The terminal the mark is at the corner nearest | The top-left corner |
 | `Name` | | The part name | `{Kind}{E×100}X{D×100}-{terminals}` |

@@ -45,7 +45,25 @@ nominal, and two-element arrays often run their terminations right to the corner
 | `TopLength` | L1 (B) | How far each termination reaches in from the edge along the top | `L` |
 | `CoatThickness` | | The thickness of the termination and overcoat layers | min(0.03, 0.1 A) |
 | `NotchRadius` | | Concave only: the radius of the half-round notch | 0.3 × `LeadWidth` |
+| `Pin1` | | A mark printed on the overcoat at pin 1's corner: `Pin1Mark.Dot` or `Square` | None |
+| `Pin1Size` | | The mark's diameter, or the square's side | min(0.3, 30 % of the overcoat's narrower side) |
+| `Pin1Colour` | | The mark's colour | The palette's `Marking` |
 | `Name` | | The part name | `{family}{e×100}P{D×100}X{E×100}X{A×100}-{pins}`, for example `RESCAV80P320X160X50-8` |
+
+## A pin-1 mark
+
+Some arrays print a mark at pin 1, such as Sunlord's square. `Pin1 = Pin1Mark.Square` (or
+`Dot`) prints one on the overcoat's top in the corner nearest pin 1 (−X, +Y), inset a little
+from the overcoat's edges. `Pin1Size` sets its side or diameter, and `Pin1Colour` its colour.
+
+![A four-element 0603 array with a square pin-1 mark](images/chip-array-marked.png)
+
+<!-- example: MarkedChipArray -->
+```csharp
+// A four-element 0603 convex array, a square printed at pin 1's corner of the overcoat.
+ChipArray array = ChipArray.Quad("0603") with { Pin1 = Pin1Mark.Square, Pin1Size = 0.3 };
+ComponentModel model = array.Build();
+```
 
 ## Presets
 

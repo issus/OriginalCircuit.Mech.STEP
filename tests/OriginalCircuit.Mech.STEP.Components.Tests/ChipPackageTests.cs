@@ -160,4 +160,31 @@ public sealed class ChipPackageTests
         Assert.Throws<ArgumentException>(() => (ok with { D = 1.40 }).Build());
         Assert.Throws<ArgumentException>(() => (ok with { Style = ChipArrayStyle.Concave, D = 1.60, NotchRadius = 0.08 }).Build());
     }
+
+    [Fact]
+    public void A_chip_array_can_print_a_pin_1_mark_on_its_overcoat()
+    {
+        // 0603 quad: the overcoat ±0.415 × ±1.565; a 0.3 square 0.05 in from its pin-1 corner.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.MarkedChipArray());
+        Face mark = Assert.Single(m.Body("overcoat").Faces, f => f.Lineage?.Feature == "pin1square" && f.Appearance == Palette.Default.Marking);
+        Vec3[] corners = [.. mark.OuterLoop.Coedges.Select(c => c.StartVertex.Point)];
+        Assert.Equal(-0.365, corners.Min(p => p.X), 9);
+        Assert.Equal(-0.065, corners.Max(p => p.X), 9);
+        Assert.Equal(1.215, corners.Min(p => p.Y), 9);
+        Assert.Equal(1.515, corners.Max(p => p.Y), 9);
+        Assert.All(corners, p => Assert.Equal(0.5, p.Z, 9));
+
+        // A dot in a given colour; no mark by default.
+        Appearance black = Appearance.FromHex("#101010", "black ink");
+        m = Checks.AssertClean((ChipArray.Quad("0603") with { Pin1 = Pin1Mark.Dot, Pin1Colour = black }).Build(), export: false);
+        Assert.Contains(m.Body("overcoat").Faces, f => f.Lineage?.Feature == "pin1dot" && f.Appearance == black);
+        m = Checks.AssertClean(ChipArray.Quad("0603").Build(), export: false);
+        Assert.DoesNotContain(m.Body("overcoat").Faces, f => f.Lineage?.Feature is "pin1dot" or "pin1square");
+
+        ChipArray p = ChipArray.Quad("0603");
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Dimple }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Band }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1Size = 0.3 }).Build());            // no mark
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Square, Pin1Size = 0.8 }).Build());
+    }
 }

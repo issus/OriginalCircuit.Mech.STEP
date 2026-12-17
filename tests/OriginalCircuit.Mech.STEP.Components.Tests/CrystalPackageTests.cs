@@ -201,6 +201,7 @@ public sealed class CrystalPackageTests
         Assert.Throws<ArgumentException>(() => (p with { PitchY = null }).Build());
         Assert.Throws<ArgumentException>(() => (p with { LidInset = 0.02 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Dimple }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Square }).Build());
         Assert.Throws<ArgumentException>(() => (p with { PinFunctions = ["OE"] }).Build());
         Assert.Throws<ArgumentException>(() => (p with { Castellations = [new(PackageSide.Top, 1.5, 0.4)] }).Build());
     }

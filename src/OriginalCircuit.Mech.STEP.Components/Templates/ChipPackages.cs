@@ -227,6 +227,15 @@ public sealed record ChipArray : PackageTemplate
     /// <summary>The radius of a concave termination's notch.</summary>
     public Dim? NotchRadius { get; init; }
 
+    /// <summary>A mark printed on the overcoat at pin 1's corner: <see cref="Pin1Mark.Dot"/> or <see cref="Pin1Mark.Square"/> (default none).</summary>
+    public Pin1Mark? Pin1 { get; init; }
+
+    /// <summary>The pin-1 mark's diameter, or a square's side (default min(0.3, 30 % of the overcoat's narrower side)).</summary>
+    public Dim? Pin1Size { get; init; }
+
+    /// <summary>The pin-1 mark's colour (default the palette's <see cref="Palette.Marking"/>).</summary>
+    public Appearance? Pin1Colour { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         if (PinsPerSide < 1)
@@ -318,6 +327,26 @@ public sealed record ChipArray : PackageTemplate
         double gap = Math.Min(0.05, 0.1 * lt), inner = half - lt, oy = hd - gap;
         Solid overcoat = Primitives.Box(new Vec3(-inner + gap, -oy, a - coat), new Vec3(inner - gap, oy, a), name: "overcoat");
         substrate = substrate.Subtract(overcoat);
+
+        // A printed pin-1 mark on the overcoat, in the corner nearest pin 1 (−X, +Y).
+        Pin1Mark mark = Pin1 ?? Pin1Mark.None;
+        if (mark is Pin1Mark.Dot or Pin1Mark.Square)
+        {
+            double ox = inner - gap, narrow = 2 * Math.Min(ox, oy);
+            double size = ctx.Use("pin-1 mark size", Pin1Size, Math.Min(0.3, 0.3 * narrow), "proportional to the overcoat");
+            double margin = Math.Min(0.05, 0.1 * narrow);
+            if (!(size > 0) || !(size + (2 * margin) <= narrow + 1e-9))
+            {
+                throw new ArgumentException($"{Family}: a pin-1 mark {size} across must fit the overcoat ({2 * ox:0.###} × {2 * oy:0.###}).");
+            }
+
+            Vec2 at = new(-ox + margin + (size / 2), oy - margin - (size / 2));
+            overcoat = Shapes.MarkPin1(ctx, overcoat, mark, a, at, size, 0, Pin1Colour);
+        }
+        else if (mark != Pin1Mark.None || Pin1Size is not null || Pin1Colour is not null)
+        {
+            throw new ArgumentException($"{Family}: a chip array's pin-1 mark is a printed dot or square, given with Pin1.");
+        }
 
         var terminals = new List<TerminalSpec>();
         string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Family}{Math.Round(pitch * 100):0}P{Math.Round(d * 100):0}X{Math.Round(e * 100):0}X{Math.Round(a * 100):0}-{2 * n}");

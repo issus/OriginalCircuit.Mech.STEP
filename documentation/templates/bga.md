@@ -83,7 +83,7 @@ and is copper-coloured.
 | `PillarCapDiameter` | | Pillars: the solder cap's diameter | b |
 | `SubstrateThickness` | | The laminate's thickness (not at wafer level) | 0.35 × A2 (0.10 to 0.56) moulded; 0.45 × A2 (0.30 to 1.60) flip chip |
 | `CornerChamfer` | | A chamfer on the body's A1 corner in plan, the index seen from above and below. It must clear ball A1. | None |
-| `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot`, near the A1 corner of the top | `Dot`; `None` on a bare die |
+| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Square`, near the A1 corner of the top | `Dot`; `None` on a bare die |
 | `Pin1Diameter` | | Diameter of the A1 mark | min(1.0, 0.1 × the top's smaller side) |
 | `Kind` | | The family name | See [Family and name](#family-and-name) |
 | `Name` | | The part name | `{family}-{balls}`, for example `VFBGA-169` |

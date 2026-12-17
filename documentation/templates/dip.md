@@ -52,7 +52,7 @@ the leads across X, D (or the outermost shoulder, if longer) along Y, and from t
 | `BottomRound` | | Radius rounding the body's bottom perimeter | Half the top round |
 | `NotchDiameter` | | Diameter of the half-round notch in the top at the pin-1 end; 0 for none | min(1.6, 0.25 E1) |
 | `NotchDepth` | | Depth of the notch below the top | min(0.5, a quarter of the body above the parting line) |
-| `Pin1` | | `Pin1Mark.None`, `Dimple` or `Dot`, by pin 1 on the top | `Pin1Mark.None` |
+| `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Square`, by pin 1 on the top | `Pin1Mark.None` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(1.0, 0.2 × min(E1, D)) |
 | `Kind` | | The family name used in the default name | `"PDIP"` |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-{eA in mil}MIL` when eA is not 300 mil |

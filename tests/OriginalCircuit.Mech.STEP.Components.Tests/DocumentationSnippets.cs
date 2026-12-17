@@ -756,4 +756,14 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel MarkedChipArray()
+    {
+        // example: MarkedChipArray
+        // A four-element 0603 convex array, a square printed at pin 1's corner of the overcoat.
+        ChipArray array = ChipArray.Quad("0603") with { Pin1 = Pin1Mark.Square, Pin1Size = 0.3 };
+        ComponentModel model = array.Build();
+        // end example
+        return model;
+    }
 }
