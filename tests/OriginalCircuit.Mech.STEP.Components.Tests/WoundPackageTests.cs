@@ -139,6 +139,32 @@ public sealed class WoundPackageTests
     }
 
     [Fact]
+    public void The_holder_posts_can_be_rounded()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.RoundedHolderElectrolytic());
+        Checks.AssertFillsEnvelope(m);
+        Solid seat = m.Body("seat plate");
+
+        // Each of the four posts: its vertical outer corners (one at a square corner, two either
+        // side of the plate's chamfer) rounded 0.6, three times the top's outer edges' 0.2.
+        Face[] corners = [.. seat.Faces.Where(f => f.Lineage?.Feature == "holder corner round")];
+        Assert.Equal(2 + 2 + 1 + 1, corners.Length);
+        Assert.All(corners, f => Assert.Equal(0.6, Assert.IsType<CylinderGeom>(f.Surface).Radius, 9));
+        Assert.Contains(seat.Faces, f => f.Lineage?.Feature == "holder round" && f.Surface is not PlaneGeom);
+        Assert.Equal(0.4 * 10.2, seat.Bounds.Max.Z, 9);
+
+        // Unset, the posts stay square and the part is as before.
+        AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with { AntiVibration = true };
+        Solid square = p.Build().Body("seat plate");
+        Assert.DoesNotContain(square.Faces, f => f.Lineage?.Feature is "holder round" or "holder corner round");
+        Assert.Equal(square.Faces.Count, (p with { HolderRound = null }).Build().Body("seat plate").Faces.Count);
+
+        Assert.Throws<ArgumentException>(() => (p with { HolderRound = 0.4 }).Build());          // the posts' wall beside the can
+        Assert.Throws<ArgumentException>(() => (p with { HolderRound = -0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (AluminiumElectrolytic.Can(10, 10.2) with { HolderRound = 0.2 }).Build()); // no holder
+    }
+
+    [Fact]
     public void Anti_vibration_parts_that_do_not_fit_are_refused()
     {
         AluminiumElectrolytic p = AluminiumElectrolytic.Can(10, 10.2) with { AntiVibration = true };

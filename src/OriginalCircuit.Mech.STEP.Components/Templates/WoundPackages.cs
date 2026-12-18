@@ -91,6 +91,13 @@ public sealed record AluminiumElectrolytic : PackageTemplate
     /// <summary>Anti-vibration: the height of the holder's corner posts above the seating plane (default 0.4H).</summary>
     public Dim? HolderHeight { get; init; }
 
+    /// <summary>
+    /// Anti-vibration: a radius rounding the outer edges of the holder posts' tops (default none:
+    /// square edges). The posts' vertical outer corners are rounded at three times it, so the top's
+    /// round runs on round them.
+    /// </summary>
+    public Dim? HolderRound { get; init; }
+
     /// <summary>Anti-vibration: each dummy terminal's width across the terminals (Y; Panasonic T; default 0.13A).</summary>
     public Dim? DummyWidth { get; init; }
 
@@ -136,6 +143,11 @@ public sealed record AluminiumElectrolytic : PackageTemplate
         seat = seat.Subtract(pin1).Subtract(pin2);
         var terminals = new List<TerminalSpec> { new("1", "pin1", "+"), new("2", "pin2", "-") };
         var dummies = new List<(string Name, Solid Solid)>();
+        if (!AntiVibration && HolderRound is not null)
+        {
+            throw new ArgumentException("CAPAE: a holder round needs the anti-vibration holder.");
+        }
+
         if (AntiVibration)
         {
             // The holder: the plate's outline carried up to the posts' tops, less the can and a
@@ -152,9 +164,29 @@ public sealed record AluminiumElectrolytic : PackageTemplate
                 .Subtract(Feature.Extrude(Profile.Circle(r0), Workplane.XY.Offset(plate - 0.1), holder - plate + 0.2, new ExtrudeOptions(Name: "can")));
             Solid slots = Primitives.Box(new Vec3(-sx - 1, -slot / 2, plate - 0.1), new Vec3(sx + 1, slot / 2, holder + 0.1), "slot")
                 .Union(Primitives.Box(new Vec3(-slot / 2, -sy - 1, plate - 0.1), new Vec3(slot / 2, sy + 1, holder + 0.1), "slot"));
+            // Rounds on each post: its vertical outer corners first, at three times the radius, then
+            // its top's outer edges, running on round the corner rounds. Round a corner of radius R,
+            // the top's round sweeps a torus whose centre circle is R − r from the corner's axis; it
+            // must stay more than r out (R > 2r), or the torus closes on itself.
+            double holderRound = HolderRound is null ? 0 : ctx.Use("holder round", HolderRound, 0, "square edges");
+            double cornerRound = 3 * holderRound, side = Math.Min(sx, sy) - (slot / 2) - chamfer;
+            if (holderRound < 0 || !(holderRound < Math.Min(thinnest, holder - plate)) || (holderRound > 0 && !(cornerRound < Math.Min(chamfer, side))))
+            {
+                throw new ArgumentException($"CAPAE: the holder round ({holderRound}) must be under the posts' thinnest wall ({thinnest:0.###}) and their height above the plate ({holder - plate:0.###}), and three times it under the plate's chamfer ({chamfer:0.###}) and the posts' outer sides ({side:0.###}).");
+            }
+
+            FaceQuery outer = Faces.Of("holder").Role(FaceRole.Side);
             foreach (Solid post in Booleans.Subtract(ring, slots))
             {
-                seat = seat.Union(post);
+                Solid shaped = post;
+                if (holderRound > 0)
+                {
+                    shaped = Shapes.Round(ctx, shaped, Edges.Between(outer, outer), cornerRound, "holder corner round");
+                    shaped = Shapes.Round(ctx, shaped, Edges.Between(Faces.Of("holder").Role(FaceRole.EndCap),
+                        Faces.All.Where(f => (f.Lineage?.Feature == "holder" && f.Lineage.Role == FaceRole.Side) || f.Lineage?.Feature == "holder corner round", "outer sides")), holderRound, "holder round");
+                }
+
+                seat = seat.Union(shaped);
             }
 
             // The dummy terminals: one each side of each terminal, flush in the plate's underside.

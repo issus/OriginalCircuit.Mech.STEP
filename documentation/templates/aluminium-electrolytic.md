@@ -44,6 +44,7 @@ the largest of C, A and D along X, the larger of A and D along Y, and H in heigh
 | `TopMarkInset` | | The distance of the polarity mark's chord from the can's axis: the mark is the segment of the top beyond it | 0.1 × the radius |
 | `AntiVibration` | | The anti-vibration (vibration-proof) form: holder and dummy terminals | `false` |
 | `HolderHeight` | | Anti-vibration: height of the holder's corner posts above the seating plane | 0.4 H |
+| `HolderRound` | | Anti-vibration: a radius rounding the outer edges of the posts' tops; their vertical outer corners are rounded at three times it | None: square edges |
 | `DummyWidth` | T (Panasonic) | Anti-vibration: each dummy terminal's width across the terminals (Y) | 0.13 A, or to fill `DummySpan` |
 | `DummyLength` | R (Panasonic) | Anti-vibration: each dummy terminal's length along the terminals (X) | 0.07 B, at least 0.5 |
 | `DummySpan` | J (KEMET) | Anti-vibration: across the two dummies beside a terminal, outer edge to outer edge | W + 0.3 + 2 `DummyWidth` |
@@ -127,6 +128,21 @@ AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with
 ComponentModel model = can.Build();
 ```
 
+Moulded holders often have soft edges, as on Nichicon's UCM -AV and Knowles' AFK. `HolderRound`
+rounds the outer edges of each post's top. The posts' vertical outer corners are rounded at
+three times that radius, so the top's round can run on round them: a round following a rounded
+corner needs the corner more than twice its radius. Left unset, the holder's edges are square.
+
+![An anti-vibration can whose holder posts are rounded](images/electrolytic-rounded-holder.png)
+
+<!-- example: RoundedHolderElectrolytic -->
+```csharp
+// A 10 × 10.2 anti-vibration can (as Nichicon UCM -AV), its holder posts' outer corners and
+// top edges rounded 0.2 (the corners 0.6).
+AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with { AntiVibration = true, HolderRound = 0.2 };
+ComponentModel model = can.Build();
+```
+
 ## Colours
 
 The can is `Aluminium` and the plate `SeatPlate`. The vent and the polarity mark are printed in
@@ -143,6 +159,9 @@ palette's `PolarityMark`.
 - Anti-vibration: a holder no higher than the plate, or reaching the can's top round; a can too
   big to leave room for the posts; dummy terminals that reach the terminals, pass the plate's edges,
   or cut into its chamfers.
+- A holder round on a part without the holder, negative, as large as the posts' thinnest wall
+  beside the can or their height above the plate, or whose corner rounds (three times it) are as
+  large as the plate's chamfer or the posts' outer sides.
 
 ## Not yet inputtable
 

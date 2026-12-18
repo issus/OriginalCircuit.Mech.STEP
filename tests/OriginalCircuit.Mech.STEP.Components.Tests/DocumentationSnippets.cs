@@ -797,4 +797,15 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel RoundedHolderElectrolytic()
+    {
+        // example: RoundedHolderElectrolytic
+        // A 10 × 10.2 anti-vibration can (as Nichicon UCM -AV), its holder posts' outer corners and
+        // top edges rounded 0.2 (the corners 0.6).
+        AluminiumElectrolytic can = AluminiumElectrolytic.Can(10, 10.2) with { AntiVibration = true, HolderRound = 0.2 };
+        ComponentModel model = can.Build();
+        // end example
+        return model;
+    }
 }
