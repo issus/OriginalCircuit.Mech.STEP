@@ -808,4 +808,20 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel NumberedByPlace()
+    {
+        // example: NumberedByPlace
+        // An SO-16 with places 11 to 14 empty (as Broadcom's ASSR-601J): the twelve leads keep their
+        // places' numbers, 1 to 10, 15 and 16, and pin 15 is wider.
+        Soic so = Soic.Wide(16) with
+        {
+            Omit = [11, 12, 13, 14],
+            NumberByPlace = true,
+            PinWidths = new Dictionary<int, Dim> { [15] = 0.60 },
+        };
+        ComponentModel model = so.Build();
+        // end example
+        return model;
+    }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using OriginalCircuit.Mech.STEP.Geometry;
 using OriginalCircuit.Mech.STEP.Modeling;
 
@@ -303,6 +304,44 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => (p with { Leads = [new(PackageSide.Left, 1.0) { StandOut = -0.1 }, new(PackageSide.Right, 0)] }).Build());
         Assert.Throws<ArgumentException>(() => (p with { Leads = [new(PackageSide.Left, 1.0) { StandOut = 0.3 }, new(PackageSide.Left, -1.0)], LeadCombs = [new LeadComb([1, 2], 0.1)] }).Build());
         Assert.Throws<ArgumentException>(() => (Sot23.Standard(3) with { Leads = [new(PackageSide.Left, 0) { StandOut = 0.3 }, new(PackageSide.Right, 0)] }).Build());
+    }
+
+    [Fact]
+    public void Leads_can_keep_their_place_numbers_when_places_are_omitted()
+    {
+        // SO-16 without places 11–14: pins 1–10, 15 and 16, each where its place is.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.NumberedByPlace());
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "15", "16"], m.Terminals.Select(t => t.Name));
+        Assert.Equal("pin15", m.Pin("15").Body);
+        Checks.AssertPinAt(m, "15", null, 3.175, 1e-9);
+        Checks.AssertPinAt(m, "16", null, 4.445, 1e-9);
+        Checks.AssertPinAt(m, "10", null, -3.175, 1e-9);
+        Assert.Equal(0.60, m.Body("pin15").Bounds.Size.Y, 9);                       // PinWidths by place
+
+        // By default the leads that remain are numbered in order, and pin widths go by those numbers.
+        Soic so = Soic.Wide(16) with { Omit = [11, 12, 13, 14] };
+        ComponentModel inOrder = Checks.AssertClean(so.Build(), export: false);
+        Assert.Equal(Enumerable.Range(1, 12).Select(n => n.ToString(CultureInfo.InvariantCulture)), inOrder.Terminals.Select(t => t.Name));
+        Checks.AssertPinAt(inOrder, "11", null, 3.175, 1e-9);
+        Assert.Equal(so.Build().ToStep().ToText(), (so with { NumberByPlace = false }).Build().ToStep().ToText());
+
+        // An exposed pad joined to a lead, and a comb, name it by its place: SOT-563 without place 2.
+        SotFlatLead sot = SotFlatLead.Sot563() with
+        {
+            Omit = [2], NumberByPlace = true,
+            D2 = 0.3, E2 = 0.65, PadX = 0.125, PadY = -0.3, PadJoins = [4],
+        };
+        m = Checks.AssertClean(sot.Build(), export: false);
+        Assert.Equal(["1", "3", "4", "5", "6", "7"], m.Terminals.Select(t => t.Name));   // the pad after the last place
+        Assert.Equal("pad", m.Pin("7").Body);
+        Assert.Throws<ArgumentException>(() => (sot with { PadJoins = [3] }).Build());       // lead 3 is the left one now
+        Assert.Throws<ArgumentException>(() => (sot with { PadJoins = [2] }).Build());       // no lead 2
+
+        m = Checks.AssertClean((SotFlatLead.Sot563() with { Omit = [2], NumberByPlace = true, LeadCombs = [new LeadComb([4, 5, 6], 0.1)] }).Build(), export: false);
+        Assert.Contains(m.Part.Bodies, b => b.Name == "comb 4-5");
+        Assert.Contains(m.Part.Bodies, b => b.Name == "comb 5-6");
+
+        Assert.Throws<ArgumentException>(() => (SotFlatLead.Sot723() with { NumberByPlace = true }).Build());   // Leads are numbered in order
     }
 
     [Fact]

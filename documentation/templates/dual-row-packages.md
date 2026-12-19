@@ -46,6 +46,7 @@ height.
 | `PinsPerSide` | | Lead places on each side | Required unless `Leads` is given |
 | `Omit` | | Places left empty (see below) | None |
 | `PinWidths` | | Lead widths that differ from `LeadWidth`, by pin number | None |
+| `NumberByPlace` | | Leads keep their places' numbers when places are omitted (not with `Leads`) | `false`: numbered in order |
 | `Leads` | | Every lead placed explicitly (see below) | None |
 | `Form` | | `LeadForm.GullWing` or `Flat`. J-bend leads are not supported here. | Per template |
 | `Draft` | | Draft of the body's sides, degrees, both ways from the parting line | Per template |
@@ -99,8 +100,28 @@ Sot23 sot = Sot23.Standard(6) with { Name = "SOT-23-4", Omit = [2, 5] };
 ComponentModel model = sot.Build();
 ```
 
+**Numbering by place.** Some drawings keep the place numbers where places are empty: Broadcom's
+ASSR-601J is an SO-16 with twelve leads, pins 1 to 10, 15 and 16. Set `NumberByPlace` and each lead
+takes its place's number. Pin 1 stays at place 1; if place 1 is empty, the first filled place leads.
+Everything that names leads by number then uses these numbers: `PinWidths`, `PadJoins` and a pad's
+`Joins`, and `LeadCombs`. An exposed pad's terminal follows the highest pin number. Leads placed
+with `Leads` are always numbered in order, so `NumberByPlace` is refused with them.
+
+<!-- example: NumberedByPlace -->
+```csharp
+// An SO-16 with places 11 to 14 empty (as Broadcom's ASSR-601J): the twelve leads keep their
+// places' numbers, 1 to 10, 15 and 16, and pin 15 is wider.
+Soic so = Soic.Wide(16) with
+{
+    Omit = [11, 12, 13, 14],
+    NumberByPlace = true,
+    PinWidths = new Dictionary<int, Dim> { [15] = 0.60 },
+};
+ComponentModel model = so.Build();
+```
+
 **Wider leads.** `PinWidths` gives a different width to particular pins, by pin number (after
-omission).
+omission, or by place with `NumberByPlace`).
 
 <!-- example: WiderPins -->
 ```csharp

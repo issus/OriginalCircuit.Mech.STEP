@@ -54,8 +54,16 @@ public abstract record DualRowPackage : PackageTemplate
     /// </summary>
     public IReadOnlyList<int>? Omit { get; init; }
 
-    /// <summary>Lead widths that differ from <see cref="LeadWidth"/>, by pin number (after omission).</summary>
+    /// <summary>Lead widths that differ from <see cref="LeadWidth"/>, by pin number (after omission, or by place with <see cref="NumberByPlace"/>).</summary>
     public IReadOnlyDictionary<int, Dim>? PinWidths { get; init; }
+
+    /// <summary>
+    /// Whether the leads keep their places' numbers when places are <see cref="Omit"/>ted (default
+    /// false): an SO-16 without places 11–14 has pins 1–10, 15 and 16. False numbers the leads that
+    /// remain 1, 2, 3, … in order. Pin widths, pad joins and combs name leads by the same numbers.
+    /// Not with <see cref="Leads"/>, whose leads are numbered in order.
+    /// </summary>
+    public bool? NumberByPlace { get; init; }
 
     /// <summary>Every lead's place, in pin order; overrides <see cref="PinsPerSide"/> and <see cref="Omit"/>.</summary>
     public IReadOnlyList<LeadPlacement>? Leads { get; init; }
@@ -205,6 +213,14 @@ public abstract record DualRowPackage : PackageTemplate
         Profile outline = corner > 0 ? Profile.RoundedRect(e1, d, corner) : Profile.Rect(e1, d);
         Solid body = Shapes.Moulded(ctx, outline, a1, a, exit, draft, topRound, bottomRound);
 
+        // Each lead's pin number, and the lead (its index) each number names.
+        int[] numbers = LeadNumbers(places.Count);
+        var leadOf = new Dictionary<int, int>();
+        for (int i = 0; i < numbers.Length; i++)
+        {
+            leadOf[numbers[i]] = i;
+        }
+
         // Each lead's inner end (a gull-wing's where it leaves the body) and tip, out from the
         // centre: the package's L and E unless a flat lead gives its own L or stand-out.
         var leadReach = new (double Inner, double Tip, bool Own)[places.Count];
@@ -338,16 +354,16 @@ public abstract record DualRowPackage : PackageTemplate
                     (double x0, double x1) = side == PackageSide.Right ? (leadReach[i].Inner, leadReach[i].Tip) : (-leadReach[i].Tip, -leadReach[i].Inner);
                     Profile foot = Profile.Rect(x1 - x0, width, new Vec2((x0 + x1) / 2, offset));
                     bool touches = FlatNoLead.Touch(shape, foot);
-                    if (!joins.Remove(i + 1))
+                    if (!joins.Remove(numbers[i]))
                     {
                         if (touches)
                         {
-                            throw new ArgumentException($"{which} overlaps or touches lead {i + 1}{(flat ? $"; list it in {(single ? "PadJoins" : "Joins")} if they are one piece" : "")}.");
+                            throw new ArgumentException($"{which} overlaps or touches lead {numbers[i]}{(flat ? $"; list it in {(single ? "PadJoins" : "Joins")} if they are one piece" : "")}.");
                         }
                     }
                     else if (!touches)
                     {
-                        throw new ArgumentException($"{which} joins lead {i + 1} but does not reach it.");
+                        throw new ArgumentException($"{which} joins lead {numbers[i]} but does not reach it.");
                     }
                     else if (Profile.Boolean(shape, foot, ProfileBooleanOp.Intersect).Count > 0)
                     {
@@ -357,7 +373,7 @@ public abstract record DualRowPackage : PackageTemplate
 
                 if (joins.Count > 0)
                 {
-                    throw new ArgumentException($"{which} joins lead {joins.Min()}, but the leads are numbered 1 to {places.Count}.");
+                    throw new ArgumentException($"{which} joins lead {joins.Min()}, but there is no lead {joins.Min()}.");
                 }
 
                 outlines.Add(shape);
@@ -420,13 +436,13 @@ public abstract record DualRowPackage : PackageTemplate
                 throw new ArgumentException($"{Family}: only flat leads can be joined by a comb.");
             }
 
-            if (comb.Pins is not { Count: >= 2 } || comb.Pins.Any(n => n < 1 || n > places.Count) || comb.Pins.Distinct().Count() != comb.Pins.Count
-                || comb.Pins.Select(n => places[n - 1].Side).Distinct().Count() != 1)
+            if (comb.Pins is not { Count: >= 2 } || comb.Pins.Any(n => !leadOf.ContainsKey(n)) || comb.Pins.Distinct().Count() != comb.Pins.Count
+                || comb.Pins.Select(n => places[leadOf[n]].Side).Distinct().Count() != 1)
             {
-                throw new ArgumentException($"{Family}: comb {k} must join two or more different leads (1 to {places.Count}) on one side.");
+                throw new ArgumentException($"{Family}: comb {k} must join two or more different leads ({string.Join(", ", numbers)}) on one side.");
             }
 
-            if (comb.Pins.Any(n => leadReach[n - 1].Own))
+            if (comb.Pins.Any(n => leadReach[leadOf[n]].Own))
             {
                 throw new ArgumentException($"{Family}: comb {k} joins a lead with its own stand-out or L; combs join leads of the package's E and L.");
             }
@@ -459,22 +475,22 @@ public abstract record DualRowPackage : PackageTemplate
                 (outer, inward) = ((e1 / 2) + reach, reach);
             }
 
-            PackageSide side = places[comb.Pins[0] - 1].Side;
-            double y0 = comb.Pins.Min(n => places[n - 1].Offset - (places[n - 1].Width / 2)), y1 = comb.Pins.Max(n => places[n - 1].Offset + (places[n - 1].Width / 2));
+            PackageSide side = places[leadOf[comb.Pins[0]]].Side;
+            double y0 = comb.Pins.Min(n => places[leadOf[n]].Offset - (places[leadOf[n]].Width / 2)), y1 = comb.Pins.Max(n => places[leadOf[n]].Offset + (places[leadOf[n]].Width / 2));
             for (int i = 0; i < places.Count; i++)
             {
-                if (!comb.Pins.Contains(i + 1) && places[i].Side == side && places[i].Offset + (places[i].Width / 2) > y0 && places[i].Offset - (places[i].Width / 2) < y1)
+                if (!comb.Pins.Contains(numbers[i]) && places[i].Side == side && places[i].Offset + (places[i].Width / 2) > y0 && places[i].Offset - (places[i].Width / 2) < y1)
                 {
-                    throw new ArgumentException($"{Family}: comb {k} would run across lead {i + 1}, which it does not join.");
+                    throw new ArgumentException($"{Family}: comb {k} would run across lead {numbers[i]}, which it does not join.");
                 }
             }
 
             (double x0, double x1) = side == PackageSide.Right ? (outer - inward, outer) : (-outer, -outer + inward);
-            List<int> order = [.. comb.Pins.OrderByDescending(n => places[n - 1].Offset)];
+            List<int> order = [.. comb.Pins.OrderByDescending(n => places[leadOf[n]].Offset)];
             for (int g = 0; g + 1 < order.Count; g++)
             {
                 (int upper, int lower) = (order[g], order[g + 1]);
-                double top = places[upper - 1].Offset - (places[upper - 1].Width / 2), bottom = places[lower - 1].Offset + (places[lower - 1].Width / 2);
+                double top = places[leadOf[upper]].Offset - (places[leadOf[upper]].Width / 2), bottom = places[leadOf[lower]].Offset + (places[leadOf[lower]].Width / 2);
                 if (top - bottom > 1e-9)
                 {
                     Solid piece = Primitives.Box(new Vec3(x0, bottom, 0), new Vec3(x1, top, c), name: "comb");
@@ -563,7 +579,14 @@ public abstract record DualRowPackage : PackageTemplate
 
         var terminals = new List<TerminalSpec>();
         string name = Name ?? DefaultName(pins.Count) + (padSolids.Count == 0 ? "" : "-EP");
-        Part part = Shapes.AddPins(new Part(name).Add("body", body, ctx.Palette.Epoxy), pins, ctx.Palette.Tin, terminals);
+        Part part = new Part(name).Add("body", body, ctx.Palette.Epoxy);
+        for (int i = 0; i < pins.Count; i++)
+        {
+            string pin = numbers[i].ToString(CultureInfo.InvariantCulture);
+            part = part.Add($"pin{pin}", pins[i], ctx.Palette.Tin);
+            terminals.Add(new TerminalSpec(pin, $"pin{pin}"));
+        }
+
         part = TopMetal.Add(part, topPads, ctx.Palette.Tin);
         foreach ((string combName, Solid combSolid) in combs)
         {
@@ -574,7 +597,7 @@ public abstract record DualRowPackage : PackageTemplate
         {
             string padName = padSolids.Count == 1 ? "pad" : string.Create(CultureInfo.InvariantCulture, $"pad {k + 1}");
             part = part.Add(padName, padSolids[k], ctx.Palette.Tin);
-            terminals.Add(new TerminalSpec((pins.Count + k + 1).ToString(CultureInfo.InvariantCulture), padName, "pad", Seated: padSeated));
+            terminals.Add(new TerminalSpec((numbers.Max() + k + 1).ToString(CultureInfo.InvariantCulture), padName, "pad", Seated: padSeated));
         }
 
         double halfY = Math.Max(d / 2, places.Max(p => p.Side is PackageSide.Left or PackageSide.Right ? Math.Abs(p.Offset) + (p.Width / 2) : 0));
@@ -611,12 +634,29 @@ public abstract record DualRowPackage : PackageTemplate
                 continue;
             }
 
-            pin++;
+            pin = NumberByPlace == true ? place : pin + 1;
             double width = PinWidths is not null && PinWidths.TryGetValue(pin, out Dim w) ? ctx.Positive($"b (pin {pin})", w) : b;
             places.Add((side, offset, width));
         }
 
         return places;
+    }
+
+    /// <summary>Each lead's pin number, in lead order: its place's with <see cref="NumberByPlace"/>, else 1, 2, 3, ….</summary>
+    private int[] LeadNumbers(int count)
+    {
+        if (NumberByPlace != true)
+        {
+            return [.. Enumerable.Range(1, count)];
+        }
+
+        if (Leads is { Count: > 0 })
+        {
+            throw new ArgumentException($"{Family}: NumberByPlace numbers places left by Omit; leads placed with Leads are numbered in order.");
+        }
+
+        HashSet<int> omit = [.. Omit ?? []];
+        return [.. Enumerable.Range(1, 2 * PinsPerSide).Where(place => !omit.Contains(place))];
     }
 }
 
