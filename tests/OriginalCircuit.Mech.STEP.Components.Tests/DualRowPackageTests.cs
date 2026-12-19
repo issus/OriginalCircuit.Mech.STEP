@@ -307,6 +307,36 @@ public sealed class DualRowPackageTests
     }
 
     [Fact]
+    public void Rounded_corners_must_outlast_the_draft()
+    {
+        // A PowerDI5-like flat-lead body, 10° draft from the parting line at c/2: the sides come in
+        // (1.1 − 0.1) × tan 10° = 0.176 at the top, so the corners must be rounded more than that.
+        SotFlatLead p = new()
+        {
+            Kind = "FLAT-LEAD",
+            Leads = [new(PackageSide.Left, 0.92), new(PackageSide.Left, -0.92), new(PackageSide.Right, 0, 1.78)],
+            D = 3.97, E1 = 5.07, E = 6.51, A = 1.10, Draft = 10,
+            Pitch = 1.84, LeadWidth = 0.89, LeadThickness = 0.2, L = 0.28,
+        };
+        double inset = (1.1 - 0.1) * Math.Tan(10 * Math.PI / 180);
+        ArgumentException e = Assert.Throws<ArgumentException>(() => (p with { CornerRadius = 0.15 }).Build());
+        Assert.Contains("more than 0.176", e.Message);
+        Assert.Throws<ArgumentException>(() => (p with { CornerRadius = inset }).Build());
+
+        // Above it the body builds clean, the default top round kept to a third of the corners'
+        // radius at the top (or left out when that is too small to show).
+        ComponentModel m = Checks.AssertClean((p with { CornerRadius = 0.3 }).Build(), export: false);
+        Assert.Equal((0.3 - inset) / 3, m.Report.Dimensions.Single(x => x.Name == "top round").Used, 9);
+        m = Checks.AssertClean((p with { CornerRadius = 0.19 }).Build(), export: false);
+        Assert.Equal(0, m.Report.Dimensions.Single(x => x.Name == "top round").Used);
+        Assert.DoesNotContain(m.Body("body").Faces, f => f.Lineage?.Feature == "top round");
+        Checks.AssertClean((Soic.Narrow(8) with { CornerRadius = 0.3 }).Build(), export: false);
+
+        // Square corners are unaffected.
+        Assert.Equal(0.1, Checks.AssertClean(p.Build(), export: false).Report.Dimensions.Single(x => x.Name == "top round").Used, 12);
+    }
+
+    [Fact]
     public void Leads_can_keep_their_place_numbers_when_places_are_omitted()
     {
         // SO-16 without places 11–14: pins 1–10, 15 and 16, each where its place is.

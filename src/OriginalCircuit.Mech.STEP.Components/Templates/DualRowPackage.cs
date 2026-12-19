@@ -213,8 +213,34 @@ public abstract record DualRowPackage : PackageTemplate
         double draft = ctx.Use("draft", Draft, DefaultDraft, "typical mould draft", DimensionUnit.Degree);
         double exit = flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + (0.4 * (a - a1)), "parting line 40 % up the body");
         double roundLimit = 0.05 * Math.Min(Math.Min(e1, d), 2 * (a - a1));
-        double topRound = ctx.Use("top round", TopRound, Math.Min(0.1, roundLimit), "proportional to the body");
-        double bottomRound = ctx.Use("bottom round", BottomRound, flat ? 0 : topRound / 2, flat ? "flat leads: square underside" : "half the top round");
+
+        // Rounded corners are drafted with the sides: each level's outline is the parting line's
+        // taken in by the draft, so a corner's radius shrinks by that inset going away from the
+        // parting line. It must stay above it at the top and the bottom, as the outline cannot
+        // turn sharp part way up. The default top and bottom rounds then stay under a third of
+        // the corners' radius there, the most a round can run on round a corner.
+        double tan = Math.Tan(draft * Math.PI / 180);
+        double insetTop = Math.Max(0, a - exit) * tan, insetBottom = Math.Max(0, exit - a1) * tan;
+        double cornerGiven = CornerRadius?.At(ctx.Options.Variant) ?? 0;
+        double topDefault = Math.Min(0.1, roundLimit), bottomDefault = flat ? 0 : topDefault / 2;
+        if (cornerGiven > 0)
+        {
+            double least = Math.Max(insetTop, insetBottom);
+            if (!(cornerGiven > least + 1e-3))
+            {
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"{Family}: the corner radius ({cornerGiven}) must be more than {least:0.###}, which the {draft}° draft takes the sides in at the {(insetTop >= insetBottom ? "top" : "bottom")}; or 0 for square corners."));
+            }
+
+            // A round under 0.01 would not show: the edges are left square.
+            topDefault = Math.Min(topDefault, (cornerGiven - insetTop) / 3);
+            bottomDefault = Math.Min(bottomDefault, (cornerGiven - insetBottom) / 3);
+            topDefault = topDefault < 0.01 ? 0 : topDefault;
+            bottomDefault = bottomDefault < 0.01 ? 0 : bottomDefault;
+        }
+
+        double topRound = ctx.Use("top round", TopRound, topDefault, cornerGiven > 0 ? "proportional to the body, a third of the corners' radius at the top at most" : "proportional to the body");
+        double bottomRound = ctx.Use("bottom round", BottomRound, bottomDefault, flat ? "flat leads: square underside" : "half the top round");
         double corner = ctx.Use("corner radius", CornerRadius, 0, "square corners");
 
         Profile outline = corner > 0 ? Profile.RoundedRect(e1, d, corner) : Profile.Rect(e1, d);

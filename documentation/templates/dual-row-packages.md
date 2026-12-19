@@ -51,9 +51,9 @@ height.
 | `Form` | | `LeadForm.GullWing` or `Flat`. J-bend leads are not supported here. | Per template |
 | `Draft` | | Draft of the body's sides, degrees, both ways from the parting line | Per template |
 | `ExitHeight` | | Height of the parting line, where gull-wing leads leave the body (their centre line). Ignored for flat leads. | A1 + 0.4 (A − A1) |
-| `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(E1, D, 2 (A − A1))) |
+| `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(E1, D, 2 (A − A1))); with rounded corners, at most a third of their radius at the top, and 0 if that is under 0.01 |
 | `BottomRound` | | Radius rounding the body's bottom perimeter | Gull-wing half the top round; flat 0 |
-| `CornerRadius` | | Radius of the body's corners seen from above | 0 (square) |
+| `CornerRadius` | | Radius of the body's corners seen from above, at the parting line. The draft takes it in with the sides, so it must be more than the draft's inset at the top and bottom. | 0 (square) |
 | `BendRadius` | | Gull-wing bend radius, to the lead's centre line | max(c, 0.1) |
 | `D2` | D2 | Exposed pad length (Y), given together with `E2` | No pad |
 | `E2` | E2 | Exposed pad width (X) | No pad |
@@ -252,6 +252,7 @@ min(0.1, 0.05 × E1)), and moved in by any `Pin1Bevel`. It is printed in the pal
 
 ## What the build rejects
 
+- A `CornerRadius` no more than the draft takes the sides in at the top or bottom, (A − parting line) × tan(draft) or (parting line − A1) × tan(draft): the corners would turn sharp part way up, which the drafted outline cannot do. The message gives the least radius.
 - A `Pin1At` nearer the top's edges than the corner mark, over a top pad, or with a band or no mark.
 - A pin-1 band that reaches past the middle of the top's flat, has no width, has a negative
   offset, or lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without
