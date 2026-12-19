@@ -824,4 +824,18 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel RoundMicroX()
+    {
+        // example: RoundMicroX
+        // A round Micro-X body 2.0 across, its four leads 0.5 wide and 5.0 over the tips.
+        var part = new MicroX
+        {
+            BodyShape = MicroXBody.Round,
+            BodyAcross = 2.0, A = 1.2, LeadSpan = 5.0, LeadWidth = 0.5, LeadThickness = 0.1,
+        };
+        ComponentModel model = part.Build();
+        // end example
+        return model;
+    }
 }

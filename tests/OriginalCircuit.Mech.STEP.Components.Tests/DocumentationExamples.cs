@@ -1,3 +1,5 @@
+using OriginalCircuit.Mech.STEP.Modeling;
+
 namespace OriginalCircuit.Mech.STEP.Components.Tests;
 
 /// <summary>
@@ -2166,6 +2168,33 @@ internal static class DocumentationExamples
             Pin1Diameter = 0.70,
         };
         ComponentModel model = soic.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel MicroXAmplifier()
+    {
+        // example: MicroXAmplifier
+        // Qorvo (RFMD) NBB-300: an octagonal ceramic body 1.78 across the flats, 5.08 over the
+        // leads, the RF leads (1 and 3) 0.51 wide and the ground leads 1.02; a dark lid on a white base.
+        var amp = new MicroX
+        {
+            Name = "NBB-300",
+            BodyShape = MicroXBody.Octagon,
+            BodyAcross = 1.78,
+            A = 1.40,
+            LeadSpan = 5.08,
+            LeadSpanY = 5.08,
+            LeadWidth = 1.02,
+            PinWidths = new Dictionary<int, Dim> { [1] = 0.51, [3] = 0.51 },
+            LeadThickness = 0.13,
+            LeadReach = 0.60,
+            Pin1Chamfer = 0.20,
+            LidHeight = 0.65,
+            BodyColour = Appearance.FromHex("#F1EFE8", "white ceramic"),
+            LidColour = Appearance.FromHex("#242424", "black lid"),
+        };
+        ComponentModel model = amp.Build();
         // end example
         return model;
     }

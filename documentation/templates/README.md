@@ -41,6 +41,7 @@ each manufacturer's drawing in full, as the examples here do.
 | [Ball grid arrays](bga.md) | `Bga` | FBGA, PBGA, flip-chip BGA (lidded or bare die), WLCSP, on balls or copper pillars |
 | [Bumped bare dies](bumped-die.md) | `BumpedDie` | Bare flip-chip dies (EPC eGaN) on round bumps and stadium solder bars placed one by one |
 | [Crystals and oscillators](crystal.md) | `CrystalPackage` | Ceramic SMD crystals and oscillators, 2016 to 7050, two or four pads |
+| [Micro-X](micro-x.md) | `MicroX` | Micro-X ceramic RF packages (Qorvo NBB-300): an octagonal or round body, four flat leads in a cross |
 | [Top-emitting LEDs](plcc-led.md) | `PlccLed` | EMC LEDs on flat pads (2835, 3030) and PLCC LEDs on J-leads (3528, 5050) |
 | [DO-218 power diodes](do218.md) | `Do218` | DO-218AB and DO-218AC rectifiers and TVS diodes: heat sink underneath, J-bend lead, cathode band |
 | [MELF parts](melf.md) | `Melf` | MELF, MiniMELF (SOD-80) and MicroMELF diodes and resistors: glass or plastic body, end caps, cathode band |
