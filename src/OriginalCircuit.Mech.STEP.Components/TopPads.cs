@@ -29,7 +29,7 @@ internal static class TopMetal
         {
             if (p.X - (p.Width / 2) < max.X && p.X + (p.Width / 2) > min.X && p.Y - (p.Length / 2) < max.Y && p.Y + (p.Length / 2) > min.Y)
             {
-                throw new ArgumentException($"{family}: top pad {i + 1} would cover the pin-1 band.");
+                throw new ArgumentException($"{family}: top pad {i + 1} would cover the pin-1 mark.");
             }
         }
     }

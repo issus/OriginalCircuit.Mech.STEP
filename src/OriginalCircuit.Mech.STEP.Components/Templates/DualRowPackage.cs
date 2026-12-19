@@ -139,6 +139,13 @@ public abstract record DualRowPackage : PackageTemplate
     public Dim? Pin1Diameter { get; init; }
 
     /// <summary>
+    /// The centre of a dot, dimple or square pin-1 mark on the top, from the body's centre in the
+    /// top view (default in the corner over pin 1). It must keep as far in from the top's edges as
+    /// the corner mark does.
+    /// </summary>
+    public Vec2? Pin1At { get; init; }
+
+    /// <summary>
     /// The width of a <see cref="Pin1Mark.Band"/> across the axis of pin 1's side (default 15 % of
     /// the body's length along it, E1 or D).
     /// </summary>
@@ -549,13 +556,24 @@ public abstract record DualRowPackage : PackageTemplate
         {
             throw new ArgumentException($"{Family}: a pin-1 band width or offset is given, but pin 1 is not marked with a band.");
         }
+
+        if (mark is Pin1Mark.None or Pin1Mark.Band)
+        {
+            _ = Shapes.Pin1Centre(Family, mark, Pin1At, default, default);
+        }
         else if (mark != Pin1Mark.None)
         {
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.8, 0.3 * Math.Min(e1, d)), "proportional to the body");
             double inset = dia / 2 + Math.Max(topRound, 0.1 * dia) + (Math.Max(0, a - exit) * Math.Tan(draft * Math.PI / 180)) + 0.05;
 
             // Moved in across the top by the bevel, to stay on the flat.
-            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2((-e1 / 2) + inset + bevel, (d / 2) - inset), dia, Math.Min(0.05, 0.25 * (a - exit)));
+            Vec2 at = Shapes.Pin1Centre(Family, mark, Pin1At, new Vec2((-e1 / 2) + inset + bevel, (-d / 2) + inset), new Vec2((e1 / 2) - inset, (d / 2) - inset));
+            if (Pin1At is not null)
+            {
+                TopMetal.CheckClearOf(Family, TopPads, at - new Vec2(dia / 2, dia / 2), at + new Vec2(dia / 2, dia / 2));
+            }
+
+            body = Shapes.MarkPin1(ctx, body, mark, a, at, dia, Math.Min(0.05, 0.25 * (a - exit)));
         }
 
         // Exposed metal on the top: on its flat, inside the drafted sides and the round.

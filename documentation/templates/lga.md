@@ -43,6 +43,7 @@ D runs along Y and E along X. The envelope is E × D × A, centred.
 | `Pitch` | e | Land pitch (grid and perimeter) | Required for a grid or perimeter |
 | `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Square` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.6, 0.12 × min(E, D)) |
+| `Pin1At` | | The centre of a dot, dimple or square pin-1 mark on the top, from the body's centre (top view), e.g. `new Vec2(-1.7, 0)`. It must keep as far in from the top's edges as the corner mark does. | In the corner over pin 1 |
 | `Name` | | The part name | `LGA-{lands}`, not counting a central pad |
 | **Grid** | | | |
 | `Rows`, `Columns` | | Grid size | Both required for a grid |
@@ -61,6 +62,34 @@ D runs along Y and E along X. The envelope is E × D × A, centred.
 
 The template uses the explicit list if `Lands` is given, else the grid if `Rows` or `Columns`
 is given, else the perimeter.
+
+## Moving the pin-1 mark
+
+The pin-1 mark sits in the corner over pin 1 by default. Some makers place it elsewhere, such as
+the middle of a short side on TTM's Xinger couplers. `Pin1At` gives its centre, in the top view
+from the body's centre. The mark must stay as far in from the top's edges as the corner mark
+does: half its diameter plus min(0.4, 0.08 × min(E, D)).
+
+![An LGA marked in the middle of its left side](images/lga-mid-side-mark.png)
+
+<!-- example: MidSideMarkLga -->
+```csharp
+// A 4.0 × 2.0 LGA whose pin-1 dot sits in the middle of its left (short) side, as on a
+// Xinger coupler, rather than in the corner.
+var lga = new Lga
+{
+    E = 4.0, D = 2.0, A = 0.9,
+    Lands =
+    [
+        new LgaLand("1", -1.4, 0.6, 0.5, 0.5),
+        new LgaLand("2", -1.4, -0.6, 0.5, 0.5),
+        new LgaLand("3", 1.4, -0.6, 0.5, 0.5),
+        new LgaLand("4", 1.4, 0.6, 0.5, 0.5),
+    ],
+    Pin1At = new Vec2(-1.7, 0),
+};
+ComponentModel model = lga.Build();
+```
 
 ## Full parameter set: grid
 
@@ -148,6 +177,7 @@ ComponentModel model = lga.Build();
   left and right, along Y when there are lands on the top and bottom, and the body otherwise.
 - A land outside the body, or two lands with the same name.
 - A substrate leaving no room for the cap under A.
+- A `Pin1At` nearer the top's edges than the corner mark, or with `Pin1 = Pin1Mark.None`.
 
 ## Not yet inputtable
 

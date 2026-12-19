@@ -50,6 +50,7 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `WettableFlankHeight` | | How high the step reaches, up from the terminal's underside | A3 / 2 |
 | `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot`, `Square` or `Band` | `Dot` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.5, 0.15 × min(E, D)) |
+| `Pin1At` | | The centre of a dot, dimple or square pin-1 mark on the top (the lid's, if lidded), from the body's centre (top view). It must keep as far in from the top's flat edges as the corner mark does, and clear of top pads. | In the corner over pin 1 |
 | `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × the body's length that way (E for a left or right end, D for a top or bottom end) |
 | `Pin1BandOffset` | | With `Pin1Mark.Band`: the gap from pin 1's end of the body to the band's near edge (0 for right at the end) | min(0.1, 0.05 × the body's length that way) |
 | `TerminalRise` | | How far each terminal's metal climbs its outer end face from the underside, as plating up a laminate's end | None |
@@ -512,6 +513,7 @@ ComponentModel model = son.Build();
 
 ## What the build rejects
 
+- A `Pin1At` nearer the top's edges than the corner mark, over a top pad, or with a band or no mark.
 - No edge terminals (`Terminals = []`) and no exposed pads, or with a terminal rise, wettable
   flanks or a pin-1 band, which all go by the terminals.
 - A pin-1 band that reaches past the middle of the top, has no width, has a negative offset, or

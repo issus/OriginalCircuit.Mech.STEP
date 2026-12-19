@@ -489,4 +489,45 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (p with { TerminalRise = 0.3 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { ND = 2 }).Build());
     }
+
+    /// <summary>The centre of the pin-1 dot's outline on <paramref name="body"/>.</summary>
+    internal static Vec2 DotCentre(Solid body)
+    {
+        // The dot's outline is the only circle on the top (it may be split into arcs).
+        Vec3[] origins = [.. body.Edges.Select(e => e.Curve).OfType<CircleGeom>()
+            .Where(c => Math.Abs(c.Frame.Origin.Z - body.Bounds.Max.Z) < 1e-9).Select(c => c.Frame.Origin)];
+        Assert.NotEmpty(origins);
+        Assert.All(origins, o => Assert.True(o.ApproximatelyEquals(origins[0], 1e-9)));
+        return new Vec2(origins[0].X, origins[0].Y);
+    }
+
+    [Fact]
+    public void The_pin_1_mark_can_be_placed_anywhere_on_the_top()
+    {
+        // LGA: in the middle of the left side, 0.28 in (the default dot 0.24 across, 0.16 from the edge).
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.MidSideMarkLga());
+        Assert.True(DotCentre(m.Body("body")).ApproximatelyEquals(new Vec2(-1.7, 0), 1e-9));
+        var lga = new Lga { E = 4.0, D = 2.0, A = 0.9, Lands = [new LgaLand("1", -1.4, 0.6, 0.5, 0.5)] };
+        Assert.True(DotCentre(lga.Build().Body("body")).ApproximatelyEquals(new Vec2(-1.72, 0.72), 1e-9));   // the corner, unset
+        Assert.True(DotCentre((lga with { Pin1At = new Vec2(-1.72, 0.72) }).Build().Body("body")).ApproximatelyEquals(new Vec2(-1.72, 0.72), 1e-9));
+        Assert.True(DotCentre((lga with { Pin1At = new Vec2(1.72, -0.72) }).Build().Body("body")).ApproximatelyEquals(new Vec2(1.72, -0.72), 1e-9));
+        Assert.Throws<ArgumentException>(() => (lga with { Pin1At = new Vec2(-1.8, 0) }).Build());                 // nearer the edge than the corner mark
+        Assert.Throws<ArgumentException>(() => (lga with { Pin1At = new Vec2(0, 0.8) }).Build());
+        Assert.Throws<ArgumentException>(() => (lga with { Pin1 = Pin1Mark.None, Pin1At = new Vec2(0, 0) }).Build());
+        Assert.Equal(lga.Build().ToStep().ToText(), (lga with { Pin1At = null }).Build().ToStep().ToText());
+
+        // Flat no-lead: anywhere on the top's flat, clear of top pads; not with a band.
+        FlatNoLead qfn = FlatNoLead.Qfn(16, 3.0, 0.5);
+        Assert.True(DotCentre(Checks.AssertClean((qfn with { Pin1At = new Vec2(0, 1.0) }).Build(), export: false).Body("body")).ApproximatelyEquals(new Vec2(0, 1.0), 1e-9));
+        Assert.Throws<ArgumentException>(() => (qfn with { Pin1At = new Vec2(0, 1.5) }).Build());
+        Assert.Throws<ArgumentException>(() => (qfn with { Pin1 = Pin1Mark.Band, Pin1At = new Vec2(0, 1.0) }).Build());
+        Assert.Throws<ArgumentException>(() => (qfn with { Pin1At = new Vec2(0, 0), TopPads = [new TopPad(0, 0, 1.0, 1.0)] }).Build());
+
+        // Dual-row: on the flat inside the drafted sides and the round.
+        Soic so = Soic.Narrow(8);
+        Assert.True(DotCentre(Checks.AssertClean((so with { Pin1At = new Vec2(-1.0, 0) }).Build(), export: false).Body("body")).ApproximatelyEquals(new Vec2(-1.0, 0), 1e-9));
+        Assert.Throws<ArgumentException>(() => (so with { Pin1At = new Vec2(-1.9, 0) }).Build());
+        Assert.Throws<ArgumentException>(() => (so with { Pin1 = Pin1Mark.Band, Pin1At = new Vec2(0, 0) }).Build());
+        Assert.Equal(so.Build().ToStep().ToText(), (so with { Pin1At = null }).Build().ToStep().ToText());
+    }
 }

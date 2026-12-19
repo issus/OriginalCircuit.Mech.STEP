@@ -838,4 +838,26 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel MidSideMarkLga()
+    {
+        // example: MidSideMarkLga
+        // A 4.0 × 2.0 LGA whose pin-1 dot sits in the middle of its left (short) side, as on a
+        // Xinger coupler, rather than in the corner.
+        var lga = new Lga
+        {
+            E = 4.0, D = 2.0, A = 0.9,
+            Lands =
+            [
+                new LgaLand("1", -1.4, 0.6, 0.5, 0.5),
+                new LgaLand("2", -1.4, -0.6, 0.5, 0.5),
+                new LgaLand("3", 1.4, -0.6, 0.5, 0.5),
+                new LgaLand("4", 1.4, 0.6, 0.5, 0.5),
+            ],
+            Pin1At = new Vec2(-1.7, 0),
+        };
+        ComponentModel model = lga.Build();
+        // end example
+        return model;
+    }
 }

@@ -188,6 +188,13 @@ public sealed record FlatNoLead : PackageTemplate
     public Dim? Pin1Diameter { get; init; }
 
     /// <summary>
+    /// The centre of a dot, dimple or square pin-1 mark on the top, from the body's centre in the
+    /// top view (default in the corner over pin 1). It must keep as far in from the top's edges as
+    /// the corner mark does.
+    /// </summary>
+    public Vec2? Pin1At { get; init; }
+
+    /// <summary>
     /// The width of a <see cref="Pin1Mark.Band"/> across the axis of pin 1's side (default 15 % of
     /// the body's length along it).
     /// </summary>
@@ -562,13 +569,24 @@ public sealed record FlatNoLead : PackageTemplate
         {
             throw new ArgumentException($"{Kind}: a pin-1 band width or offset is given, but pin 1 is not marked with a band.");
         }
+
+        if (mark is Pin1Mark.None or Pin1Mark.Band)
+        {
+            _ = Shapes.Pin1Centre(Kind, mark, Pin1At, default, default);
+        }
         else if (mark != Pin1Mark.None)
         {
             double top = 2 * Math.Min(lx, ly);
             double edge = baseTop < a ? lidRound : topRound;
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.5, 0.15 * top), "proportional to the body");
-            double inset = (dia / 2) + Math.Min(0.3, 0.08 * top);
-            body = Shapes.MarkPin1(ctx, body, mark, a, new Vec2(-lx + edge + inset, ly - edge - inset), dia, Math.Min(0.05, 0.1 * (baseTop < a ? a - baseTop : a)));
+            double inset = (dia / 2) + Math.Min(0.3, 0.08 * top), fx = lx - edge - inset, fy = ly - edge - inset;
+            Vec2 at = Shapes.Pin1Centre(Kind, mark, Pin1At, new Vec2(-fx, -fy), new Vec2(fx, fy));
+            if (Pin1At is not null)
+            {
+                TopMetal.CheckClearOf(Kind, TopPads, at - new Vec2(dia / 2, dia / 2), at + new Vec2(dia / 2, dia / 2));
+            }
+
+            body = Shapes.MarkPin1(ctx, body, mark, a, at, dia, Math.Min(0.05, 0.1 * (baseTop < a ? a - baseTop : a)));
         }
 
         (List<Solid> topPads, double proud) = (new List<Solid>(), 0.0);
@@ -1070,6 +1088,13 @@ public sealed record Lga : PackageTemplate
     /// <summary>The diameter of the pin-1 mark.</summary>
     public Dim? Pin1Diameter { get; init; }
 
+    /// <summary>
+    /// The centre of a dot, dimple or square pin-1 mark on the top, from the body's centre in the
+    /// top view (default in the corner over pin 1). It must keep as far in from the top's edges as
+    /// the corner mark does.
+    /// </summary>
+    public Vec2? Pin1At { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
@@ -1114,7 +1139,12 @@ public sealed record Lga : PackageTemplate
         {
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.6, 0.12 * Math.Min(e, d)), "proportional to the body");
             double inset = (dia / 2) + Math.Min(0.4, 0.08 * Math.Min(e, d));
-            top = Shapes.MarkPin1(ctx, top, mark, a, new Vec2(-hx + inset, hy - inset), dia, Math.Min(0.05, 0.1 * a));
+            Vec2 at = Shapes.Pin1Centre("LGA", mark, Pin1At, new Vec2(-hx + inset, -hy + inset), new Vec2(hx - inset, hy - inset));
+            top = Shapes.MarkPin1(ctx, top, mark, a, at, dia, Math.Min(0.05, 0.1 * a));
+        }
+        else
+        {
+            _ = Shapes.Pin1Centre("LGA", mark, Pin1At, default, default);
         }
 
         string partName = Name ?? string.Create(CultureInfo.InvariantCulture, $"LGA-{lands.Count(x => x.Function is null)}");

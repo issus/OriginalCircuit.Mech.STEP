@@ -384,6 +384,34 @@ internal static class Shapes
         };
     }
 
+    /// <summary>
+    /// Where a pin-1 dot, dimple or square goes: at <paramref name="given"/> if set, else in the
+    /// corner over pin 1, (<paramref name="min"/>.X, <paramref name="max"/>.Y). The mark's centre
+    /// must lie from <paramref name="min"/> to <paramref name="max"/>, the region in which the
+    /// corner mark's inset from the top's edges is kept.
+    /// </summary>
+    public static Vec2 Pin1Centre(string family, Pin1Mark mark, Vec2? given, Vec2 min, Vec2 max)
+    {
+        if (given is not Vec2 at)
+        {
+            return new Vec2(min.X, max.Y);
+        }
+
+        if (mark is Pin1Mark.None or Pin1Mark.Band)
+        {
+            throw new ArgumentException($"{family}: a pin-1 mark position is given, but pin 1 is marked {(mark == Pin1Mark.None ? "with nothing" : "with a band")}.");
+        }
+
+        const double tol = 1e-9;
+        if (!(at.X >= min.X - tol) || !(at.X <= max.X + tol) || !(at.Y >= min.Y - tol) || !(at.Y <= max.Y + tol))
+        {
+            throw new ArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{family}: the pin-1 mark at ({at.X}, {at.Y}) must lie on the top, as far in from its edges as the corner mark: its centre from ({min.X:0.###}, {min.Y:0.###}) to ({max.X:0.###}, {max.Y:0.###})."));
+        }
+
+        return at;
+    }
+
     private static Solid Dot(Solid s, double top, Vec2 at, double diameter, Appearance colour) =>
         s.Imprint(Profile.Circle(diameter / 2, at), Workplane.XY.Offset(top), "pin1dot")
             .Paint(Faces.Of("pin1dot").Role(FaceRole.Imprint), colour);

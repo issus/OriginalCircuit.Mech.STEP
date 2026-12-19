@@ -64,6 +64,7 @@ height.
 | `Pads` | | Exposed pads placed one by one, each a `FlatLeadPad(X, Y, Width, Length) { Joins, Tabs }`, instead of `D2`, `E2`, `PadX`, `PadY` and `PadJoins` (see [TO-277A](sot-flat-lead.md#to-277a-several-pads-and-tie-bar-ears)) | None |
 | `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot`, `Square` or `Band` | Per template |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(0.8, 0.3 × min(E1, D)) |
+| `Pin1At` | | The centre of a dot, dimple or square pin-1 mark on the top, from the body's centre (top view). It must keep as far in from the top's edges (inside the drafted sides, the round and any bevel) as the corner mark does, and clear of top pads. | In the corner over pin 1 |
 | `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × E1 (or D, if pin 1's lead is on the top or bottom) |
 | `Pin1BandOffset` | | With `Pin1Mark.Band`: the gap from the edge of the top's flat at pin 1's end to the band's near edge | min(0.1, 0.05 × E1) |
 | `Pin1Bevel` | | A 45° bevel along the top edge on pin 1's side, this far in across the top (see below) | None |
@@ -251,6 +252,7 @@ min(0.1, 0.05 × E1)), and moved in by any `Pin1Bevel`. It is printed in the pal
 
 ## What the build rejects
 
+- A `Pin1At` nearer the top's edges than the corner mark, over a top pad, or with a band or no mark.
 - A pin-1 band that reaches past the middle of the top's flat, has no width, has a negative
   offset, or lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without
   `Pin1Mark.Band`.
