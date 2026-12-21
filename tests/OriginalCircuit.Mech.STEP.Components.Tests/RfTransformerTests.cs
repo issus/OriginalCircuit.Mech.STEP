@@ -229,4 +229,48 @@ public sealed class RfTransformerTests
         // A ring's mark fits on a top hat.
         Checks.AssertClean((p with { Core = RfCoreShape.Ring, Pin1 = Pin1Mark.Dot, TopHatThickness = 0.3 }).Build(), export: false);
     }
+
+    /// <summary>The centre of the only circle of radius <paramref name="radius"/> at height <paramref name="z"/>.</summary>
+    private static Vec2 CircleAt(Solid body, double z, double radius)
+    {
+        Vec3[] origins = [.. body.Edges.Select(e => e.Curve).OfType<CircleGeom>().Where(c => Math.Abs(c.Frame.Origin.Z - z) < 1e-9 && Math.Abs(c.Radius - radius) < 1e-9).Select(c => c.Frame.Origin)];
+        Assert.NotEmpty(origins);
+        Assert.All(origins, o => Assert.True(o.ApproximatelyEquals(origins[0], 1e-9)));
+        return new Vec2(origins[0].X, origins[0].Y);
+    }
+
+    [Fact]
+    public void The_pin_1_mark_can_go_on_the_base_top_or_underside()
+    {
+        // MAPD-011007: a dot on the laminate's underside beside pin 6 (bottom right, clockwise).
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.BaseMarkedDivider());
+        Checks.AssertFillsEnvelope(m);
+        Assert.True(CircleAt(m.Body("base"), 0.035, 0.15).ApproximatelyEquals(new Vec2(0.95, -1.27), 1e-9));
+        Assert.True(m.Pin("6").Position.X > 0 && m.Pin("6").Position.Y < 0);
+
+        // Unset, it takes the clear place nearest pin 1's land. Here the glue reaches to within 0.02
+        // of the lands and past the ends of the rows, so that is between pins 1 and 2, 0.18 (half
+        // the 0.3 dot and 0.03) clear of pin 1's land.
+        RfTransformer p = new() { D = 3.81, E = 3.81, A = 3.81, Pitch = 1.27, TerminalWidth = 0.64, Clockwise = true, Pin1 = Pin1Mark.Dot, Pin1Surface = RfPin1Surface.BaseTop };
+        ComponentModel top = Checks.AssertClean(p.Build(), export: false);
+        double landInner = (3.61 / 2) - (0.2 * 3.61), keep = 0.18;
+        Vec2 at = CircleAt(top.Body("base"), top.Body("base").Bounds.Max.Z, 0.15);
+        Assert.InRange(at.Y, -1.27 + 0.32 + keep - 1e-9, -1.27 + 0.32 + keep + (0.3 / 8));
+        Assert.InRange(at.X, -(3.61 / 2) + keep - 1e-9, -landInner);
+        Assert.Equal(p.Build().ToStep().ToText(), (p with { Pin1At = null }).Build().ToStep().ToText());
+
+        // Underneath, by the inner end of pin 1's strip; a dimple there faces down.
+        ComponentModel under = Checks.AssertClean((p with { Pin1Surface = RfPin1Surface.BaseUnderside, Pin1 = Pin1Mark.Dimple }).Build());
+        Assert.True(under.Body("base").Bounds.Min.Z >= 0.1 - 1e-9);
+        ComponentModel square = Checks.AssertClean((p with { Pin1Surface = RfPin1Surface.BaseUnderside, Pin1 = Pin1Mark.Square, TerminalStyle = RfTerminalStyle.Castellated, E1 = null }).Build(), export: false);
+        Assert.Equal(0.035, square.Body("base").Bounds.Min.Z, 9);
+
+        // Rejected: on a land or the glue, off the base, with no mark, or a band.
+        Assert.Throws<ArgumentException>(() => (p with { Pin1At = new Vec2(-1.5, -1.27) }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1At = new Vec2(0, 0) }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1At = new Vec2(0, 1.85) }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = null }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Band }).Build());
+        Assert.True(CircleAt(Checks.AssertClean((p with { Pin1At = new Vec2(-1.4, -0.635) }).Build(), export: false).Body("base"), top.Body("base").Bounds.Max.Z, 0.15).ApproximatelyEquals(new Vec2(-1.4, -0.635), 1e-9));
+    }
 }

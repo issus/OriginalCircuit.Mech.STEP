@@ -46,6 +46,19 @@ public enum RfCoreAxis
     AlongRows,
 }
 
+/// <summary>Which surface an <see cref="RfTransformer"/>'s pin-1 mark is on.</summary>
+public enum RfPin1Surface
+{
+    /// <summary>The top hat if the part has one, else the core's top.</summary>
+    TopHatOrCore,
+
+    /// <summary>The base's top, beside pin 1, clear of the lands and the glue under the core.</summary>
+    BaseTop,
+
+    /// <summary>The base's underside, by pin 1, clear of the lands under it.</summary>
+    BaseUnderside,
+}
+
 /// <summary>
 /// Core-and-wire RF transformers, baluns and power splitters, such as Mini-Circuits TC, TCM and
 /// TCP, MACOM MABA, MAPD and ETC: a small ferrite core glued on a base, magnet wire wound through
@@ -207,13 +220,26 @@ public sealed record RfTransformer : PackageTemplate
     /// <summary>The colour of the top hat (default the palette's <c>TopHat</c>).</summary>
     public Appearance? TopHatColour { get; init; }
 
-    /// <summary>The pin-1 mark on the top hat, or else on the core's top (default <see cref="Pin1Mark.None"/>).</summary>
+    /// <summary>The pin-1 mark, on the surface <see cref="Pin1Surface"/> names (default <see cref="Pin1Mark.None"/>).</summary>
     public Pin1Mark? Pin1 { get; init; }
 
-    /// <summary>The pin-1 mark's diameter (default 0.15 of the top's smaller side, at most 0.5).</summary>
+    /// <summary>
+    /// The surface the pin-1 mark is on (default <see cref="RfPin1Surface.TopHatOrCore"/>: the top
+    /// hat, or else the core's top).
+    /// </summary>
+    public RfPin1Surface Pin1Surface { get; init; }
+
+    /// <summary>
+    /// The pin-1 mark's diameter (default on the top hat or core 0.15 of the top's smaller side, at
+    /// most 0.5; on the base half the terminal width, at most 0.3).
+    /// </summary>
     public Dim? Pin1Diameter { get; init; }
 
-    /// <summary>The pin-1 mark's centre on the top (default in the top's corner over pin 1).</summary>
+    /// <summary>
+    /// The pin-1 mark's centre, in the top view from the body's centre, also when it is on the
+    /// base's underside (default in the top's corner over pin 1; on the base, the clear place
+    /// nearest pin 1's land).
+    /// </summary>
     public Vec2? Pin1At { get; init; }
 
     private protected override PackageBuild Construct(BuildContext ctx)
@@ -582,8 +608,105 @@ public sealed record RfTransformer : PackageTemplate
             throw new ArgumentException($"{Family}: glue spreading {spread} past the core would reach the lands or the base's ends.");
         }
 
+        Pin1Mark mark = Pin1 ?? Pin1Mark.None;
+        (double Sign, double Y, string Name) pin1 = places.FirstOrDefault(p => p.Name == "1", places[0]);
+        Appearance baseColour = BaseColour ?? ctx.Palette.PlasticBase;
+        if (mark == Pin1Mark.None && Pin1Surface != RfPin1Surface.TopHatOrCore)
+        {
+            throw new ArgumentException($"{Family}: a pin-1 surface is given, but no mark (set Pin1).");
+        }
+
+        if (mark != Pin1Mark.None && Pin1Surface != RfPin1Surface.TopHatOrCore)
+        {
+            // On the base: clear of what covers it there, and as far in from its edges as from
+            // those. On the top, the top lands and the glue (or the core); underneath, the lands
+            // under the base (a gull-wing base has none).
+            bool under = Pin1Surface == RfPin1Surface.BaseUnderside;
+            double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.3, 0.5 * b), "half the terminal width, at most 0.3");
+            double margin = 0.1 * dia, keep = (dia / 2) + margin;
+            var covered = new List<(double X0, double Y0, double X1, double Y1)>();
+            double landIn = under ? (style == RfTerminalStyle.GullWing ? double.NaN : (e1 / 2) - l) : landInner;
+            if (!double.IsNaN(landIn))
+            {
+                foreach ((double sign, double y, _) in places)
+                {
+                    covered.Add(sign > 0 ? (landIn, y - (b / 2), e1 / 2, y + (b / 2)) : (-e1 / 2, y - (b / 2), -landIn, y + (b / 2)));
+                }
+            }
+
+            if (!under)
+            {
+                double gx = coreX + (glue > 0 ? spread : 0), gy = coreY + (glue > 0 ? spread : 0);
+                covered.Add((-gx, -gy, gx, gy));
+            }
+
+            double fx = (e1 / 2) - keep, fy = (len / 2) - keep;
+            bool Clear(Vec2 p) => covered.All(r =>
+            {
+                double dx = Math.Max(0, Math.Max(r.X0 - p.X, p.X - r.X1)), dy = Math.Max(0, Math.Max(r.Y0 - p.Y, p.Y - r.Y1));
+                return (dx * dx) + (dy * dy) >= (keep * keep) - 1e-12;
+            });
+
+            Vec2 at;
+            string where = under ? "the base's underside" : "the base's top";
+            if (Pin1At is Vec2 given)
+            {
+                at = Shapes.Pin1Centre(Family, mark, given, new Vec2(-fx, -fy), new Vec2(fx, fy));
+                if (!Clear(at))
+                {
+                    throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                        $"{Family}: the pin-1 mark at ({at.X}, {at.Y}) on {where} must keep {margin:0.###} clear of the {(under ? "lands" : "lands and the glue")}."));
+                }
+            }
+            else
+            {
+                // The clear place nearest the inner end of pin 1's land, on a fine grid.
+                var target = new Vec2(pin1.Sign * (double.IsNaN(landIn) ? e1 / 2 : landIn), pin1.Y);
+                double step = dia / 8;
+                Vec2? best = null;
+                double bestD = double.MaxValue;
+                for (double x = -fx; x <= fx + 1e-9; x += step)
+                {
+                    for (double y = -fy; y <= fy + 1e-9; y += step)
+                    {
+                        var p = new Vec2(x, y);
+                        double dd = ((p.X - target.X) * (p.X - target.X)) + ((p.Y - target.Y) * (p.Y - target.Y));
+                        if (dd < bestD - 1e-12 && Clear(p))
+                        {
+                            (best, bestD) = (p, dd);
+                        }
+                    }
+                }
+
+                at = best ?? throw new ArgumentException($"{Family}: there is no room for a pin-1 mark {dia} across on {where}; make it smaller, or place it with Pin1At.");
+            }
+
+            // Dark on a light base, light on a dark one.
+            double luminance = (0.2126 * baseColour.Red) + (0.7152 * baseColour.Green) + (0.0722 * baseColour.Blue);
+            Appearance ink = luminance > 0.5 ? ctx.Palette.LidMarking : ctx.Palette.Marking;
+            double depth = Math.Min(0.05, 0.2 * t);
+            if (under)
+            {
+                // The underside faces down: mark it on a workplane whose normal points down, out of the base.
+                var plane = new Workplane(new Frame(new Vec3(at.X, at.Y, baseBottom), new Vec3(1, 0, 0), new Vec3(0, -1, 0), new Vec3(0, 0, -1)));
+                Solid Dot(Solid s) => s.Imprint(Profile.Circle(dia / 2), plane, "pin1dot").Paint(Faces.Of("pin1dot").Role(FaceRole.Imprint), ink);
+                baseBody = mark switch
+                {
+                    Pin1Mark.Dimple => ctx.Cosmetic("pin-1 dimple", baseBody, s => s.Dimple(plane, dia, depth, "pin1").Paint(Faces.Of("pin1"), ink), Dot),
+                    Pin1Mark.Dot => ctx.Cosmetic("pin-1 dot", baseBody, Dot),
+                    Pin1Mark.Square => ctx.Cosmetic("pin-1 square", baseBody,
+                        s => s.Imprint(Profile.Rect(dia, dia), plane, "pin1square").Paint(Faces.Of("pin1square").Role(FaceRole.Imprint), ink)),
+                    _ => throw new ArgumentException($"{Family}: a pin-1 band is not drawn on this part; mark it with a dot, dimple or square."),
+                };
+            }
+            else
+            {
+                baseBody = Shapes.MarkPin1(ctx, baseBody, mark, baseTop, at, dia, depth, ink);
+            }
+        }
+
         var partName = Name ?? string.Create(CultureInfo.InvariantCulture, $"{Family}-{Math.Round(e * 100):0}X{Math.Round(len * 100):0}X{Math.Round(a * 100):0}");
-        Part part = new Part(partName).Add("base", baseBody, BaseColour ?? ctx.Palette.PlasticBase);
+        Part part = new Part(partName).Add("base", baseBody, baseColour);
         if (glue > 0)
         {
             double beadRound = Math.Min(spread + Math.Min(ro, 0.1), 0.99 * Math.Min(coreX, coreY) + spread);
@@ -597,9 +720,7 @@ public sealed record RfTransformer : PackageTemplate
             throw new ArgumentException($"{Family}: a glue colour or spread is given, but no glue.");
         }
 
-        // Pin 1's mark goes on the top hat, else on the core's top.
-        Pin1Mark mark = Pin1 ?? Pin1Mark.None;
-        (double Sign, double Y, string Name) pin1 = places.FirstOrDefault(p => p.Name == "1", places[0]);
+        // Pin 1's mark goes on the top hat, else on the core's top, unless it is on the base.
         double hatX = 0, hatY = 0;
         Solid? hatBody = null;
         if (hat > 0)
@@ -618,7 +739,7 @@ public sealed record RfTransformer : PackageTemplate
             throw new ArgumentException($"{Family}: a top hat size or colour is given, but no TopHatThickness.");
         }
 
-        if (mark != Pin1Mark.None)
+        if (mark != Pin1Mark.None && Pin1Surface == RfPin1Surface.TopHatOrCore)
         {
             // The region the mark's centre may take on the top, in world X and Y.
             double side = hatBody is not null ? Math.Min(hatX, hatY) : Math.Min(along ? wc - (2 * ro) : lc, along ? lc : wc - (2 * ro));
@@ -667,7 +788,7 @@ public sealed record RfTransformer : PackageTemplate
                 core = Shapes.MarkPin1(ctx, core, mark, coreTop, at, dia, 0.05);
             }
         }
-        else if (Pin1Diameter is not null || Pin1At is not null)
+        else if (mark == Pin1Mark.None && (Pin1Diameter is not null || Pin1At is not null))
         {
             throw new ArgumentException($"{Family}: a pin-1 mark size or position is given, but no mark (set Pin1).");
         }

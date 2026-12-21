@@ -448,6 +448,28 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel BaseMarkedDivider()
+    {
+        // example: BaseMarkedDivider
+        // A castellated splitter marked, as MACOM draws the MAPD-011007, by a dot on the laminate's
+        // underside beside pin 6.
+        var divider = new RfTransformer
+        {
+            D = 4.35, E = 4.21, A = 2.95,
+            TerminalStyle = RfTerminalStyle.Castellated,
+            Pitch = 1.27, Clockwise = true,
+            TerminalWidth = 0.76, TerminalLength = 0.90,
+            BaseColour = new Appearance(0.24, 0.56, 0.23, "laminate"),
+            Core = RfCoreShape.Ring,
+            Pin1 = Pin1Mark.Dot,
+            Pin1Surface = RfPin1Surface.BaseUnderside,
+            Pin1At = new Vec2(0.95, -1.27),
+        };
+        ComponentModel model = divider.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel SideMarkWlcsp()
     {
         // example: SideMarkWlcsp

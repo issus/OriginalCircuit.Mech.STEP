@@ -126,9 +126,10 @@ use. The wire diameter is `WireDiameter`.
 | `TopHatLength` | | The top hat across the rows (X) | Over the core and its turns, within E1 |
 | `TopHatWidth` | | The top hat along the rows (Y) | Over the core and its turns, within D |
 | `TopHatColour` | | The top hat's colour | The palette's `TopHat` |
-| `Pin1` | | A pin-1 `Dot`, `Dimple` or `Square` on the top hat, else on the core | None |
-| `Pin1Diameter` | | The mark's diameter | 0.15 of the top's smaller side, at most 0.5 |
-| `Pin1At` | | The mark's centre | The top's corner over pin 1 |
+| `Pin1` | | A pin-1 `Dot`, `Dimple` or `Square` | None |
+| `Pin1Surface` | | Where the mark is: `TopHatOrCore` (the top hat, else the core's top), `BaseTop` or `BaseUnderside` | `TopHatOrCore` |
+| `Pin1Diameter` | | The mark's diameter | 0.15 of the top's smaller side, at most 0.5; on the base, half of b, at most 0.3 |
+| `Pin1At` | | The mark's centre, in the top view from the body's centre (also on the underside) | The top's corner over pin 1; on the base, the clear place nearest pin 1's land |
 | `Name` | | The part name | `RFXFMR-{E}X{D}X{A}`, e.g. `RFXFMR-381X381X381` |
 
 Datasheets give the outline, the terminals and often the land pattern, but not the core. Take
@@ -205,6 +206,39 @@ ComponentModel model = part.Build();
 ```
 
 ![A MACOM MABA-011056 from six views](images/rf-transformer-gull-wing.png)
+
+### Marking the base
+
+Some drawings put the orientation mark on the base rather than the core: MACOM draws a dot on
+the MAPD-011007's laminate underside, by pin 6. `Pin1Surface = RfPin1Surface.BaseUnderside` puts
+the mark there, and `BaseTop` on the base's top. On the top it keeps clear of the lands and the
+glue under the core; underneath, of the lands under the base (a gull-wing base has none). It
+also keeps that far in from the base's edges: half its diameter plus a tenth of it. `Pin1At` is
+given in the top view, so a mark on the underside is where it would show through from above.
+Left unset, it goes to the clear place nearest the inner end of pin 1's land, which can be
+between pins 1 and 2 when the glue covers the rest. The mark is dark on a light base and white
+on a dark one.
+
+<!-- example: BaseMarkedDivider -->
+```csharp
+// A castellated splitter marked, as MACOM draws the MAPD-011007, by a dot on the laminate's
+// underside beside pin 6.
+var divider = new RfTransformer
+{
+    D = 4.35, E = 4.21, A = 2.95,
+    TerminalStyle = RfTerminalStyle.Castellated,
+    Pitch = 1.27, Clockwise = true,
+    TerminalWidth = 0.76, TerminalLength = 0.90,
+    BaseColour = new Appearance(0.24, 0.56, 0.23, "laminate"),
+    Core = RfCoreShape.Ring,
+    Pin1 = Pin1Mark.Dot,
+    Pin1Surface = RfPin1Surface.BaseUnderside,
+    Pin1At = new Vec2(0.95, -1.27),
+};
+ComponentModel model = divider.Build();
+```
+
+![A splitter with an orientation dot on its underside, from six views](images/rf-transformer-base-mark.png)
 
 ## Full parameter set
 
@@ -300,9 +334,10 @@ ComponentModel model = divider.Build();
   that leave no wall round them or pass fewer than two wires; a ring wall that leaves no room in
   its hole, or `RingWall` on a binocular core.
 - More turns than fit, or a negative number.
-- A glue colour or spread with no glue; a top hat size or colour with no top hat; a pin-1 size or
-  position with no mark; a pin-1 `Band`; a mark on a ring's top with no room beside its turns
-  (give the part a top hat).
+- A glue colour or spread with no glue; a top hat size or colour with no top hat; a pin-1 size,
+  position or surface with no mark; a pin-1 `Band`; a mark on a ring's top with no room beside
+  its turns (give the part a top hat); a mark on the base over a land or the glue, or with no
+  clear place for it.
 
 ## Not yet inputtable
 
