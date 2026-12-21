@@ -165,6 +165,16 @@ public abstract record DualRowPackage : PackageTemplate
     public Dim? Pin1Bevel { get; init; }
 
     /// <summary>
+    /// The diameter of a half-round notch in the top at pin 1's end (default none), as on some
+    /// wide SOICs: centred on the end's edge at the parting line, as on a DIP. With or without a
+    /// <see cref="Pin1"/> mark.
+    /// </summary>
+    public Dim? NotchDiameter { get; init; }
+
+    /// <summary>The notch's depth below the top (default min(0.5, a quarter of the body above the parting line)).</summary>
+    public Dim? NotchDepth { get; init; }
+
+    /// <summary>
     /// Exposed metal on the top, such as a top-cooled part's drain clip (default none). Each is
     /// set into the moulding, flush with its top or standing <see cref="TopPadProtrusion"/> proud,
     /// in the terminals' finish. They are not terminals.
@@ -244,7 +254,42 @@ public abstract record DualRowPackage : PackageTemplate
         double corner = ctx.Use("corner radius", CornerRadius, 0, "square corners");
 
         Profile outline = corner > 0 ? Profile.RoundedRect(e1, d, corner) : Profile.Rect(e1, d);
-        Solid body = Shapes.Moulded(ctx, outline, a1, a, exit, draft, topRound, bottomRound);
+
+        // The pin-1 notch: a half-round cut into the top at the end nearer pin 1 (for leads on the
+        // left and right, the end along Y nearer pin 1's lead; on the top and bottom, along X),
+        // centred on that end's edge at the parting line. It is cut before the top is rounded, so
+        // its rim is rounded with the top.
+        double notch = NotchDiameter is Dim notchGiven ? ctx.Positive("notch diameter", notchGiven) : 0;
+        (Vec2 Centre, Vec2 Min, Vec2 Max)? notchAt = null;
+        Func<Solid, Solid>? cutNotch = null;
+        if (notch > 0)
+        {
+            bool sides = places[0].Side is PackageSide.Left or PackageSide.Right;
+            double toward = places[0].Offset >= 0 ? 1 : -1, across = sides ? e1 : d, end = sides ? d / 2 : e1 / 2;
+            if (!(notch < across / 2))
+            {
+                throw new ArgumentException($"{Family}: the pin-1 notch ({notch}) must be less than half the body's width across its end ({across}).");
+            }
+
+            double above = a - exit;
+            double depth = ctx.Use("notch depth", NotchDepth, Math.Min(0.5, 0.25 * above), "a quarter of the body above the parting line");
+            if (!(depth > 0) || !(depth < above))
+            {
+                throw new ArgumentException($"{Family}: the notch's depth ({depth}) must be above 0 and less than the body above the parting line ({above:0.###}).");
+            }
+
+            Vec2 centre = sides ? new Vec2(0, toward * end) : new Vec2(toward * end, 0), half = new Vec2(notch / 2, notch / 2);
+            notchAt = (centre, centre - half, centre + half);
+            TopMetal.CheckClearOf(Family, TopPads, centre - half, centre + half);
+            Solid cutter = Feature.Extrude(Profile.Circle(notch / 2, centre), Workplane.XY.Offset(a - depth), depth + 1, new ExtrudeOptions(Name: "notch"));
+            cutNotch = s => ctx.Cosmetic("pin-1 notch", s, x => x.Subtract(cutter));
+        }
+        else if (NotchDepth is not null)
+        {
+            throw new ArgumentException($"{Family}: a notch depth is given, but no NotchDiameter.");
+        }
+
+        Solid body = Shapes.Moulded(ctx, outline, a1, a, exit, draft, topRound, bottomRound, beforeRound: cutNotch);
 
         // Each lead's pin number, and the lead (its index) each number names.
         int[] numbers = LeadNumbers(places.Count);
@@ -576,6 +621,10 @@ public abstract record DualRowPackage : PackageTemplate
             double inset = ctx.Use("pin-1 band offset", Pin1BandOffset, Math.Min(0.1, 0.05 * length), "just in from the flat's edge") + (side == PackageSide.Left ? bevel : 0);
             (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Family, side, fx, fy, width, inset);
             TopMetal.CheckClearOf(Family, TopPads, min, max);
+            if (notchAt is (_, Vec2 nMin, Vec2 nMax) && nMin.X < max.X && nMax.X > min.X && nMin.Y < max.Y && nMax.Y > min.Y)
+            {
+                throw new ArgumentException($"{Family}: the pin-1 band runs into the pin-1 notch.");
+            }
             body = Shapes.Band(ctx, body, a, min, max, ctx.Palette.Marking, "pin-1 band");
         }
         else if (Pin1BandWidth is not null || Pin1BandOffset is not null)
@@ -597,6 +646,12 @@ public abstract record DualRowPackage : PackageTemplate
             if (Pin1At is not null)
             {
                 TopMetal.CheckClearOf(Family, TopPads, at - new Vec2(dia / 2, dia / 2), at + new Vec2(dia / 2, dia / 2));
+            }
+
+            if (notchAt is (Vec2 nc, _, _) && !((at - nc).Length >= (notch / 2) + (dia / 2) + 0.05))
+            {
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"{Family}: the pin-1 mark at ({at.X}, {at.Y}) runs into the pin-1 notch; move it with Pin1At, or set Pin1 = Pin1Mark.None."));
             }
 
             body = Shapes.MarkPin1(ctx, body, mark, a, at, dia, Math.Min(0.05, 0.25 * (a - exit)));

@@ -369,6 +369,17 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel NotchedSoic16W()
+    {
+        // example: NotchedSoic16W
+        // Allegro's SOIC-16W (MA/LA package): pin 1 marked by an R0.76 half-round notch in the
+        // end over pin 1, with no dot.
+        Soic soic = Soic.Wide(16) with { NotchDiameter = 1.52, Pin1 = Pin1Mark.None };
+        ComponentModel model = soic.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5

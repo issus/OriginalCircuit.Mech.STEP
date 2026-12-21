@@ -68,6 +68,8 @@ height.
 | `Pin1BandWidth` | | With `Pin1Mark.Band`: the band's width across the end it marks | 0.15 × E1 (or D, if pin 1's lead is on the top or bottom) |
 | `Pin1BandOffset` | | With `Pin1Mark.Band`: the gap from the edge of the top's flat at pin 1's end to the band's near edge | min(0.1, 0.05 × E1) |
 | `Pin1Bevel` | | A 45° bevel along the top edge on pin 1's side, this far in across the top (see below) | None |
+| `NotchDiameter` | | A half-round notch in the top at pin 1's end, this across (see below) | None |
+| `NotchDepth` | | The notch's depth below the top | min(0.5, 0.25 × (A − parting line)) |
 | `TopPads` | | Exposed metal on the top, each a `TopPad(X, Y, Width, Length) { CornerRadius }` (see below) | None |
 | `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
 | `TopPadProtrusion` | | How far the top pads stand above the top; the envelope grows by it | 0: flush |
@@ -244,6 +246,25 @@ Soic soic = Soic.Narrow(8) with { Pin1Bevel = 0.25, Pin1 = Pin1Mark.None };
 ComponentModel model = soic.Build();
 ```
 
+## A notched pin-1 end
+
+Some wide SOICs, such as Allegro's MA and LA packages, mark pin 1 as a DIP does, with a
+half-round notch in the end of the top. `NotchDiameter` cuts one at the end nearer pin 1: the
++Y end for leads on the left and right, centred on the end's edge at the parting line, so the
+draft makes it a little narrower on the top. It is `NotchDepth` deep, by default min(0.5, a
+quarter of the body above the parting line), and its rim is rounded with the top. It combines
+with `Pin1`, but a dot or dimple must keep clear of it.
+
+![An SOIC-16W with a notched pin-1 end and no dot, from six views](images/soic16w-pin1-notch.png)
+
+<!-- example: NotchedSoic16W -->
+```csharp
+// Allegro's SOIC-16W (MA/LA package): pin 1 marked by an R0.76 half-round notch in the
+// end over pin 1, with no dot.
+Soic soic = Soic.Wide(16) with { NotchDiameter = 1.52, Pin1 = Pin1Mark.None };
+ComponentModel model = soic.Build();
+```
+
 `Pin1 = Pin1Mark.Band` marks pin 1 with a band across the whole of the top's flat, at the end
 over pin 1's lead, as on two-terminal diodes. The flat is inside the drafted sides and the top
 round. The band is `Pin1BandWidth` wide, `Pin1BandOffset` in from the flat's edge (by default
@@ -254,6 +275,9 @@ min(0.1, 0.05 × E1)), and moved in by any `Pin1Bevel`. It is printed in the pal
 
 - A `CornerRadius` no more than the draft takes the sides in at the top or bottom, (A − parting line) × tan(draft) or (parting line − A1) × tan(draft): the corners would turn sharp part way up, which the drafted outline cannot do. The message gives the least radius.
 - A `Pin1At` nearer the top's edges than the corner mark, over a top pad, or with a band or no mark.
+- A pin-1 notch half the body's width across its end or more, as deep as the body above the
+  parting line, over a top pad, or meeting the pin-1 mark or band; a `NotchDepth` with no
+  `NotchDiameter`.
 - A pin-1 band that reaches past the middle of the top's flat, has no width, has a negative
   offset, or lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without
   `Pin1Mark.Band`.

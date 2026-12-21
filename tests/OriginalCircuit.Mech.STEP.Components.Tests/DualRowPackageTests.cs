@@ -531,4 +531,33 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => Smpc(new FlatLeadPad(-1.4, 1.0, 1.0, 0.4)).Build());                                                  // onto lead 1
         Assert.Throws<ArgumentException>(() => Smpc(new FlatLeadPad(0, 0, 1.0, 1.0) { Joins = [4] }).Build());                                        // no such lead
     }
+
+    [Fact]
+    public void A_notch_can_mark_the_pin_1_end()
+    {
+        // Allegro SOIC-16W: an R0.76 notch at the +Y end, over pin 1, 0.345 deep (a quarter of the
+        // 1.38 above the parting line). The 7° draft takes the end in 0.13 to 0.17 over that
+        // depth, so the notch removes a circular segment a little less than a half disc.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.NotchedSoic16W());
+        Checks.AssertFillsEnvelope(m);
+        Assert.True(m.Pin("1").Position.Y > 0 && m.Pin("1").Position.X < 0);
+        Soic plain = Soic.Wide(16) with { Pin1 = Pin1Mark.None };
+        double removed = plain.Build().Body("body").MassProperties.Volume - m.Body("body").MassProperties.Volume;
+        double halfDisc = Math.PI * 0.76 * 0.76 / 2 * 0.345;
+        Assert.InRange(removed, 0.65 * halfDisc, 0.85 * halfDisc);
+        Assert.True(m.Body("body").Faces.Any(f => f.Surface is CylinderGeom c && Math.Abs(c.Radius - 0.76) < 1e-9), "no notch face");
+
+        // With the default corner dimple as well, clear of it.
+        Soic notched = plain with { NotchDiameter = 1.52 };
+        ComponentModel dimpled = Checks.AssertClean((notched with { Pin1 = Pin1Mark.Dimple }).Build(), export: false);
+        Assert.True(dimpled.Body("body").MassProperties.Volume < m.Body("body").MassProperties.Volume);
+
+        // Rejected: as wide as half the end, as deep as the body above the parting line, a depth
+        // with no notch, and a mark on it.
+        Assert.Throws<ArgumentException>(() => (notched with { NotchDiameter = 3.8 }).Build());
+        Assert.Throws<ArgumentException>(() => (notched with { NotchDepth = 1.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { NotchDepth = 0.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (notched with { Pin1 = Pin1Mark.Dot, Pin1At = new Vec2(0, 4.4) }).Build());
+        Assert.Equal(plain.Build().ToStep().ToText(), (plain with { NotchDiameter = null }).Build().ToStep().ToText());
+    }
 }

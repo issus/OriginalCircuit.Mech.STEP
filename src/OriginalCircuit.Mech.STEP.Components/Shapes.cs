@@ -111,10 +111,11 @@ internal static class Shapes
     /// <summary>
     /// A moulded body: <paramref name="outline"/> at the parting line, drafted both ways from it,
     /// from <paramref name="bottom"/> to <paramref name="top"/>; its top and bottom perimeters
-    /// rounded as cosmetic features.
+    /// rounded as cosmetic features. <paramref name="beforeRound"/>, if given, shapes the body
+    /// before it is rounded, such as cutting a pin-1 notch whose edges are then rounded with the top.
     /// </summary>
     public static Solid Moulded(BuildContext ctx, Profile outline, double bottom, double top, double parting, double draftDegrees,
-        double topRound, double bottomRound, string name = "body")
+        double topRound, double bottomRound, string name = "body", Func<Solid, Solid>? beforeRound = null)
     {
         if (!(top > bottom))
         {
@@ -124,6 +125,7 @@ internal static class Shapes
         parting = Math.Clamp(parting, bottom, top);
         Solid s = Feature.Extrude(outline, Workplane.XY.Offset(bottom), top - bottom,
             new ExtrudeOptions(Draft: Angle.Deg(draftDegrees), NeutralOffset: parting - bottom, Name: name));
+        s = beforeRound is null ? s : beforeRound(s);
         s = Round(ctx, s, Edges.Of(Faces.Of(name).Role(FaceRole.EndCap)), topRound, "top round");
         return Round(ctx, s, Edges.Of(Faces.Of(name).Role(FaceRole.StartCap)), bottomRound, "bottom round");
     }
