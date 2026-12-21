@@ -87,6 +87,13 @@ public sealed record FlatNoLeadTerminal(PackageSide Exit, double X, double Y, do
 {
     /// <summary>Its shaped corners, such as a pin-1 notch (default square).</summary>
     public IReadOnlyList<LandCorner>? Corners { get; init; }
+
+    /// <summary>
+    /// Whether its inner end, opposite its exit, is half round across its width, as
+    /// <see cref="FlatNoLead.RoundedTerminals"/> makes every terminal's (default square; not with
+    /// <see cref="Corners"/>).
+    /// </summary>
+    public bool RoundedEnd { get; init; }
 }
 
 /// <summary>
@@ -802,6 +809,26 @@ public sealed record FlatNoLead : PackageTemplate
         if (!(t.Width > 0) || !(t.Length > 0) || !(x1 > x0) || !(y1 > y0) || x0 < -hx - 1e-9 || x1 > hx + 1e-9 || y0 < -hy - 1e-9 || y1 > hy + 1e-9)
         {
             throw new ArgumentException($"{Kind}: terminal {pin} ({t.Width} × {t.Length} at {t.X}, {t.Y}) must have a size and lie inside the {2 * hx} × {2 * hy} body.");
+        }
+
+        if (t.RoundedEnd)
+        {
+            // The rounded outline built on the right at y = 0, turned to its exit and moved along it.
+            bool alongX = t.Exit is PackageSide.Left or PackageSide.Right;
+            double run = alongX ? x1 - x0 : y1 - y0, across = alongX ? y1 - y0 : x1 - x0;
+            if (t.Corners is { Count: > 0 } || !(run > across / 2))
+            {
+                throw new ArgumentException($"{Kind}: terminal {pin}'s rounded end needs it longer ({run:0.####}) than half its width ({across:0.####}), and no Corners as well.");
+            }
+
+            (double outer, double offset) = t.Exit switch
+            {
+                PackageSide.Right => (x1, (y0 + y1) / 2),
+                PackageSide.Left => (-x0, (y0 + y1) / 2),
+                PackageSide.Top => (y1, (x0 + x1) / 2),
+                _ => (-y0, (x0 + x1) / 2),
+            };
+            return Shapes.Place(Shapes.NoLeadOutline(outer, run, across, rounded: true), t.Exit, offset);
         }
 
         return Shaped(x0, y0, x1, y1, t.Corners, $"terminal {pin}");

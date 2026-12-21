@@ -593,4 +593,31 @@ public sealed class NoLeadPackageTests
         // Further over than 0.01 a side is still rejected.
         Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.3 }).Build());
     }
+
+    [Fact]
+    public void A_placed_terminal_can_have_a_rounded_inner_end()
+    {
+        // Pins 2 to 6 end in a half round of radius 0.15 (half their 0.3 width); pin 1 is square.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.RoundedEndUdfn6());
+        Checks.AssertFillsEnvelope(m);
+        double square = 0.4 * 0.3 * 0.15, rounded = ((0.4 - 0.15) * 0.3 * 0.15) + (Math.PI * 0.15 * 0.15 / 2 * 0.15);
+        Assert.Equal(square, m.Body("pin1").MassProperties.Volume, 9);
+        foreach (string pin in new[] { "pin2", "pin3", "pin4", "pin5", "pin6" })
+        {
+            Assert.Equal(rounded, m.Body(pin).MassProperties.Volume, 9);
+        }
+
+        // Each end is at the body's edge and its round inward, whichever side it exits.
+        Assert.Equal(-1.0, m.Body("pin2").Bounds.Min.X, 9);
+        Assert.Equal(-0.6, m.Body("pin2").Bounds.Max.X, 9);
+        FlatNoLead top = new() { D = 2.0, E = 2.0, A = 0.55, A3 = 0.15, Terminals = [new(PackageSide.Top, 0, 0.8, 0.3, 0.4) { RoundedEnd = true }, new(PackageSide.Bottom, 0, -0.8, 0.3, 0.4) { RoundedEnd = true }] };
+        ComponentModel t = Checks.AssertClean(top.Build(), export: false);
+        Assert.Equal(rounded, t.Body("pin1").MassProperties.Volume, 9);
+        Assert.Equal(1.0, t.Body("pin1").Bounds.Max.Y, 9);
+        Assert.Equal(-1.0, t.Body("pin2").Bounds.Min.Y, 9);
+
+        // Rejected with Corners, or on a terminal no longer than half its width.
+        Assert.Throws<ArgumentException>(() => (top with { Terminals = [new(PackageSide.Top, 0, 0.8, 0.3, 0.4) { RoundedEnd = true, Corners = [new LandCorner(PackageCorner.TopLeft, LandCornerShape.Chamfer, 0.05)] }] }).Build());
+        Assert.Throws<ArgumentException>(() => (top with { Terminals = [new(PackageSide.Top, 0, 0.95, 0.4, 0.1) { RoundedEnd = true }] }).Build());
+    }
 }

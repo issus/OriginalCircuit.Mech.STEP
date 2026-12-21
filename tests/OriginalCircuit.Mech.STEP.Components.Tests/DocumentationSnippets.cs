@@ -492,6 +492,31 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel RoundedEndUdfn6()
+    {
+        // example: RoundedEndUdfn6
+        // A 2 × 2 UDFN-6 whose terminals 2 to 6 have rounded inner ends and pin 1, square, marks
+        // the pin-1 end, as on ST's drawings.
+        FlatNoLeadTerminal Left(double y) => new(PackageSide.Left, -0.8, y, 0.4, 0.3);
+        FlatNoLeadTerminal Right(double y) => new(PackageSide.Right, 0.8, y, 0.4, 0.3) { RoundedEnd = true };
+        var udfn = new FlatNoLead
+        {
+            Kind = "UDFN",
+            D = 2.0, E = 2.0, A = 0.55, A3 = 0.15,
+            Terminals =
+            [
+                Left(0.65),
+                Left(0) with { RoundedEnd = true },
+                Left(-0.65) with { RoundedEnd = true },
+                Right(-0.65), Right(0), Right(0.65),
+            ],
+            D2 = 1.4, E2 = 0.8,
+        };
+        ComponentModel model = udfn.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel SideMarkWlcsp()
     {
         // example: SideMarkWlcsp

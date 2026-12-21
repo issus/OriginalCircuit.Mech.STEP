@@ -145,6 +145,35 @@ pitch. Each `FlatNoLeadTerminal(Exit, X, Y, Width, Length)` is a rectangle centr
 end there must be at the body's edge, less `PullBack`. Within 0.001, it is put exactly on the
 edge. A terminal can have shaped `Corners`, as a pad can. Terminals must not overlap or touch.
 
+`RoundedEnd = true` makes a terminal's inner end, opposite its exit, half round across its
+width, as `RoundedTerminals` makes every terminal of a regular part. It is set terminal by
+terminal, so a part can round some and not others, as ST's UDFN-6 leaves pin 1 square. It
+needs the terminal longer than half its width, and no `Corners`.
+
+![A UDFN-6 with pin 1 square and the rest rounded, from six views](images/udfn6-rounded-ends.png)
+
+<!-- example: RoundedEndUdfn6 -->
+```csharp
+// A 2 × 2 UDFN-6 whose terminals 2 to 6 have rounded inner ends and pin 1, square, marks
+// the pin-1 end, as on ST's drawings.
+FlatNoLeadTerminal Left(double y) => new(PackageSide.Left, -0.8, y, 0.4, 0.3);
+FlatNoLeadTerminal Right(double y) => new(PackageSide.Right, 0.8, y, 0.4, 0.3) { RoundedEnd = true };
+var udfn = new FlatNoLead
+{
+    Kind = "UDFN",
+    D = 2.0, E = 2.0, A = 0.55, A3 = 0.15,
+    Terminals =
+    [
+        Left(0.65),
+        Left(0) with { RoundedEnd = true },
+        Left(-0.65) with { RoundedEnd = true },
+        Right(-0.65), Right(0), Right(0.65),
+    ],
+    D2 = 1.4, E2 = 0.8,
+};
+ComponentModel model = udfn.Build();
+```
+
 An empty list, `Terminals = []`, means no edge terminals at all, as on EPC's GaN PQFNs, whose
 pins are bars across the body necked down to its edges. Give each bar as a pad in `Pads`, with
 its necks as `Tabs` out to the edges. The pads are then the only pins, numbered 1, 2, … in
@@ -560,7 +589,8 @@ ComponentModel model = son.Build();
   (a 3 × 2 WQFN-16, say) builds.
 - An exposed pad that does not clear the terminals' inner ends, or a pad chamfer of half the
   pad or more.
-- Listed terminals outside the body, short of their exit edge, or overlapping or touching.
+- Listed terminals outside the body, short of their exit edge, or overlapping or touching; a
+  `RoundedEnd` with `Corners`, or on a terminal no longer than half its width.
 - Listed pads outside the body (turned, by their turned outline), overlapping or touching a terminal they do not join or another
   pad, not reaching a terminal they join, or split in two by it. Joins to a terminal that does
   not exist, or to one already joined to another pad. Pads given with `D2` and `E2`.
