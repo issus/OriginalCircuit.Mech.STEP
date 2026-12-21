@@ -573,4 +573,24 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (p with { TopRound = 0.05 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.15 }).Build());
     }
+
+    [Fact]
+    public void A_lid_a_hair_too_large_is_fitted_to_the_base()
+    {
+        // Micron VFQFPN8 6 × 5: a 5.75 × 4.75 lid at 12°, 0.6 tall, grows 0.1275 a side, so its foot
+        // would overhang by 0.0025 a side. Its top is taken in so the foot meets the base's edges.
+        FlatNoLead p = new()
+        {
+            Kind = "VFQFPN", D = 6.0, E = 5.0, A = 1.0, A3 = 0.2, Pitch = 1.27, LeadWidth = 0.4, L = 0.6, ND = 4, NE = 0,
+            BaseHeight = 0.4, LidD = 5.75, LidE = 4.75, LidDraft = 12,
+        };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Box3 body = m.Body("body").Bounds;
+        Assert.Equal(3.0, body.Max.Y, 9);
+        Assert.Equal(2.5, body.Max.X, 9);
+
+        // Further over than 0.01 a side is still rejected.
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.3 }).Build());
+    }
 }

@@ -60,8 +60,8 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `TopPadThickness` | | How deep the top pads are set into the moulding | min(0.1, A/4) |
 | `TopPadProtrusion` | | How far the top pads stand above the top; the envelope grows by it | 0: flush |
 | `BaseHeight` | | A stepped body: the full-size base block's top above the seating plane (with `LidD` and `LidE`) | None: one block to A |
-| `LidD` | | The lid's top length (Y) | Required with `BaseHeight` |
-| `LidE` | | The lid's top width (X) | Required with `BaseHeight` |
+| `LidD` | | The lid's top length (Y); taken in to fit if its foot would overhang the base by up to 0.01 a side | Required with `BaseHeight` |
+| `LidE` | | The lid's top width (X); taken in to fit as `LidD` is | Required with `BaseHeight` |
 | `LidDraft` | | The lid's side draft, in degrees | 10 |
 | `TopRound` | | A radius rounding the moulding's top perimeter; on a stepped body, the base's | None: square edges |
 | `LidRound` | | A stepped body: a radius rounding the lid's top perimeter | None: square edges |
@@ -247,6 +247,10 @@ within the base's edges. The lead frame is set into the base's underside as usua
 terminal rise climbs the base's end faces, below its top. The pin-1 mark, a band and top pads
 go on the lid's top. Both blocks are the one `body`. `TopRound` rounds the base's top perimeter,
 and the lid's foot must stand on the flat inside it; `LidRound` rounds the lid's.
+
+A lid drawn at its typical size can overhang the base by a hair once its draft is added. Up to
+0.01 a side, the lid's top is taken in so its foot meets the base's edges, and the report
+records the fitted `lid D (fitted)` and `lid E (fitted)`; further over is rejected.
 
 The base may be as low as the lead frame's top, `BaseHeight` = A3, when the drawing's lid
 stands straight on the frame's moulding. The terminals' tops then show round the lid, flush with

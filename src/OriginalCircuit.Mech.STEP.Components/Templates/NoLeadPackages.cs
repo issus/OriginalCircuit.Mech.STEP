@@ -251,10 +251,13 @@ public sealed record FlatNoLead : PackageTemplate
     /// </summary>
     public Dim? BaseHeight { get; init; }
 
-    /// <summary>The lid's top length along Y.</summary>
+    /// <summary>
+    /// The lid's top length along Y. If its drafted foot would overhang the base by up to 0.01 a
+    /// side, it is taken in to fit.
+    /// </summary>
     public Dim? LidD { get; init; }
 
-    /// <summary>The lid's top width along X.</summary>
+    /// <summary>The lid's top width along X, taken in to fit as <see cref="LidD"/> is.</summary>
     public Dim? LidE { get; init; }
 
     /// <summary>The lid's side draft in degrees, from its top outward down to the base (default 10).</summary>
@@ -310,6 +313,21 @@ public sealed record FlatNoLead : PackageTemplate
             double ld = ctx.Positive("lid D", LidD.Value), le = ctx.Positive("lid E", LidE.Value);
             lidDraft = ctx.Use("lid draft", LidDraft, 10, "a moulded lid's draft", DimensionUnit.Degree);
             double grow = (a - baseTop) * Math.Tan(lidDraft * Math.PI / 180);
+
+            // A lid drawn at its typical size can overhang the base by a hair once its draft is
+            // added; up to 0.01 a side, its top is taken in so its foot sits on the base's edge.
+            const double Fit = 0.01;
+            double overD = ld + (2 * grow) - d, overE = le + (2 * grow) - e;
+            if (overD > 1e-9 && overD <= (2 * Fit) + 1e-9)
+            {
+                ld = ctx.Derive("lid D (fitted)", d - (2 * grow), string.Create(CultureInfo.InvariantCulture, $"the lid's {ld} less the {overD:0.####} its draft would overhang the base"));
+            }
+
+            if (overE > 1e-9 && overE <= (2 * Fit) + 1e-9)
+            {
+                le = ctx.Derive("lid E (fitted)", e - (2 * grow), string.Create(CultureInfo.InvariantCulture, $"the lid's {le} less the {overE:0.####} its draft would overhang the base"));
+            }
+
             if (!(baseTop >= a3 - 1e-9) || !(baseTop < a) || lidDraft < 0 || !(lidDraft < 45) || !(ld + (2 * grow) <= d + 1e-9) || !(le + (2 * grow) <= e + 1e-9))
             {
                 throw new ArgumentException($"{Kind}: the lid ({le} × {ld} at the top, {lidDraft}° draft) must stand on the base ({e} × {d}, {baseTop} up, no lower than the lead frame's top and below A {a}) within its edges.");
