@@ -433,6 +433,38 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel WindowFbga96()
+    {
+        // example: WindowFbga96
+        // A x16 DRAM in a window (board-on-chip) FBGA: 16 rows of 9 at 0.8 pitch with the middle
+        // three columns empty, and a 1.8-wide encapsulant strip 0.155 proud under the substrate's slot.
+        Bga dram = new()
+        {
+            Name = "FBGA-96",
+            D = 13.0, E = 7.5, A = 1.2, A1 = 0.35, BallDiameter = 0.45,
+            Pitch = 0.8, Rows = 16, Columns = 9, Omit = ["A4:T6"],
+            UndersideStripWidth = 1.8, UndersideStripHeight = 0.155,
+        };
+        ComponentModel model = dram.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel FlangedLidFcbga()
+    {
+        // example: FlangedLidFcbga
+        // A 19 x 19 flip-chip BGA whose heat spreader has a stepped flange: 20 x 20 with 1.5
+        // corners, 0.5 thick, under a raised 15 x 15 top.
+        Bga fcbga = Bga.FlipChip(19, 19, 21) with
+        {
+            CapD = 20.0, CapE = 20.0, CapCornerRadius = 1.5,
+            LidFlangeThickness = 0.5, LidTopD = 15.0, LidTopE = 15.0,
+        };
+        ComponentModel model = fcbga.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5

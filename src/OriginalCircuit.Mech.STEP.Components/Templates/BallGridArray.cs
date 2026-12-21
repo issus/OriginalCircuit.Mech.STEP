@@ -191,6 +191,35 @@ public sealed record Bga : PackageTemplate
     /// <summary>The thickness of a wafer-level die's backside coating (default none).</summary>
     public Dim? CoatingThickness { get; init; }
 
+    /// <summary>
+    /// The width of a strip of encapsulant under the substrate (default none), as on window
+    /// (board-on-chip) BGAs, where it covers the bond wires through the substrate's slot. It runs
+    /// along Y, centred on <see cref="UndersideStripX"/>, between the balls.
+    /// </summary>
+    public Dim? UndersideStripWidth { get; init; }
+
+    /// <summary>How far the underside strip stands proud of the substrate's underside (default min(0.1, A1 / 3)); less than A1.</summary>
+    public Dim? UndersideStripHeight { get; init; }
+
+    /// <summary>The underside strip's length along Y (default the ball field's length less one pitch, within D less 2 × 0.3).</summary>
+    public Dim? UndersideStripLength { get; init; }
+
+    /// <summary>The underside strip's centre in X (default 0, the body's centre line).</summary>
+    public Dim? UndersideStripX { get; init; }
+
+    /// <summary>
+    /// A lid with a stepped flange (<see cref="BgaConstruction.Lidded"/> only): the flange's
+    /// thickness above the substrate (default none: a plain plate). The flange covers
+    /// <see cref="CapD"/> × <see cref="CapE"/>; the lid's top stands on it, <see cref="LidTopD"/> × <see cref="LidTopE"/>.
+    /// </summary>
+    public Dim? LidFlangeThickness { get; init; }
+
+    /// <summary>The raised top of a flanged lid along Y (default the lid less max(1.0, 10 % of its smaller side) each side).</summary>
+    public Dim? LidTopD { get; init; }
+
+    /// <summary>The raised top of a flanged lid along X (default as <see cref="LidTopD"/>).</summary>
+    public Dim? LidTopE { get; init; }
+
     /// <summary>The chamfer on the body's A1 corner in plan, the index seen from above and below (default none).</summary>
     public Dim? CornerChamfer { get; init; }
 
@@ -327,6 +356,45 @@ public sealed record Bga : PackageTemplate
             marked = OnSubstrate(ctx, kind, plan, a1, a2, top, d, e, chamfer, bodies);
         }
 
+        // The window BGA's encapsulant strip under the substrate, between the balls.
+        if (UndersideStripWidth is Dim stripWidth)
+        {
+            if (wafer)
+            {
+                throw new ArgumentException($"{kind}: a wafer-level die has no substrate to carry an underside strip.");
+            }
+
+            double sw = ctx.Positive("underside strip width", stripWidth);
+            double sh = ctx.Use("underside strip height", UndersideStripHeight, Math.Round(Math.Min(0.1, a1 / 3) * 1000) / 1000, "a thin encapsulant bead");
+            double sx = UndersideStripX is Dim gx ? ctx.Use("underside strip X", gx) : 0;
+            double fieldY = layout.Max(p => p.Y) - layout.Min(p => p.Y);
+            double pitchY = RowPitch is Dim rp ? rp.At(ctx.Options.Variant) : Pitch.At(ctx.Options.Variant);
+            double sl = UndersideStripLength is Dim gl ? ctx.Positive("underside strip length", gl)
+                : ctx.Use("underside strip length", null, Math.Round(Math.Clamp(fieldY - pitchY, Math.Min(sw, d - 0.6), d - 0.6) * 100) / 100, "the ball field's length less one pitch");
+            double sr = Math.Min(0.2, Math.Min(sw, sl) / 4);
+            if (!(sh > 0) || !(sh < a1) || !(sl <= d + 1e-9) || !(Math.Abs(sx) + (sw / 2) <= hx + 1e-9))
+            {
+                throw new ArgumentException($"{kind}: the underside strip ({sw} × {sl}, {sh} proud at x = {sx}) must be lower than A1 ({a1}) and lie under the body ({e} × {d}).");
+            }
+
+            // The strip must stand clear of every ball's outline in plan (with 0.02 to spare).
+            foreach ((string ballName, double x, double y) in layout)
+            {
+                double dx = Math.Max(0, Math.Abs(x - sx) - (sw / 2)), dy = Math.Max(0, Math.Abs(y) - (sl / 2));
+                if ((dx * dx) + (dy * dy) < (planR + 0.02) * (planR + 0.02))
+                {
+                    throw new ArgumentException($"{kind}: the underside strip ({sw} wide at x = {sx}) runs into ball {ballName}.");
+                }
+            }
+
+            Profile strip = Profile.RoundedRect(sw, sl, sr, new Vec2(sx, 0));
+            bodies.Add(("strip", Feature.Extrude(strip, Workplane.XY.Offset(a1 - sh), sh, new ExtrudeOptions(Name: "strip")), ctx.Palette.Epoxy));
+        }
+        else if (UndersideStripHeight is not null || UndersideStripLength is not null || UndersideStripX is not null)
+        {
+            throw new ArgumentException($"{kind}: an underside strip's height, length or position is given without its width.");
+        }
+
         // The A1 mark, near the A1 corner of the top, clear of any index chamfer.
         Pin1Mark mark = Pin1 ?? (Construction == BgaConstruction.BareDie ? Pin1Mark.None : Pin1Mark.Dot);
         if (mark != Pin1Mark.None && marked is (Solid surface, double z, double mx, double my, Appearance colour))
@@ -431,6 +499,44 @@ public sealed record Bga : PackageTemplate
         }
 
         Profile outline = flush ? plan : corner > 0 ? Profile.RoundedRect(ce, cd, corner) : Profile.Rect(ce, cd);
+
+        // A flanged lid: the flange over the whole lid, its top raised on it, smaller.
+        if (LidFlangeThickness is Dim flangeGiven)
+        {
+            if (Construction != BgaConstruction.Lidded)
+            {
+                throw new ArgumentException($"{kind}: only a lid has a flange.");
+            }
+
+            double ft = ctx.Positive("lid flange thickness", flangeGiven);
+            double step = Math.Round(Math.Max(1.0, 0.1 * Math.Min(cd, ce)) * 10) / 10;
+            double td = LidTopD is Dim gtd ? ctx.Positive("lid top D", gtd) : ctx.Use("lid top D", null, cd - (2 * step), "the flange 10 % of the lid (at least 1.0) each side");
+            double te = LidTopE is Dim gte ? ctx.Positive("lid top E", gte) : LidTopD is not null ? ctx.Derive("lid top E", td - cd + ce, "the flange as wide as along D")
+                : ctx.Use("lid top E", null, ce - (2 * step), "the flange 10 % of the lid (at least 1.0) each side");
+            if (!(ft < rise) || !(td < cd) || !(te < ce) || !(td > 0) || !(te > 0) || draft > 0)
+            {
+                throw new ArgumentException($"{kind}: the lid's flange ({ft} thick) must be thinner than the lid ({rise:0.###}), and its top ({te} × {td}) smaller than the lid ({ce} × {cd}), undrafted.");
+            }
+
+            if (!(round < rise - ft))
+            {
+                throw new ArgumentException($"{kind}: the lid's top round ({round}) must be less than the top's height above the flange ({rise - ft:0.###}).");
+            }
+
+            // The top's corners concentric with the flange's.
+            double topCorner = Math.Max(0, corner - (Math.Min(cd - td, ce - te) / 2));
+            Profile topOutline = topCorner > 0 ? Profile.RoundedRect(te, td, topCorner) : Profile.Rect(te, td);
+            Solid flange = Feature.Extrude(outline, Workplane.XY.Offset(a1 + st), ft, new ExtrudeOptions(Name: "flange"));
+            Solid raised = Shapes.Moulded(ctx, topOutline, a1 + st, top, a1 + st, 0, round, 0, TopName);
+            Solid lid = flange.Union(raised);
+            bodies.Add((TopName, lid, ctx.Palette.Lid));
+            return (lid, top, Shapes.TopHalf(te / 2, rise, 0, round), Shapes.TopHalf(td / 2, rise, 0, round), ctx.Palette.LidMarking);
+        }
+        else if (LidTopD is not null || LidTopE is not null)
+        {
+            throw new ArgumentException($"{kind}: a lid top size is given without the flange's thickness.");
+        }
+
         Solid cap = Shapes.Moulded(ctx, outline, a1 + st, top, a1 + st, draft, round, 0, TopName);
         (Appearance colour, Appearance mark) = Construction switch
         {

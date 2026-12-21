@@ -305,4 +305,46 @@ public sealed class BgaTests
         Assert.True(NoLeadPackageTests.DotCentre(Checks.AssertClean((f with { Pin1At = new Vec2(-1.5, 0) }).Build(), export: false).Body("cap")).ApproximatelyEquals(new Vec2(-1.5, 0), 1e-9));
         Assert.Throws<ArgumentException>(() => (f with { Pin1At = new Vec2(-1.5, 1.5) }).Build());
     }
+
+    [Fact]
+    public void A_window_bga_can_have_an_encapsulant_strip_underneath()
+    {
+        // The strip: 1.8 wide, from the substrate's underside (A1) down 0.155, between the balls.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.WindowFbga96());
+        Checks.AssertFillsEnvelope(m);
+        Box3 strip = m.Body("strip").Bounds;
+        Assert.Equal(1.8, strip.Max.X - strip.Min.X, 9);
+        Assert.Equal(0.35 - 0.155, strip.Min.Z, 9);
+        Assert.Equal(0.35, strip.Max.Z, 9);
+        Assert.Equal(11.2, strip.Max.Y - strip.Min.Y, 9);
+
+        // Into the balls, as high as A1, its height alone, or under a wafer-level die: rejected.
+        Bga p = new() { D = 13.0, E = 7.5, A = 1.2, A1 = 0.35, BallDiameter = 0.45, Pitch = 0.8, Rows = 16, Columns = 9, Omit = ["A4:T6"] };
+        Assert.Throws<ArgumentException>(() => (p with { UndersideStripWidth = 3.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { UndersideStripWidth = 1.8, UndersideStripHeight = 0.35 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { UndersideStripHeight = 0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Construction = BgaConstruction.WaferLevel, UndersideStripWidth = 1.8 }).Build());
+    }
+
+    [Fact]
+    public void A_lid_can_have_a_stepped_flange()
+    {
+        // Below the step the lid is the 20 x 20 flange; above it, the 15 x 15 top.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.FlangedLidFcbga());
+        Checks.AssertFillsEnvelope(m);
+        Solid lid = m.Body("lid");
+        double step = lid.Bounds.Min.Z + 0.5;
+        Box3 flange = lid.CutPlane(new Vec3(0, 0, step - 0.01), Vec3.UnitZ).Bounds;
+        Box3 raised = lid.CutPlane(new Vec3(0, 0, step + 0.01), -Vec3.UnitZ).Bounds;
+        Assert.Equal(20.0, flange.Max.X - flange.Min.X, 6);
+        Assert.Equal(15.0, raised.Max.X - raised.Min.X, 6);
+        Assert.Equal(15.0, raised.Max.Y - raised.Min.Y, 6);
+
+        // A flange on a moulded cap, as thick as the lid, or a top as large as the lid: rejected.
+        Bga p = Bga.FlipChip(19, 19, 21) with { CapD = 20.0, CapE = 20.0 };
+        Assert.Throws<ArgumentException>(() => (p with { Construction = BgaConstruction.Moulded, LidFlangeThickness = 0.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { LidFlangeThickness = 1.25 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { LidFlangeThickness = 0.5, LidTopD = 20.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { LidTopD = 15.0 }).Build());
+    }
 }

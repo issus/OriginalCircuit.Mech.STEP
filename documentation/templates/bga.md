@@ -106,6 +106,13 @@ and is copper-coloured.
 | `CapDraft` | | Draft of its sides, degrees | 10 for a moulded cap smaller than the substrate, otherwise none |
 | `CapCornerRadius` | | Radius of its corners in plan | 0 for a moulded cap; min(1.0, 5 % of the smaller side) for a lid; square for a die |
 | `CapTopRound` | | Radius rounding its top edge | min(0.2, 0.2 × its thickness) for an overmoulded cap; min(0.1, 0.2 × its thickness) for a lid; none for a sawn cap or a die |
+| `LidFlangeThickness` | | A lid's stepped flange: its thickness above the substrate (see below) | None: a plain plate |
+| `LidTopD`, `LidTopE` | | The size of a flanged lid's raised top | The lid less max(1.0, 10 % of its smaller side) each side |
+| **Underside** (on a substrate) | | | |
+| `UndersideStripWidth` | | Width of an encapsulant strip under the substrate, along Y (see below) | None |
+| `UndersideStripHeight` | | How far the strip stands proud of the substrate | min(0.1, A1 / 3) |
+| `UndersideStripLength` | | The strip's length along Y | The ball field's length less one pitch, within D − 0.6 |
+| `UndersideStripX` | | The strip's centre in X | 0 |
 | **Wafer level** | | | |
 | `CoatingThickness` | | Thickness of the backside coating on the die | None |
 
@@ -409,6 +416,55 @@ var bga = new Bga
 ComponentModel model = bga.Build();
 ```
 
+## Window BGAs: an encapsulant strip underneath
+
+In a window (board-on-chip) BGA, such as many DRAMs, the die is face down over a slot in the
+substrate. Its bond wires run down through the slot and are covered by a strip of encapsulant
+under the substrate, between the ball columns. `UndersideStripWidth` adds that strip. It runs
+along Y, centred on `UndersideStripX`, and stands `UndersideStripHeight` proud of the
+substrate's underside, which must be less than A1 so the strip stays off the board. It must
+stay clear of every ball. Its ends are rounded slightly. The body is named `strip` and coloured
+`Epoxy`.
+
+![A window FBGA-96 with its underside strip, from six views](images/bga-window-strip.png)
+
+<!-- example: WindowFbga96 -->
+```csharp
+// A x16 DRAM in a window (board-on-chip) FBGA: 16 rows of 9 at 0.8 pitch with the middle
+// three columns empty, and a 1.8-wide encapsulant strip 0.155 proud under the substrate's slot.
+Bga dram = new()
+{
+    Name = "FBGA-96",
+    D = 13.0, E = 7.5, A = 1.2, A1 = 0.35, BallDiameter = 0.45,
+    Pitch = 0.8, Rows = 16, Columns = 9, Omit = ["A4:T6"],
+    UndersideStripWidth = 1.8, UndersideStripHeight = 0.155,
+};
+ComponentModel model = dram.Build();
+```
+
+## A lid with a stepped flange
+
+Some flip-chip heat spreaders are a thin flange over most of the substrate, with a thicker
+raised top in the middle. `LidFlangeThickness` gives such a lid its flange. The flange covers
+the whole lid, `CapD` × `CapE` with `CapCornerRadius` corners. The top, `LidTopD` × `LidTopE`,
+stands on it up to A1 + A2. The top's corners are concentric with the flange's, so they are
+square when the flange is wider than the corner radius. `CapTopRound` rounds the top's upper
+edge. The A1 mark goes on the raised top. A flanged lid is not drafted.
+
+![A flip-chip BGA with a flanged lid, from six views](images/bga-flanged-lid.png)
+
+<!-- example: FlangedLidFcbga -->
+```csharp
+// A 19 x 19 flip-chip BGA whose heat spreader has a stepped flange: 20 x 20 with 1.5
+// corners, 0.5 thick, under a raised 15 x 15 top.
+Bga fcbga = Bga.FlipChip(19, 19, 21) with
+{
+    CapD = 20.0, CapE = 20.0, CapCornerRadius = 1.5,
+    LidFlangeThickness = 0.5, LidTopD = 15.0, LidTopE = 15.0,
+};
+ComponentModel model = fcbga.Build();
+```
+
 ## Moving the A1 mark
 
 The A1 mark sits near the A1 corner by default. Some makers place it elsewhere: ST puts the dot
@@ -488,13 +544,17 @@ ComponentModel model = bga.Build();
 - A corner chamfer of half the body's smaller side or more, or an A1 mark that does not fit
   on the top.
 - A substrate or cap given for a wafer-level package, or a backside coating for any other.
+- An underside strip as high as A1, outside the body, into a ball, without a width, or under a
+  wafer-level die.
+- A flange on anything but a lid, as thick as the lid, under a top no smaller than the lid,
+  with a draft, or a lid top size without the flange.
 - A pitch with no typical ball, in the presets.
 
 ## Not yet inputtable
 
 - All balls have the same diameter, and every terminal is a ball or every one a pillar.
-- The cap, lid or die is centred on the substrate. A lid is a plain plate, without the
-  stepped flange of some heat spreaders.
+- The cap, lid or die is centred on the substrate. A flanged lid's top is centred on its
+  flange.
 - A bare die sits directly on the substrate: the bumps and underfill under it are not modelled,
   and neither are the capacitors on some flip-chip substrates.
 - Balls are uncollapsed spheres, as supplied, not the flattened shape they take once soldered.
