@@ -481,6 +481,17 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel PunchedVqfn20()
+    {
+        // example: PunchedVqfn20
+        // A punched VQFN-20, 4 × 4 at 0.5 pitch, its body's corners chamfered 0.3 in plan, as TI
+        // draws its RTK package.
+        FlatNoLead qfn = FlatNoLead.Qfn(20, 4.0, 0.5) with { Kind = "VQFN", BodyChamfer = 0.3 };
+        ComponentModel model = qfn.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel SideMarkWlcsp()
     {
         // example: SideMarkWlcsp

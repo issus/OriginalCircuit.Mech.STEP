@@ -530,4 +530,31 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (so with { Pin1 = Pin1Mark.Band, Pin1At = new Vec2(0, 0) }).Build());
         Assert.Equal(so.Build().ToStep().ToText(), (so with { Pin1At = null }).Build().ToStep().ToText());
     }
+
+    [Fact]
+    public void A_punched_body_has_its_corners_chamfered()
+    {
+        // Four corner prisms, 0.3 along each side, from the standoff to the top, come off the body.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PunchedVqfn20());
+        Checks.AssertFillsEnvelope(m);
+        FlatNoLead plain = FlatNoLead.Qfn(20, 4.0, 0.5) with { Kind = "VQFN" };
+        ComponentModel square = plain.Build();
+        double a = square.Body("body").Bounds.Max.Z, a1 = square.Body("body").Bounds.Min.Z;
+        Assert.Equal(4 * (0.3 * 0.3 / 2) * (a - a1), square.Body("body").MassProperties.Volume - m.Body("body").MassProperties.Volume, 9);
+        Assert.Equal(m.Terminals.Count, square.Terminals.Count);
+
+        // Unset, nothing changes; a chamfer that reaches a terminal, a pad or the lid is rejected,
+        // and so are a band and a placed mark on it.
+        Assert.Equal(square.ToStep().ToText(), (plain with { BodyChamfer = null }).Build().ToStep().ToText());
+        Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 1.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 0.3, Pin1 = Pin1Mark.Band }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 0.3, Pin1At = new Vec2(-1.55, 1.55) }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 0.3, BaseHeight = 0.4, LidD = 3.9, LidE = 3.9, LidDraft = 0 }).Build());
+
+        // A large chamfer moves the default corner mark in along the diagonal.
+        FlatNoLead big = FlatNoLead.Qfn(16, 5.0, 0.5) with { BodyChamfer = 1.0 };
+        Vec2 at = NoLeadPackageTests.DotCentre(Checks.AssertClean(big.Build(), export: false).Body("body"));
+        Vec2 corner = DotCentre(FlatNoLead.Qfn(16, 5.0, 0.5).Build().Body("body"));
+        Assert.True(at.X > corner.X && at.Y < corner.Y && Math.Abs((at.X - corner.X) + (at.Y - corner.Y)) < 1e-9, $"{at} vs {corner}");
+    }
 }

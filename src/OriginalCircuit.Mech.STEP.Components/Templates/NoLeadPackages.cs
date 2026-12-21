@@ -173,6 +173,13 @@ public sealed record FlatNoLead : PackageTemplate
     public Dim? CornerChamfer { get; init; }
 
     /// <summary>
+    /// A 45° chamfer, this far along each side, on each of the body's four corners in plan, as
+    /// on punched (not sawn) packages (default none). The terminals, pads and any lid must stay
+    /// inside it.
+    /// </summary>
+    public Dim? BodyChamfer { get; init; }
+
+    /// <summary>
     /// A wettable flank: how far in from the body's edge each terminal's step-cut reaches
     /// (default none). Terminals and placed terminals alike; the exposed pads are left alone.
     /// </summary>
@@ -276,6 +283,18 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         double hx = e / 2, hy = d / 2;
+        double bodyChamfer = BodyChamfer is Dim givenChamfer ? ctx.Positive("body chamfer", givenChamfer) : 0;
+        if (!(bodyChamfer < Math.Min(hx, hy)))
+        {
+            throw new ArgumentException($"{Kind}: the body's corner chamfer ({bodyChamfer}) must be under half its smaller side ({2 * Math.Min(hx, hy)}).");
+        }
+
+        // A point is clear of a chamfered corner when (hx − |x|) + (hy − |y|), √2 × its distance
+        // in from the corner's diagonal, is at least the chamfer's: the rectangle min…max is inside
+        // the chamfered outline when its corners are.
+        bool InsideChamfers(Vec2 min, Vec2 max, double clear = 0) =>
+            bodyChamfer <= 0 || new[] { min, max, new Vec2(min.X, max.Y), new Vec2(max.X, min.Y) }
+                .All(p => (hx - Math.Abs(p.X)) + (hy - Math.Abs(p.Y)) >= bodyChamfer + clear - 1e-9);
 
         // A lidded body: the base's top, and the lid's top half-sizes (the body's own without a lid).
         double baseTop = a, lx = hx, ly = hy, lidDraft = 0;
@@ -428,6 +447,32 @@ public sealed record FlatNoLead : PackageTemplate
             pads.Add((outline, outline));
         }
 
+        for (int i = 0; i < outlines.Count; i++)
+        {
+            if (!InsideChamfers(outlines[i].Bounds.Min, outlines[i].Bounds.Max))
+            {
+                throw new ArgumentException($"{Kind}: terminal {i + 1} runs into the body's {bodyChamfer} corner chamfer.");
+            }
+        }
+
+        for (int k = 0; k < pads.Count; k++)
+        {
+            if (!InsideChamfers(pads[k].Frame.Bounds.Min, pads[k].Frame.Bounds.Max))
+            {
+                throw new ArgumentException($"{Kind}: pad {k + 1} runs into the body's {bodyChamfer} corner chamfer.");
+            }
+        }
+
+        if (baseTop < a && !InsideChamfers(new Vec2(-lx - lidGrow, -ly - lidGrow), new Vec2(lx + lidGrow, ly + lidGrow)))
+        {
+            throw new ArgumentException($"{Kind}: the lid's foot runs over the body's {bodyChamfer} corner chamfer.");
+        }
+
+        if (TopPads is { } chamferedTop && chamferedTop.FirstOrDefault(t => !InsideChamfers(new Vec2(t.X - (t.Width / 2), t.Y - (t.Length / 2)), new Vec2(t.X + (t.Width / 2), t.Y + (t.Length / 2)), topRound)) is TopPad overChamfer)
+        {
+            throw new ArgumentException($"{Kind}: the top pad at ({overChamfer.X}, {overChamfer.Y}) runs into the body's {bodyChamfer} corner chamfer.");
+        }
+
         if (pins.Count == 0 && (pads.Count == 0 || TerminalRise is not null || Pin1 == Pin1Mark.Band || WettableFlankHeight is not null || WettableFlankDepth is not null))
         {
             throw new ArgumentException($"{Kind}: with no edge terminals there must be exposed pads, and no terminal rise, wettable flanks or pin-1 band, which go by the terminals.");
@@ -505,7 +550,9 @@ public sealed record FlatNoLead : PackageTemplate
 
         // The sawn block, from the standoff up; the lead frame is set into its underside. A pad and
         // the terminals it joins are cut out together, so no faces of the cuts coincide.
-        Solid body = Primitives.Box(new Vec3(-hx, -hy, a1), new Vec3(hx, hy, baseTop), name: "body");
+        Solid body = bodyChamfer > 0
+            ? Feature.Extrude(Profile.Rect(e, d, CornerSpec.All(EdgeTreatment.Chamfer(bodyChamfer))), Workplane.XY.Offset(a1), baseTop - a1, new ExtrudeOptions(Name: "body"))
+            : Primitives.Box(new Vec3(-hx, -hy, a1), new Vec3(hx, hy, baseTop), name: "body");
         body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Normal(Vec3.UnitZ)), topRound, "top round");
         if (baseTop < a)
         {
@@ -555,6 +602,11 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         Pin1Mark mark = Pin1 ?? Pin1Mark.Dot;
+        if (mark == Pin1Mark.Band && bodyChamfer > 0 && baseTop >= a)
+        {
+            throw new ArgumentException($"{Kind}: a pin-1 band runs across the whole top, into the body's corner chamfers; mark pin 1 with a dot, dimple or square.");
+        }
+
         if (mark == Pin1Mark.Band)
         {
             // Across the whole top (the lid's, on a lidded body) at the end over pin 1's terminal.
@@ -581,6 +633,20 @@ public sealed record FlatNoLead : PackageTemplate
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(0.5, 0.15 * top), "proportional to the body");
             double inset = (dia / 2) + Math.Min(0.3, 0.08 * top), fx = lx - edge - inset, fy = ly - edge - inset;
             Vec2 at = Shapes.Pin1Centre(Kind, mark, Pin1At, new Vec2(-fx, -fy), new Vec2(fx, fy));
+
+            // On a chamfered top, the corner mark moves in along the diagonal to keep its margin
+            // from the chamfer as from the sides; a placed mark must keep it.
+            double chamferClear = Math.Sqrt(2) * ((dia / 2) + edge + Math.Min(0.3, 0.08 * top));
+            if (bodyChamfer > 0 && baseTop >= a && !InsideChamfers(at, at, chamferClear))
+            {
+                if (Pin1At is not null)
+                {
+                    throw new ArgumentException($"{Kind}: the pin-1 mark at ({at.X}, {at.Y}) runs into the body's {bodyChamfer} corner chamfer, or comes nearer it than the sides.");
+                }
+
+                double shortBy = bodyChamfer + chamferClear - ((hx - Math.Abs(at.X)) + (hy - Math.Abs(at.Y)));
+                at = new Vec2(at.X + (Math.Sign(-at.X) * shortBy / 2), at.Y + (Math.Sign(-at.Y) * shortBy / 2));
+            }
             if (Pin1At is not null)
             {
                 TopMetal.CheckClearOf(Kind, TopPads, at - new Vec2(dia / 2, dia / 2), at + new Vec2(dia / 2, dia / 2));

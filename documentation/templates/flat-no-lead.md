@@ -65,6 +65,7 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `LidDraft` | | The lid's side draft, in degrees | 10 |
 | `TopRound` | | A radius rounding the moulding's top perimeter; on a stepped body, the base's | None: square edges |
 | `LidRound` | | A stepped body: a radius rounding the lid's top perimeter | None: square edges |
+| `BodyChamfer` | | A 45° chamfer, this far along each side, on each of the body's four corners in plan (punched packages) | None: square corners |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
 
 ## Presets
@@ -216,6 +217,25 @@ band and top pads stay on the flat inside the round. Left unset, the edges are s
 // An 8-lead 3 × 2 LFCSP (as ADI's ADL5350), its moulding's top perimeter rounded 0.1.
 FlatNoLead dfn = FlatNoLead.Dfn(8, 3.0, 2.0, 0.5) with { A = 0.85, TopRound = 0.1 };
 ComponentModel model = dfn.Build();
+```
+
+## Chamfered body corners
+
+Punched packages, such as TI's RTK VQFN, are cut out with their corners chamfered in plan, not
+sawn square. `BodyChamfer` cuts a 45° chamfer, this far along each side, off each of the body's
+four corners, from the standoff to the top. The terminals, pads, top pads and a stepped body's
+lid must stay inside it. The corner pin-1 mark moves in along the diagonal to keep the same
+margin from the chamfer as from the sides; a placed mark must keep that margin. A band, which
+runs across the whole top, cannot be used with it.
+
+![A punched VQFN-20 with chamfered corners, from six views](images/vqfn20-body-chamfer.png)
+
+<!-- example: PunchedVqfn20 -->
+```csharp
+// A punched VQFN-20, 4 × 4 at 0.5 pitch, its body's corners chamfered 0.3 in plan, as TI
+// draws its RTK package.
+FlatNoLead qfn = FlatNoLead.Qfn(20, 4.0, 0.5) with { Kind = "VQFN", BodyChamfer = 0.3 };
+ComponentModel model = qfn.Build();
 ```
 
 ## A stepped body
@@ -549,6 +569,10 @@ ComponentModel model = son.Build();
   base's top, or its top round.
 - A top round of half the body or more, reaching down into the lead frame, or leaving a lid's
   foot on the round. A lid round without a lid, or of half the lid's top or its height or more.
+
+- A body chamfer of half the body's smaller side or more, or reaching a terminal, a pad, a top
+  pad or a lid's foot; a pin-1 band on a chamfered body, or a placed mark nearer the chamfer
+  than the sides.
 
 ## Not yet inputtable
 
