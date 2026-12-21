@@ -94,4 +94,40 @@ public sealed class DipTests
         Assert.DoesNotContain((p with { NotchDiameter = 0 }).Build().Body("body").Faces, f => f.Lineage?.Feature == "notch");
         Assert.Single((p with { A = 3.0 }).Build().Report.Warnings);
     }
+
+    [Fact]
+    public void Dip_leads_can_splay_out_to_wider_rows()
+    {
+        // The leads bend down at 7.62 and their tails stand at 10.16: the holes are 10.16 apart.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.SplayedDip4());
+        Checks.AssertFillsEnvelope(m);
+        Checks.AssertPinAt(m, "1", -5.08, 1.27);
+        Checks.AssertPinAt(m, "3", 5.08, -1.27);
+        Box3 lead = m.Body("pin3").Bounds;
+        Assert.Equal(5.08 + 0.125, lead.Max.X, 9);
+        Solid tail = m.Body("pin3").CutPlane(new Vec3(0, 0, 0), Vec3.UnitZ);
+        Assert.Equal(5.08 - 0.125, tail.Bounds.Min.X, 9);
+
+        // No wider than eA, or too far to reach in the drop, is rejected.
+        Dip p = Dip.Standard(8) with { PinsPerSide = 2, D = 4.58 };
+        Assert.Throws<ArgumentException>(() => (p with { SplayedRowSpacing = 7.0 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { SplayedRowSpacing = 20.0 }).Build());
+    }
+
+    [Fact]
+    public void A_dip_can_have_a_bevelled_pin_1_edge()
+    {
+        // A 45° cut along the −X top edge, 0.4 in across the top: the body loses about the
+        // triangle 0.4 × 0.4/(1 − tan 8°) / 2 along its length.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.BevelledDip4());
+        Checks.AssertFillsEnvelope(m);
+        Dip plain = Dip.Standard(8) with { PinsPerSide = 2, D = 4.58, NotchDiameter = 0 };
+        double lost = plain.Build().Body("body").MassProperties.Volume - m.Body("body").MassProperties.Volume;
+        double tri = 0.4 * (0.4 / (1 - Math.Tan(8 * Math.PI / 180))) / 2 * 4.58;
+        Assert.InRange(lost, 0.8 * tri, 1.1 * tri);
+        Assert.True(m.Body("body").Bounds.Min.X < -3.0);
+
+        // Too deep for the leads below it is rejected.
+        Assert.Throws<ArgumentException>(() => (plain with { Pin1Bevel = 2.0 }).Build());
+    }
 }

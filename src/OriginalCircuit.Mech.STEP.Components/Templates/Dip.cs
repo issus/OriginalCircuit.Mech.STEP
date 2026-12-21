@@ -56,6 +56,13 @@ public sealed record Dip : PackageTemplate
     /// <summary>eA: the rows' spacing, centre to centre, with the leads standing straight (7.62 or 15.24).</summary>
     public Dim RowSpacing { get; init; }
 
+    /// <summary>
+    /// The rows' spacing at the board when the leads are formed out wider (default none: straight).
+    /// The leads still bend down at <see cref="RowSpacing"/>, then splay out to this on their way
+    /// down, and their tails stand straight at it (Toshiba's wide lead form: 7.62 to 10.16).
+    /// </summary>
+    public Dim? SplayedRowSpacing { get; init; }
+
     /// <summary>b: the width of the lead's tail, below the seating plane.</summary>
     public Dim LeadWidth { get; init; }
 
@@ -104,6 +111,12 @@ public sealed record Dip : PackageTemplate
 
     /// <summary>The depth of the notch below the top (default min(0.5, 0.25 of the body above the parting line)).</summary>
     public Dim? NotchDepth { get; init; }
+
+    /// <summary>
+    /// A 45° bevel along the whole top edge on pin 1's side (−X), this far in from that edge across
+    /// the top (default none), as some makers mark pin 1. With or without a notch or mark.
+    /// </summary>
+    public Dim? Pin1Bevel { get; init; }
 
     /// <summary>A mark by pin 1 on the top: <see cref="Pin1Mark.None"/> (the default), <c>Dimple</c> or <c>Dot</c>.</summary>
     public Pin1Mark? Pin1 { get; init; }
@@ -219,25 +232,80 @@ public sealed record Dip : PackageTemplate
         body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Role(FaceRole.EndCap)), topRound, "top round");
         body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Role(FaceRole.StartCap)), bottomRound, "bottom round");
 
+        // The pin-1 bevel: a 45° cut along the top edge on pin 1's side, from `bevel` in across the
+        // top (from the edge the top and the drafted side would meet in, ignoring the round). It
+        // reaches down the side t = bevel / (1 − tan draft), which must stay above the leads.
+        double slope = Math.Tan(Math.Max(0, draft) * Math.PI / 180), topEdge = (-e1 / 2) + (above * slope);
+        double bevel = 0;
+        if (Pin1Bevel is Dim pin1Bevel)
+        {
+            bevel = ctx.Positive("pin-1 bevel", pin1Bevel);
+            double drop = bevel / (1 - slope);
+            if (!(slope < 1) || !(drop < above - (c / 2)) || !(bevel < -topEdge - (notch / 2)))
+            {
+                throw new ArgumentException($"{kind}: the pin-1 bevel ({bevel}) must stay above the leads (it reaches {drop:0.###} down the side, and they leave the body {above - (c / 2):0.###} below the top) and short of the notch.");
+            }
+
+            const double Over = 0.05;
+            double bx = topEdge + bevel, outside = (-e1 / 2) - Over - (2 * drop);
+            Profile cut = Profile.Polygon([new(bx + Over, top + Over), new(bx - drop - Over, top - drop - Over), new(outside, top - drop - Over), new(outside, top + Over)]);
+            Solid wedge = Feature.Extrude(cut, Workplane.XZ, d + (2 * Over), new ExtrudeOptions(Name: "pin1 bevel")).Translated(new Vec3(0, (d / 2) + Over, 0));
+            body = body.Subtract(wedge);
+        }
+
         Pin1Mark mark = Pin1 ?? Pin1Mark.None;
         if (mark != Pin1Mark.None)
         {
+            // Moved in across the top by the bevel, to stay on the flat.
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(1.0, 0.2 * Math.Min(e1, d)), "proportional to the body");
             double inset = (dia / 2) + Math.Max(topRound, 0.1 * dia) + (above * Math.Tan(draft * Math.PI / 180)) + 0.3;
-            body = Shapes.MarkPin1(ctx, body, mark, top, new Vec2((-e1 / 2) + inset, (d / 2) - inset), dia, Math.Min(0.1, 0.25 * above));
+            body = Shapes.MarkPin1(ctx, body, mark, top, new Vec2((-e1 / 2) + inset + bevel, (d / 2) - inset), dia, Math.Min(0.1, 0.25 * above));
         }
 
         // One lead, built on the right at y = 0: level out of the side, down round the bend to the
         // seating plane as the wide shoulder, then the narrow tail on below it.
         double x0 = (e1 / 2) - Math.Min(Embed, e1 / 10), xc = ea / 2;
         PlanarPath path = PlanarPath.Begin(Workplane.XZ, new Vec2(x0, exit), Vec2.UnitX).Line(xc - r - x0).Arc(r, Angle.Deg(-90));
-        if (exit - r > 1e-9)
+        double xw = xc;
+        if (SplayedRowSpacing is Dim splayed)
+        {
+            // Formed out wider: down a little, out along a dogleg of two equal bends (radius r2,
+            // angle φ) with a straight s between them, and down again into the board. Over a
+            // height V the dogleg moves out Δ = 2·r2(1 − cos φ) + s·sin φ, with
+            // V = 2·r2·sin φ + s·cos φ; φ is found by bisection.
+            xw = ctx.Positive("eA (splayed)", splayed) / 2;
+            double reach = xw - xc, height = exit - r, v = 0.7 * height, straight = 0.15 * height;
+            double r2 = Math.Min(r, 0.45 * v);
+            double Out(double phi) => (2 * r2 * (1 - Math.Cos(phi))) + ((v - (2 * r2 * Math.Sin(phi))) * Math.Tan(phi));
+            double most = Math.Min(80 * Math.PI / 180, Math.Asin(Math.Min(1, v / (2 * r2))));
+            if (!(reach > 0) || !(height > 0) || !(Out(most) >= reach))
+            {
+                throw new ArgumentException($"{kind}: the splayed rows ({2 * xw}) must be wider than eA ({ea}), and the leads must have room to splay out {reach:0.###} in the {height:0.###} below their bend.");
+            }
+
+            (double lo, double hi) = (0.0, most);
+            for (int i = 0; i < 60; i++)
+            {
+                double mid = (lo + hi) / 2;
+                (lo, hi) = Out(mid) < reach ? (mid, hi) : (lo, mid);
+            }
+
+            double phiDeg = hi * 180 / Math.PI, s = (v - (2 * r2 * Math.Sin(hi))) / Math.Cos(hi);
+            path = path.Line(straight).Arc(r2, Angle.Deg(phiDeg));
+            if (s > 1e-9)
+            {
+                path = path.Line(s);
+            }
+
+            path = path.Arc(r2, Angle.Deg(-phiDeg)).Line(straight);
+        }
+        else if (exit - r > 1e-9)
         {
             path = path.Line(exit - r);
         }
 
         Solid shoulder = Feature.Sweep(Profile.Rect(c, b2), path, "shoulder");
-        Solid tail = Primitives.Box(new Vec3(xc - (c / 2), -b / 2, -l), new Vec3(xc + (c / 2), b / 2, 0), name: "tail");
+        Solid tail = Primitives.Box(new Vec3(xw - (c / 2), -b / 2, -l), new Vec3(xw + (c / 2), b / 2, 0), name: "tail");
         Solid lead = shoulder.Union(tail);
 
         string name = Name ?? string.Create(CultureInfo.InvariantCulture,
@@ -248,12 +316,12 @@ public sealed record Dip : PackageTemplate
         {
             string pin = number.ToString(CultureInfo.InvariantCulture);
             part = part.Add($"pin{pin}", Shapes.Place(lead, side, offset), ctx.Palette.Tin);
-            double x = side == PackageSide.Left ? -xc : xc;
+            double x = side == PackageSide.Left ? -xw : xw;
             terminals.Add(new TerminalSpec(pin, $"pin{pin}", Contact:
                 [new(x - (c / 2), offset - (b / 2)), new(x + (c / 2), offset - (b / 2)), new(x + (c / 2), offset + (b / 2)), new(x - (c / 2), offset + (b / 2))]));
         }
 
-        double halfX = Math.Max(e1 / 2, xc + (c / 2));
+        double halfX = Math.Max(e1 / 2, xw + (c / 2));
         double halfY = Math.Max(d / 2, places.Max(p => Math.Abs(p.Offset)) + (b2 / 2));
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, -halfY, -l), new Vec3(halfX, halfY, top))), terminals);
     }

@@ -38,6 +38,7 @@ the leads across X, D (or the outermost shoulder, if longer) along Y, and from t
 | `A` | A | Seated height. Used only as a check: the build warns when A1 + A2 is above it. | No check |
 | `Pitch` | e | Lead pitch along each row | Required |
 | `RowSpacing` | eA | The rows' spacing, centre to centre, with the leads straight (7.62, 10.16 or 15.24) | Required |
+| `SplayedRowSpacing` | | The rows' spacing at the board when the leads are formed out wider than `RowSpacing` (see below) | None: straight leads |
 | `LeadWidth` | b | Width of the tail, below the seating plane | Required |
 | `ShoulderWidth` | b2 (b1 on some drawings) | Width of the shoulder, from the body down to the seating plane | Required |
 | `LeadThickness` | c | Lead thickness | Required |
@@ -54,6 +55,7 @@ the leads across X, D (or the outermost shoulder, if longer) along Y, and from t
 | `NotchDepth` | | Depth of the notch below the top | min(0.5, a quarter of the body above the parting line) |
 | `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Square`, by pin 1 on the top | `Pin1Mark.None` |
 | `Pin1Diameter` | | Diameter of the pin-1 mark | min(1.0, 0.2 × min(E1, D)) |
+| `Pin1Bevel` | | A 45° bevel along the top edge on pin 1's side, this far in across the top (see below) | None |
 | `Kind` | | The family name used in the default name | `"PDIP"` |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-{eA in mil}MIL` when eA is not 300 mil |
 
@@ -72,6 +74,40 @@ place 6 of a DIP-8 empty, and their drawings keep the other leads' numbers (1–
 // A DIP-8 with place 6 empty, as offline switchers keep their drain clear: the leads keep
 // their place numbers, 1-5, 7 and 8.
 Dip dip = Dip.Standard(8) with { Name = "PDIP-8B", Omit = [6] };
+ComponentModel model = dip.Build();
+```
+
+## Splayed leads
+
+Some parts come with their leads formed out wider than the body's rows, such as Toshiba's
+photocouplers in their wide lead form (rows 7.62 apart at the body, 10.16 at the board).
+`SplayedRowSpacing` gives the rows' spacing at the board. Each lead still leaves the body level
+and bends down at `RowSpacing`. It then runs straight down a little, splays out along a dogleg
+of two equal bends, and runs straight down again to stand at `SplayedRowSpacing` through the
+board. The terminals, and the envelope, are at the wider spacing.
+
+![A four-pin photocoupler with splayed leads, from six views](images/dip4-splayed-leads.png)
+
+<!-- example: SplayedDip4 -->
+```csharp
+// A four-pin photocoupler with Toshiba's wide lead form: the leads bend down 7.62 apart and
+// splay out to rows 10.16 apart at the board.
+Dip coupler = Dip.Standard(8) with { PinsPerSide = 2, D = 4.58, SplayedRowSpacing = 10.16 };
+ComponentModel model = coupler.Build();
+```
+
+## A bevelled pin-1 edge
+
+`Pin1Bevel` cuts a 45° bevel along the whole top edge on pin 1's side (−X), `Pin1Bevel` in across
+the top from where the top and the drafted side would meet, as on `DualRowPackage`. It must stay
+above the leads and short of the notch. A pin-1 mark moves in across the top by the bevel.
+
+![A four-pin DIP with a bevelled pin-1 edge, from six views](images/dip4-pin1-bevel.png)
+
+<!-- example: BevelledDip4 -->
+```csharp
+// A four-pin DIP marked by a 0.4 bevel along the top edge over pins 1 and 2, with no notch.
+Dip dip = Dip.Standard(8) with { PinsPerSide = 2, D = 4.58, Pin1Bevel = 0.4, NotchDiameter = 0 };
 ComponentModel model = dip.Build();
 ```
 
@@ -141,10 +177,13 @@ has room for the bend between the body and the rows.
 - An exit height that puts the lead's thickness outside the body's side.
 - A notch half the body's width or more, or deeper than the body above the parting line.
 - Omitted places out of range, every place omitted, or no `PinsPerSide`.
+- A `SplayedRowSpacing` no wider than eA, or too far out to reach in the drop below the bend.
+- A pin-1 bevel that reaches down to the leads or across to the notch.
 
 ## Not yet inputtable
 
 - Half-width shoulders on the end leads (JEDEC b3).
-- Leads splayed out to eB, as they come from the tube: the model has them straight, at eA.
+- Leads sprung out to eB, as they come from the tube: the model has them straight, at eA (or
+  formed out to `SplayedRowSpacing`, straight below the dogleg).
 - Tapered tail tips.
 - Ceramic (CERDIP) and side-brazed bodies.

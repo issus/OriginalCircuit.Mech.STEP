@@ -412,6 +412,27 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel SplayedDip4()
+    {
+        // example: SplayedDip4
+        // A four-pin photocoupler with Toshiba's wide lead form: the leads bend down 7.62 apart and
+        // splay out to rows 10.16 apart at the board.
+        Dip coupler = Dip.Standard(8) with { PinsPerSide = 2, D = 4.58, SplayedRowSpacing = 10.16 };
+        ComponentModel model = coupler.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel BevelledDip4()
+    {
+        // example: BevelledDip4
+        // A four-pin DIP marked by a 0.4 bevel along the top edge over pins 1 and 2, with no notch.
+        Dip dip = Dip.Standard(8) with { PinsPerSide = 2, D = 4.58, Pin1Bevel = 0.4, NotchDiameter = 0 };
+        ComponentModel model = dip.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5
