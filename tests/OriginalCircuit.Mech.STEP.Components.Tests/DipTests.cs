@@ -129,5 +129,8 @@ public sealed class DipTests
 
         // Too deep for the leads below it is rejected.
         Assert.Throws<ArgumentException>(() => (plain with { Pin1Bevel = 2.0 }).Build());
+
+        // With the default notch too: the bevel is cut before the top is rounded.
+        _ = Checks.AssertClean((Dip.Standard(8) with { D = 9.59, A1 = 0.51, A2 = 3.3, Pin1Bevel = 0.3 }).Build(), export: false);
     }
 }

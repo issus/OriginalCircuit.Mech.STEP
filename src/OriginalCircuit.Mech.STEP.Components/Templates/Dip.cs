@@ -229,10 +229,8 @@ public sealed record Dip : PackageTemplate
             body = ctx.Cosmetic("pin-1 notch", body, s => s.Subtract(cutter));
         }
 
-        body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Role(FaceRole.EndCap)), topRound, "top round");
-        body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Role(FaceRole.StartCap)), bottomRound, "bottom round");
-
-        // The pin-1 bevel: a 45° cut along the top edge on pin 1's side, from `bevel` in across the
+        // The pin-1 bevel, cut before the top is rounded as the notch is (cut after, it would meet
+        // the round's blends round the notch, which the kernel cannot intersect): a 45° cut along the top edge on pin 1's side, from `bevel` in across the
         // top (from the edge the top and the drafted side would meet in, ignoring the round). It
         // reaches down the side t = bevel / (1 − tan draft), which must stay above the leads.
         double slope = Math.Tan(Math.Max(0, draft) * Math.PI / 180), topEdge = (-e1 / 2) + (above * slope);
@@ -252,6 +250,9 @@ public sealed record Dip : PackageTemplate
             Solid wedge = Feature.Extrude(cut, Workplane.XZ, d + (2 * Over), new ExtrudeOptions(Name: "pin1 bevel")).Translated(new Vec3(0, (d / 2) + Over, 0));
             body = body.Subtract(wedge);
         }
+
+        body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Role(FaceRole.EndCap)), topRound, "top round");
+        body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Role(FaceRole.StartCap)), bottomRound, "bottom round");
 
         Pin1Mark mark = Pin1 ?? Pin1Mark.None;
         if (mark != Pin1Mark.None)
