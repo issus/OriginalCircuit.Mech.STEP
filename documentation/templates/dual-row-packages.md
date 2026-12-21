@@ -8,6 +8,7 @@ moulded body:
 | `Soic` | [SOIC](soic.md) | Gull-wing, 1.27 pitch |
 | `Sop` | [SOP family](sop.md) | Gull-wing (TSSOP, MSOP, SSOP, TSOP) |
 | `Sot23` | [SOT-23](sot23.md) | Gull-wing |
+| `Soj` | [SOJ, below](#soj-j-lead-packages) | J-bend, 1.27 pitch |
 | `SotFlatLead` | [Flat-lead SOT](sot-flat-lead.md) | Flat |
 | `Sot143` | [SOT-143](sot143.md) | Gull-wing, wide pin 1 |
 | `Sot223` | [SOT-223](sot223.md) | Gull-wing, with a tab lead |
@@ -48,7 +49,7 @@ height.
 | `PinWidths` | | Lead widths that differ from `LeadWidth`, by pin number | None |
 | `NumberByPlace` | | Leads keep their places' numbers when places are omitted (not with `Leads`) | `false`: numbered in order |
 | `Leads` | | Every lead placed explicitly (see below) | None |
-| `Form` | | `LeadForm.GullWing` or `Flat`. J-bend leads are not supported here. | Per template |
+| `Form` | | `LeadForm.GullWing`, `Flat` or `JBend` (SOJ, see below) | Per template |
 | `Draft` | | Draft of the body's sides, degrees, both ways from the parting line; with `DraftBelow`, above it | Per template |
 | `DraftBelow` | | Draft of the body's sides below the parting line, degrees, where it differs from above | `Draft` |
 | `ExitHeight` | | Height of the parting line, where gull-wing leads leave the body (their centre line). Ignored for flat leads. | A1 + 0.4 (A − A1) |
@@ -56,7 +57,8 @@ height.
 | `BottomRound` | | Radius rounding the body's bottom perimeter | Gull-wing half the top round; flat 0 |
 | `CornerRadius` | | Radius of the body's corners seen from above, at the parting line. The draft takes it in with the sides, so it must be more than the draft's inset at the top and bottom. | 0 (square) |
 | `BendRadius` | | Gull-wing bend radius, to the lead's centre line | max(c, 0.1) |
-| `ShoulderWidth` | b1 | Gull-wing: the lead's width from the body down to its lower bend, where it narrows to b | b |
+| `ShoulderWidth` | b1 | Gull-wing: the lead's width from the body down to its lower bend, where it narrows to b. J-bend: down to the body's underside. | b |
+| `JSpan` | | J-bend: the spacing of the J curls' inner legs, centre line to centre line | E − c − 1.6 (curls 0.4 in radius) |
 | `LeadAngle` | | Gull-wing: the angle the lead's drop makes with the board, degrees, 20 to 90 | 80, steepening to 90 on small parts |
 | `D2` | D2 | Exposed pad length (Y), given together with `E2` | No pad |
 | `E2` | E2 | Exposed pad width (X) | No pad |
@@ -142,6 +144,38 @@ Coto's relays (10° above, 2° below). `DraftBelow` gives the draft below the pa
 `Draft` is then the draft above it. The body is two drafted blocks that meet at the parting
 line, where both have the outline E1 × D. A corner radius must then be more than each draft
 takes the sides in, at the top and the bottom.
+
+## SOJ: J-lead packages
+
+`Soj` has J-bend leads. Each comes out of the side at the parting line and bends down with its
+outer face at E/2. It runs down to the board, curls in under the body through half a turn, and
+rises as the J's inner leg to 0.05 below the body's underside. The curl's radius comes from E
+and `JSpan`, the spacing of the inner legs. On drawings that call the overall span E2 and the
+inner legs' spacing E, give E2 as `E` and E as `JSpan`. L is not used.
+
+`ShoulderWidth` (B or b1 on drawings) gives the lead its width from the body down to the body's
+underside, where it narrows to b. Each terminal's seating contact is a strip under the curl,
+where the lead comes within 0.05 of the board. `BendRadius` is the bend at the top, tightened
+if needed so the bend starts outside the body. The leads run along the left and right sides only.
+
+`Soj.Standard(pins)` (300 mil: 20, 24, 26, 28 or 32 leads) and `Soj.Wide(pins)` (400 mil: 32,
+36, 40, 42 or 44) give typical memory-maker dimensions, D being the leads' run plus 0.64. Check
+them against the part's drawing.
+
+![Alliance's SOJ-28 from six views](images/soj28.png)
+
+<!-- example: AllianceSoj28 -->
+```csharp
+// Alliance's 28-pin SOJ (300 mil) from its drawing, in inches converted: E2 over the leads
+// is the template's E, and the drawing's E (between the J's inner legs) its JSpan.
+Soj soj = Soj.Standard(28) with
+{
+    D = Dim.Range(18.29, 18.54), E1 = Dim.Range(7.49, 7.75), E = Dim.Range(8.38, 8.64), JSpan = Dim.Range(6.48, 6.99),
+    A = Dim.Range(3.25, 3.76), A1 = 0.97, LeadWidth = Dim.Range(0.41, 0.51), ShoulderWidth = Dim.Range(0.66, 0.81),
+    LeadThickness = Dim.Range(0.18, 0.25),
+};
+ComponentModel model = soj.Build();
+```
 
 ## Placing the leads
 
@@ -345,7 +379,9 @@ min(0.1, 0.05 × E1)), and moved in by any `Pin1Bevel`. It is printed in the pal
   with a `SlotLength`, slots that end beyond the leads' inner ends or a comb running past them;
   without one, no `Length`; or running into the exposed pad.
 - E not larger than E1.
-- J-bend leads.
+- J-bend leads on the top or bottom side; a J curl reaching within 0.05 of the body's underside;
+  inner legs (`JSpan`) that leave the curl less than the lead thickness; or a bend that cannot
+  start outside the body. `JSpan` on other leads.
 - Leads on the top or bottom side.
 - Neither `PinsPerSide` nor `Leads`.
 - A gull-wing lead too long to fit: its foot shortened below half of what it needs.

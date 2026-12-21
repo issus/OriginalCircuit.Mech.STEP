@@ -627,4 +627,36 @@ public sealed class DualRowPackageTests
         Assert.Equal(1.05, m.Body("pin3").Bounds.Max.X, 9);
         Assert.True(m.Body("pin3").Bounds.Min.X < 0.62 + 0.01);
     }
+
+    [Fact]
+    public void An_soj_has_j_leads_curled_under_the_body()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.AllianceSoj28());
+        Checks.AssertFillsEnvelope(m);
+
+        // The outer faces at E / 2 = 4.255; the curl on the board; the inner leg (centre line at
+        // JSpan / 2 = 3.3675) under the body, stopping 0.05 below its underside at A1.
+        Box3 lead = m.Body("pin28").Bounds;
+        Assert.Equal(4.255, lead.Max.X, 6);
+        Assert.Equal(0, lead.Min.Z, 6);
+        Assert.Equal(3.3675 - (0.215 / 2), lead.Min.X, 6);
+        Solid inner = m.Body("pin28").CutPlane(new Vec3(3.6, 0, 0), Vec3.UnitX);
+        Assert.Equal(0.97 - 0.05, inner.Bounds.Max.Z, 6);
+
+        // Wide at the body (0.735), narrow (0.46) at the board.
+        Assert.Equal(0.735, lead.Max.Y - lead.Min.Y, 6);
+        Box3 curl = m.Body("pin28").CutPlane(new Vec3(0, 0, 0.3), Vec3.UnitZ).Bounds;
+        Assert.Equal(0.46, curl.Max.Y - curl.Min.Y, 6);
+
+        // Pin 1 at the top of the left row; the contact under the curl, midway between the legs.
+        Checks.AssertPinAt(m, "1", -((4.255 - 0.1075 + 3.3675) / 2), 13 * 1.27 / 2);
+        Checks.AssertPinAt(m, "28", (4.255 - 0.1075 + 3.3675) / 2, 13 * 1.27 / 2);
+
+        // A curl too tall for the standoff, inner legs no further in than the outer, JSpan or L-less
+        // J leads on a gull-wing part: rejected.
+        Soj p = Soj.Standard(28);
+        Assert.Throws<ArgumentException>(() => (p with { A1 = 0.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { JSpan = 8.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { JSpan = 4.0 }).Build());
+    }
 }

@@ -175,7 +175,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | SOT | `Sot23.Standard(3/5/6/8)`, `Sot23.Sc70`, `SotFlatLead.Sot563/Sot723/Sot23F`, `Sot143.Sot143B/Sot343`, `Sot223.Standard`, `Sot89.Standard` (and SOT-89-5 through `TabSideLeads`); any lead arrangement through `Omit` or `Leads` |
 | Power tab | `PowerTabPackage.Dpak(3/5)`, `PowerTabPackage.D2pak(3/5/7)` (cut lead, tab terminal) |
 | Through-hole DIP | `Dip.Standard(8/14/16/18/20)` (300 mil), `Dip.Wide(24/28/40)` (600 mil): wide shoulders on narrow tails, pin-1 notch, omitted places keeping their numbers |
-| Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII` |
+| Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII`, `Soj.Standard/Wide` (J-lead) |
 | Quad flat | `QuadFlatPack.Lqfp/Tqfp(pins, body, pitch)`, optional exposed pad and index chamfer |
 | No-lead | `FlatNoLead.Qfn(pins, body, pitch)`, `FlatNoLead.Dfn(pins, d, e, pitch)`; pull-back and rounded terminals; terminals and off-centre, multiple, joined or turned pads placed one by one |
 | Land grid | `Lga` with a BGA-named grid (rings, omitted lands), a perimeter row inset from the edge, or explicit lands; moulded block or substrate and cap |

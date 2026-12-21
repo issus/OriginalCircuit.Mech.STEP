@@ -340,6 +340,55 @@ internal static class Shapes
         return Feature.Sweep(Profile.Rect(thickness, width), path.Arc(r, Angle.Deg(-90)).Line(foot), "lead");
     }
 
+    /// <summary>
+    /// An SOJ's J lead on the right (+X) at y = 0: from x = <paramref name="x0"/> inside the body at
+    /// height <paramref name="zExit"/>, level out of the side at <paramref name="xEdge"/>, bent down
+    /// (radius <paramref name="bendRadius"/>, tightened to start outside the side) with its outer face
+    /// at <paramref name="xOuter"/>, down to the board and curled in, half a turn of radius
+    /// <paramref name="curlRadius"/> (centre lines) sitting on Z = 0, then up as the inner leg to
+    /// 0.05 below the body's underside at <paramref name="bodyBottom"/>. A wider
+    /// <paramref name="shoulderWidth"/> runs from the body down the outer leg to the body's underside.
+    /// </summary>
+    public static Solid SojLead(string family, double x0, double xEdge, double zExit, double xOuter, double thickness, double width,
+        double bendRadius, double curlRadius, double bodyBottom, double? shoulderWidth = null)
+    {
+        double c = thickness, rj = curlRadius, outerLeg = xOuter - (c / 2), curlZ = (c / 2) + rj;
+        double r = Math.Min(bendRadius, outerLeg - xEdge);
+        double drop = zExit - r - curlZ, inner = bodyBottom - 0.05 - curlZ;
+        if (!(r >= 0.55 * c) || !(drop >= -1e-9))
+        {
+            throw new ArgumentException($"{family}: the J leads do not fit: they bend down {outerLeg - xEdge:0.###} outside the body (at least {0.55 * c:0.###} needed) and drop {drop:0.###} from the exit height ({zExit}) to the curl.");
+        }
+
+        if (!(inner >= -1e-9))
+        {
+            throw new ArgumentException($"{family}: the J curl ({curlZ + (c / 2):0.###} high) must stay below the body's underside (A1 {bodyBottom}) by 0.05.");
+        }
+
+        // The upper part, wide when a shoulder is given, down to where it narrows; the rest narrow.
+        double zNarrow = shoulderWidth is double ? Math.Clamp(bodyBottom, curlZ, zExit - r) : zExit - r;
+        PlanarPath upper = PlanarPath.Begin(Workplane.XZ, new Vec2(x0, zExit), Vec2.UnitX).Line(outerLeg - r - x0).Arc(r, Angle.Deg(-90));
+        if (zExit - r - zNarrow > 1e-6)
+        {
+            upper = upper.Line(zExit - r - zNarrow);
+        }
+
+        PlanarPath lower = PlanarPath.Begin(Workplane.XZ, new Vec2(outerLeg, zNarrow), -Vec2.UnitY);
+        if (zNarrow - curlZ > 1e-6)
+        {
+            lower = lower.Line(zNarrow - curlZ);
+        }
+
+        lower = lower.Arc(rj, Angle.Deg(-180));
+        if (inner > 1e-6)
+        {
+            lower = lower.Line(inner);
+        }
+
+        Solid top = Feature.Sweep(Profile.Rect(c, shoulderWidth is double w && w > width ? w : width), upper, "shoulder");
+        return top.Union(Feature.Sweep(Profile.Rect(c, width), lower, "lead"));
+    }
+
     /// <summary>A flat lead on the right at y = 0: a strip on the seating plane from <paramref name="xInner"/> to <paramref name="xTip"/>.</summary>
     public static Solid FlatLead(double xInner, double xTip, double thickness, double width, string name = "lead") =>
         Primitives.Box(new Vec3(xInner, -width / 2, 0), new Vec3(xTip, width / 2, thickness), name: name);

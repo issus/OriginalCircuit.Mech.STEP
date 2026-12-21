@@ -92,6 +92,12 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>The radius of the body's corners seen from above (default 0, square).</summary>
     public Dim? CornerRadius { get; init; }
 
+    /// <summary>
+    /// J-bend leads (SOJ): the spacing of the J curls' inner legs, centre line to centre line (E on
+    /// some SOJ drawings, where the overall span is E2) (default E − c − 1.6: curls 0.4 in radius).
+    /// </summary>
+    public Dim? JSpan { get; init; }
+
     /// <summary>The bend radius of gull-wing leads (to the lead's centre line).</summary>
     public Dim? BendRadius { get; init; }
 
@@ -224,14 +230,14 @@ public abstract record DualRowPackage : PackageTemplate
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), e1 = ctx.Positive("E1", E1), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
-        bool flat = Form == LeadForm.Flat;
-        if (Form == LeadForm.JBend)
+        bool flat = Form == LeadForm.Flat, jbend = Form == LeadForm.JBend;
+        double a1 = ctx.Use("A1", A1, flat ? 0 : jbend ? 0.8 : 0.1, flat ? "flat leads: the body sits on the seating plane" : jbend ? "typical SOJ standoff" : "typical standoff");
+        double c = ctx.Positive("c", LeadThickness), b = ctx.Positive("b", LeadWidth);
+        double l = jbend ? 0 : ctx.Positive("L", L);
+        if (JSpan is not null && !jbend)
         {
-            throw new ArgumentException($"{Family}: J-bend leads are not supported on a dual-row package.");
+            throw new ArgumentException($"{Family}: JSpan applies to J-bend leads only.");
         }
-
-        double a1 = ctx.Use("A1", A1, flat ? 0 : 0.1, flat ? "flat leads: the body sits on the seating plane" : "typical standoff");
-        double c = ctx.Positive("c", LeadThickness), l = ctx.Positive("L", L), b = ctx.Positive("b", LeadWidth);
         if (!(e > e1))
         {
             throw new ArgumentException($"{Family}: the lead span E ({e}) must exceed the body width E1 ({e1}).");
@@ -349,9 +355,29 @@ public abstract record DualRowPackage : PackageTemplate
         // shoulders must clear each other along each side.
         double? shoulderWidth = ShoulderWidth is Dim sw ? ctx.Positive("b1 (shoulder)", sw) : null;
         double? leadAngle = LeadAngle is Dim la ? ctx.Use("lead angle", la, DimensionUnit.Degree) : null;
-        if ((shoulderWidth is not null || leadAngle is not null) && Form != LeadForm.GullWing)
+        if ((shoulderWidth is not null && flat) || (leadAngle is not null && Form != LeadForm.GullWing))
         {
-            throw new ArgumentException($"{Family}: a shoulder width or lead angle shapes gull-wing leads only.");
+            throw new ArgumentException($"{Family}: a shoulder width shapes gull-wing and J-bend leads, and a lead angle gull-wing leads, only.");
+        }
+
+        // J-bend (SOJ) leads: out of the side, down outside it with the outer face at E/2, and
+        // curled in under the body, the J's inner leg at JSpan / 2 (its centre line).
+        double jRadius = 0, jBend = 0;
+        if (jbend)
+        {
+            if (places.Any(p => p.Side is not (PackageSide.Left or PackageSide.Right)))
+            {
+                throw new ArgumentException($"{Family}: J-bend leads run along the left and right sides only.");
+            }
+
+            double outerLeg = (e / 2) - (c / 2);
+            double span = ctx.Use("J span", JSpan, Math.Round((e - c - 1.6) * 100) / 100, "J curls 0.4 in radius to the centre line");
+            jRadius = (outerLeg - (span / 2)) / 2;
+            jBend = ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness");
+            if (!(jRadius >= 0.55 * c))
+            {
+                throw new ArgumentException($"{Family}: the J's inner legs (JSpan {span}) must stand further in from its outer legs (E {e}) than the lead thickness, so the J curl ({2 * jRadius:0.###} across) has room.");
+            }
         }
 
         if (leadAngle is double angle && !(angle >= 20 && angle <= 90))
@@ -378,6 +404,8 @@ public abstract record DualRowPackage : PackageTemplate
             {
                 lead = flat
                     ? Shapes.FlatLead(inner, tip, c, width)
+                    : jbend
+                    ? Shapes.SojLead(Family, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width, jBend, jRadius, a1, shoulderWidth)
                     : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width,
                         ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness"), l, shoulderWidth, leadAngle);
                 leadCache[(width, inner, tip)] = lead;
@@ -732,6 +760,16 @@ public abstract record DualRowPackage : PackageTemplate
         {
             string pin = numbers[i].ToString(CultureInfo.InvariantCulture);
             part = part.Add($"pin{pin}", pins[i], ctx.Palette.Tin);
+            if (jbend)
+            {
+                // A J touches the board along a line under its curl: the contact is where it comes
+                // within 0.05 of the board, a strip 2 √(2Rh − h²) wide for the curl's outer radius R.
+                double outerR = jRadius + (c / 2), h = Math.Min(0.05, outerR / 2), halfW = Math.Sqrt((2 * outerR * h) - (h * h));
+                double xc = ((e / 2) - (c / 2) - jRadius) * (places[i].Side == PackageSide.Left ? -1 : 1), y0 = places[i].Offset - (places[i].Width / 2), y1 = places[i].Offset + (places[i].Width / 2);
+                terminals.Add(new TerminalSpec(pin, $"pin{pin}", Contact: [new(xc - halfW, y0), new(xc + halfW, y0), new(xc + halfW, y1), new(xc - halfW, y1)]));
+                continue;
+            }
+
             terminals.Add(new TerminalSpec(pin, $"pin{pin}"));
         }
 
@@ -805,6 +843,53 @@ public abstract record DualRowPackage : PackageTemplate
 
         HashSet<int> omit = [.. Omit ?? []];
         return [.. Enumerable.Range(1, 2 * PinsPerSide).Where(place => !omit.Contains(place))];
+    }
+}
+
+/// <summary>
+/// SOJ: small-outline J-lead packages (memories in 300 and 400 mil bodies), the leads coming out
+/// of the sides, down and curled in under the body. E is the span over the leads' outer faces,
+/// <see cref="DualRowPackage.JSpan"/> the spacing of the curls' inner legs; L is not used.
+/// </summary>
+public sealed record Soj : DualRowPackage
+{
+    /// <summary>Creates the template with J-bend leads.</summary>
+    public Soj()
+    {
+        Form = LeadForm.JBend;
+    }
+
+    /// <inheritdoc/>
+    public override string Family => "SOJ";
+
+    private protected override double DefaultDraft => 7;
+
+    private protected override Pin1Mark DefaultPin1(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) => Pin1Mark.Dimple;
+
+    /// <summary>
+    /// A 300-mil SOJ with <paramref name="pins"/> leads (20, 24, 26, 28 or 32) at 1.27 pitch, with
+    /// the typical dimensions of memory makers' drawings (Alliance's SOJ-28 among them): body 7.62
+    /// wide, span 8.51, J span 6.73, A 3.51, A1 0.97, b 0.46 under a 0.74 shoulder, c 0.22, and D
+    /// the leads' run plus 0.64.
+    /// </summary>
+    public static Soj Standard(int pins) => pins is 20 or 24 or 26 or 28 or 32
+        ? Common(pins) with { E1 = Dim.Range(7.49, 7.75, 7.62), E = Dim.Range(8.38, 8.64, 8.51), JSpan = Dim.Range(6.48, 6.99, 6.73) }
+        : throw new ArgumentOutOfRangeException(nameof(pins), pins, "The 300-mil SOJ presets have 20, 24, 26, 28 or 32 leads; set D and PinsPerSide for others.");
+
+    /// <summary>A 400-mil SOJ with <paramref name="pins"/> leads (32, 36, 40, 42 or 44): as <see cref="Standard"/>, the body 10.16 wide, span 11.18, J span 9.40.</summary>
+    public static Soj Wide(int pins) => pins is 32 or 36 or 40 or 42 or 44
+        ? Common(pins) with { E1 = Dim.Range(10.03, 10.29, 10.16), E = Dim.Range(11.05, 11.30, 11.18), JSpan = Dim.Range(9.14, 9.65, 9.40) }
+        : throw new ArgumentOutOfRangeException(nameof(pins), pins, "The 400-mil SOJ presets have 32, 36, 40, 42 or 44 leads; set D and PinsPerSide for others.");
+
+    private static Soj Common(int pins)
+    {
+        double d = Math.Round(((pins / 2) * 1.27) + 0.64, 2);
+        return new()
+        {
+            PinsPerSide = pins / 2,
+            D = Dim.Range(d - 0.13, d + 0.13, d), A = Dim.Range(3.25, 3.76, 3.51), A1 = Dim.Range(0.66, 1.17, 0.97),
+            Pitch = 1.27, LeadWidth = Dim.Range(0.41, 0.51, 0.46), ShoulderWidth = Dim.Range(0.66, 0.81, 0.74), LeadThickness = Dim.Range(0.18, 0.25, 0.22),
+        };
     }
 }
 

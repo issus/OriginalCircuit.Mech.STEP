@@ -465,6 +465,22 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel AllianceSoj28()
+    {
+        // example: AllianceSoj28
+        // Alliance's 28-pin SOJ (300 mil) from its drawing, in inches converted: E2 over the leads
+        // is the template's E, and the drawing's E (between the J's inner legs) its JSpan.
+        Soj soj = Soj.Standard(28) with
+        {
+            D = Dim.Range(18.29, 18.54), E1 = Dim.Range(7.49, 7.75), E = Dim.Range(8.38, 8.64), JSpan = Dim.Range(6.48, 6.99),
+            A = Dim.Range(3.25, 3.76), A1 = 0.97, LeadWidth = Dim.Range(0.41, 0.51), ShoulderWidth = Dim.Range(0.66, 0.81),
+            LeadThickness = Dim.Range(0.18, 0.25),
+        };
+        ComponentModel model = soj.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5
