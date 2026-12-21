@@ -557,4 +557,20 @@ public sealed class NoLeadPackageTests
         Vec2 corner = DotCentre(FlatNoLead.Qfn(16, 5.0, 0.5).Build().Body("body"));
         Assert.True(at.X > corner.X && at.Y < corner.Y && Math.Abs((at.X - corner.X) + (at.Y - corner.Y)) < 1e-9, $"{at} vs {corner}");
     }
+
+    [Fact]
+    public void A_lid_can_stand_flush_with_the_lead_frame()
+    {
+        // The base is only the lead frame's moulding (A3 = Ab = 0.2): the lid stands on it, and
+        // the terminals' tops show beside the lid, flush with the base's top.
+        FlatNoLead p = FlatNoLead.Dfn(8, 3.0, 3.0, 0.65) with { A = 0.85, A3 = 0.2, BaseHeight = 0.2, LidD = 2.7, LidE = 2.4, LidDraft = 8 };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(0.2, m.Body("pin1").Bounds.Max.Z, 9);
+        Assert.Contains(m.Body("body").Faces, f => f.Surface is PlaneGeom pl && Math.Abs(pl.Frame.Origin.Z - 0.2) < 1e-9);
+
+        // A top round on such a base has nowhere to go; a base below the frame is still rejected.
+        Assert.Throws<ArgumentException>(() => (p with { TopRound = 0.05 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { BaseHeight = 0.15 }).Build());
+    }
 }

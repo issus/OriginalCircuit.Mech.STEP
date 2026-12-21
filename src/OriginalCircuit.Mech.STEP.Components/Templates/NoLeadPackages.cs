@@ -246,7 +246,8 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>
     /// A stepped (lidded) body: the base block's top above the seating plane. The base is the full
     /// D × E; a drafted lid of top size <see cref="LidD"/> × <see cref="LidE"/> stands on it up to A.
-    /// Give it with both lid sizes.
+    /// Give it with both lid sizes. It may be as low as the lead frame's top (A3), the lid then
+    /// standing on the frame's moulding flush with the terminals' tops.
     /// </summary>
     public Dim? BaseHeight { get; init; }
 
@@ -309,9 +310,9 @@ public sealed record FlatNoLead : PackageTemplate
             double ld = ctx.Positive("lid D", LidD.Value), le = ctx.Positive("lid E", LidE.Value);
             lidDraft = ctx.Use("lid draft", LidDraft, 10, "a moulded lid's draft", DimensionUnit.Degree);
             double grow = (a - baseTop) * Math.Tan(lidDraft * Math.PI / 180);
-            if (!(baseTop > a3) || !(baseTop < a) || lidDraft < 0 || !(lidDraft < 45) || !(ld + (2 * grow) <= d + 1e-9) || !(le + (2 * grow) <= e + 1e-9))
+            if (!(baseTop >= a3 - 1e-9) || !(baseTop < a) || lidDraft < 0 || !(lidDraft < 45) || !(ld + (2 * grow) <= d + 1e-9) || !(le + (2 * grow) <= e + 1e-9))
             {
-                throw new ArgumentException($"{Kind}: the lid ({le} × {ld} at the top, {lidDraft}° draft) must stand on the base ({e} × {d}, {baseTop} up, above the lead frame and below A {a}) within its edges.");
+                throw new ArgumentException($"{Kind}: the lid ({le} × {ld} at the top, {lidDraft}° draft) must stand on the base ({e} × {d}, {baseTop} up, no lower than the lead frame's top and below A {a}) within its edges.");
             }
 
             (lx, ly) = (le / 2, ld / 2);
@@ -321,7 +322,7 @@ public sealed record FlatNoLead : PackageTemplate
         double topRound = TopRound is null ? 0 : ctx.Use("top round", TopRound, 0, "square edges");
         double lidRound = LidRound is null ? 0 : ctx.Use("lid round", LidRound, 0, "square edges");
         double lidGrow = (a - baseTop) * Math.Tan(lidDraft * Math.PI / 180);
-        if (topRound < 0 || !(topRound < Math.Min(hx, hy)) || !(topRound < baseTop - a3)
+        if (topRound < 0 || !(topRound < Math.Min(hx, hy)) || (topRound > 0 && !(topRound < baseTop - a3))
             || (baseTop < a && !(lx + lidGrow <= hx - topRound + 1e-9 && ly + lidGrow <= hy - topRound + 1e-9)))
         {
             throw new ArgumentException($"{Kind}: the top round ({topRound}) must be under half the body ({e} × {d}), clear the lead frame (A3 {a3}) below the top ({baseTop}), and leave the lid's foot on the flat.");

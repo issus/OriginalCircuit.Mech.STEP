@@ -248,6 +248,10 @@ terminal rise climbs the base's end faces, below its top. The pin-1 mark, a band
 go on the lid's top. Both blocks are the one `body`. `TopRound` rounds the base's top perimeter,
 and the lid's foot must stand on the flat inside it; `LidRound` rounds the lid's.
 
+The base may be as low as the lead frame's top, `BaseHeight` = A3, when the drawing's lid
+stands straight on the frame's moulding. The terminals' tops then show round the lid, flush with
+the base's top, and the base takes no `TopRound`.
+
 ![A stepped 3 × 3 QFN-12: a base under a drafted lid](images/lidded-qfn.png)
 
 <!-- example: LiddedQfn -->
@@ -564,7 +568,7 @@ ComponentModel model = son.Build();
   with `Terminals` or `RoundedTerminals`.
 - A wettable flank with pulled-back terminals, a step height that is not under A3, a step as
   deep as a terminal is long, or a step height given without its depth.
-- A stepped body without both lid sizes, a base not above the lead frame or not below A, a lid
+- A stepped body without both lid sizes, a base below the lead frame's top or not below A, a lid
   whose foot runs past the base's edges, or a draft of 45° or more. A terminal rise reaching the
   base's top, or its top round.
 - A top round of half the body or more, reaching down into the lead frame, or leaving a lid's
