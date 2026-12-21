@@ -280,4 +280,29 @@ public sealed class BgaTests
     [InlineData("A")]
     [InlineData("A-1")]
     public void Names_jedec_does_not_use_are_not_grid_names(string name) => Assert.False(Bga.TryParseBallName(name, out _, out _));
+
+    [Fact]
+    public void The_a1_mark_can_be_placed_anywhere_on_the_top()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.SideMarkWlcsp());
+        Checks.AssertFillsEnvelope(m);
+        Checks.AssertPinAt(m, "C1", -0.2, -0.2);
+        Assert.True(NoLeadPackageTests.DotCentre(m.Body("die")).ApproximatelyEquals(new Vec2(-0.33, -0.20), 1e-9));
+
+        // Unset, it stays in the A1 corner and the part is unchanged; set, it keeps the corner
+        // mark's margin (0.06 + 0.076) from the edges.
+        Bga p = new() { Construction = BgaConstruction.WaferLevel, D = 1.55, E = 0.95, A = 0.50, A1 = 0.17, BallDiameter = 0.25, Pitch = 0.40, Rows = 4, Columns = 2, Pin1Diameter = 0.12 };
+        Assert.Equal(p.Build().ToStep().ToText(), (p with { Pin1At = null }).Build().ToStep().ToText());
+        Assert.True(NoLeadPackageTests.DotCentre(p.Build().Body("die")).ApproximatelyEquals(new Vec2(-0.475 + 0.136, 0.775 - 0.136), 1e-9));
+        Assert.True(NoLeadPackageTests.DotCentre((p with { Pin1At = new Vec2(0.339, -0.639) }).Build().Body("die")).ApproximatelyEquals(new Vec2(0.339, -0.639), 1e-9));
+        Assert.Throws<ArgumentException>(() => (p with { Pin1At = new Vec2(-0.35, 0) }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1At = new Vec2(0, 0.65) }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.None, Pin1At = new Vec2(0, 0) }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Band, Pin1At = new Vec2(0, 0) }).Build());
+
+        // On a moulded part, it keeps clear of the A1 index chamfer as well as the edges.
+        Bga f = Bga.Fbga(4, 4, 0.8, 4, 4) with { CornerChamfer = 0.5, Pin1Diameter = 0.3 };
+        Assert.True(NoLeadPackageTests.DotCentre(Checks.AssertClean((f with { Pin1At = new Vec2(-1.5, 0) }).Build(), export: false).Body("cap")).ApproximatelyEquals(new Vec2(-1.5, 0), 1e-9));
+        Assert.Throws<ArgumentException>(() => (f with { Pin1At = new Vec2(-1.5, 1.5) }).Build());
+    }
 }

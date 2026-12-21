@@ -448,6 +448,24 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel SideMarkWlcsp()
+    {
+        // example: SideMarkWlcsp
+        // An eight-ball wafer-level part whose dot sits on the left edge, level with row C, rather
+        // than in the A1 corner.
+        var bga = new Bga
+        {
+            Construction = BgaConstruction.WaferLevel,
+            D = 1.55, E = 0.95, A = 0.50, A1 = 0.17, BallDiameter = 0.25,
+            Pitch = 0.40, Rows = 4, Columns = 2,
+            Pin1Diameter = 0.12,
+            Pin1At = new Vec2(-0.33, -0.20),
+        };
+        ComponentModel model = bga.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel ChipArrayWideEnds()
     {
         // example: ChipArrayWideEnds

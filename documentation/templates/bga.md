@@ -85,6 +85,7 @@ and is copper-coloured.
 | `CornerChamfer` | | A chamfer on the body's A1 corner in plan, the index seen from above and below. It must clear ball A1. | None |
 | `Pin1` | | `Pin1Mark.None`, `Dimple`, `Dot` or `Square`, near the A1 corner of the top | `Dot`; `None` on a bare die |
 | `Pin1Diameter` | | Diameter of the A1 mark | min(1.0, 0.1 × the top's smaller side) |
+| `Pin1At` | | The centre of a dot, dimple or square A1 mark on the top, from the body's centre (top view), e.g. `new Vec2(-0.33, -0.20)`. See [Moving the A1 mark](#moving-the-a1-mark). | Near the A1 corner, clear of any index chamfer |
 | `Kind` | | The family name | See [Family and name](#family-and-name) |
 | `Name` | | The part name | `{family}-{balls}`, for example `VFBGA-169` |
 | **Grid** | | | |
@@ -404,6 +405,31 @@ var bga = new Bga
     TerminalShape = BgaTerminalShape.Pillar, BallDiameter = 0.165, PillarCornerRadius = 0.025,
     PillarCapHeight = 0.03, PillarCapDiameter = 0.18,
     Pitch = 0.35, Rows = 2, Columns = 2,
+};
+ComponentModel model = bga.Build();
+```
+
+## Moving the A1 mark
+
+The A1 mark sits near the A1 corner by default. Some makers place it elsewhere: ST puts the dot
+of some WLCSPs on the left edge level with a row, and onsemi sets it further in from the corner.
+`Pin1At` gives its centre, in the top view from the body's centre. The mark must stay as far in
+from the top's edges as the corner mark does: half its diameter plus min(0.5, 0.08 × the top's
+smaller side). With a `CornerChamfer`, it must also stay that far from the chamfer.
+
+![A WLCSP-8 marked on its left edge](images/bga-side-mark.png)
+
+<!-- example: SideMarkWlcsp -->
+```csharp
+// An eight-ball wafer-level part whose dot sits on the left edge, level with row C, rather
+// than in the A1 corner.
+var bga = new Bga
+{
+    Construction = BgaConstruction.WaferLevel,
+    D = 1.55, E = 0.95, A = 0.50, A1 = 0.17, BallDiameter = 0.25,
+    Pitch = 0.40, Rows = 4, Columns = 2,
+    Pin1Diameter = 0.12,
+    Pin1At = new Vec2(-0.33, -0.20),
 };
 ComponentModel model = bga.Build();
 ```

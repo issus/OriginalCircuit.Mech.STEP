@@ -200,6 +200,13 @@ public sealed record Bga : PackageTemplate
     /// <summary>The diameter of the A1 mark.</summary>
     public Dim? Pin1Diameter { get; init; }
 
+    /// <summary>
+    /// The centre of a dot, dimple or square A1 mark on the top, from the body's centre in the top
+    /// view (default near the A1 corner). It must keep as far in from the top's edges as the
+    /// corner mark does, and clear an index chamfer.
+    /// </summary>
+    public Vec2? Pin1At { get; init; }
+
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         string kind = Family;
@@ -326,14 +333,29 @@ public sealed record Bga : PackageTemplate
         {
             double small = 2 * Math.Min(mx, my);
             double dia = ctx.Use("pin-1 mark diameter", Pin1Diameter, Math.Min(1.0, 0.1 * small), "proportional to the top");
-            double margin = Math.Min(0.5, 0.08 * small), inset = Math.Max((dia / 2) + margin, (chamfer + (Math.Sqrt(2) * ((dia / 2) + margin))) / 2);
+            double margin = Math.Min(0.5, 0.08 * small), edge = (dia / 2) + margin, clear = chamfer + (Math.Sqrt(2) * edge);
+            double inset = Math.Max(edge, clear / 2);
             if (!(inset + (dia / 2) < Math.Min(mx, my)))
             {
                 throw new ArgumentException($"{kind}: an A1 mark {dia} across does not fit on the top.");
             }
 
+            // A placed mark keeps the corner mark's margin from the top's edges, and from the
+            // index chamfer across the A1 corner: (x + mx) + (my − y) is √2 × its distance from
+            // the corner's diagonal, which must reach the chamfer's plus the margin.
+            Vec2 at = Pin1At is null ? new Vec2(-mx + inset, my - inset) : Shapes.Pin1Centre(kind, mark, Pin1At, new Vec2(-mx + edge, -my + edge), new Vec2(mx - edge, my - edge));
+            if (chamfer > 0 && !((at.X + mx) + (my - at.Y) >= clear - 1e-9))
+            {
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"{kind}: the A1 mark at ({at.X}, {at.Y}) runs into the {chamfer} index chamfer, or comes nearer it than {margin:0.###}."));
+            }
+
             int i = bodies.FindIndex(x => ReferenceEquals(x.Solid, surface));
-            bodies[i] = bodies[i] with { Solid = Shapes.MarkPin1(ctx, surface, mark, z, new Vec2(-mx + inset, my - inset), dia, Math.Min(0.05, 0.1 * (z - a1)), colour) };
+            bodies[i] = bodies[i] with { Solid = Shapes.MarkPin1(ctx, surface, mark, z, at, dia, Math.Min(0.05, 0.1 * (z - a1)), colour) };
+        }
+        else if (Pin1At is not null)
+        {
+            _ = Shapes.Pin1Centre(kind, mark == Pin1Mark.None ? mark : Pin1Mark.None, Pin1At, default, default);
         }
 
         string name = Name ?? string.Create(CultureInfo.InvariantCulture, $"{kind}-{layout.Count}");
