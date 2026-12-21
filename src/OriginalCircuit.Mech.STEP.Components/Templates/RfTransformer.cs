@@ -406,13 +406,14 @@ public sealed record RfTransformer : PackageTemplate
 
         // Across the rows the core sits between the lands and leaves the leads room to turn down
         // onto them; along the rows it is as wide.
-        // Along the rows the mouths face the rows' ends, so every wired land must lie past them.
+        // Along the rows the mouths face the rows' ends: by default the core stops short of the
+        // outermost wired lands, so their wires come out of its ends; the rest come off its sides.
         double betweenLands = 2 * (landInner - wrap);
         double roomAcross = Math.Min(Math.Min(0.55 * e1, 2 * (landMid - lead0 - (1.2 * d))), betweenLands - 0.24);
-        double nearestEnd = places.Where(p => !unwired.Contains(p.Name)).Select(p => Math.Abs(p.Y)).DefaultIfEmpty(len).Min();
-        double roomAlong = Math.Min(0.85 * len, 2 * (nearestEnd - wrap));
+        double outermost = places.Where(p => !unwired.Contains(p.Name)).Select(p => Math.Abs(p.Y)).DefaultIfEmpty(0).Max();
+        double roomAlong = outermost - wrap > 0.15 * len ? Math.Min(0.85 * len, 2 * (outermost - wrap)) : 0.85 * len;
         double lc = ctx.Use("core length", CoreLength, along ? roomAlong : roomAcross,
-            along ? "0.85 of D, its mouths short of the wired lands" : "room for the wires to reach the lands, at most 0.55 of E1");
+            along ? "0.85 of D, its ends short of the outermost wired lands" : "room for the wires to reach the lands, at most 0.55 of E1");
         double wc = ctx.Use("core width", CoreWidth, along ? Math.Min(0.55 * e1, betweenLands - (ring ? 0 : 2 * wrap)) : 0.85 * len,
             along ? "between the lands, at most 0.55 of E1" : "0.85 of D");
         if (!(lc > 0) || !(wc > 0))
@@ -491,12 +492,6 @@ public sealed record RfTransformer : PackageTemplate
         double reachU = (lc / 2) + (Turns == 0 ? 0 : wrap);
         double reachW = (wc / 2) + (ring || Turns == 0 ? 0 : wrap);
         double reachX = along ? reachW : reachU, reachY = along ? reachU : reachW;
-        if (along && !(nearestEnd >= (lc / 2) + wrap - 1e-9))
-        {
-            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-                $"{Family}: a core along the rows ({lc} long) leads its wires out of its ends, so every wired land must lie past them; the nearest is {nearestEnd:0.###} from the middle. Shorten the core, or list the middle terminals in Unwired."));
-        }
-
         if (!(reachX <= landInner + 1e-9) || !(reachY <= (len / 2) + 1e-9))
         {
             throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
@@ -688,16 +683,46 @@ public sealed record RfTransformer : PackageTemplate
             part = part.Add(string.Create(CultureInfo.InvariantCulture, $"turn {k + 1}"), turns[k], wireColours[k % wireColours.Count]);
         }
 
-        // One wire from a mouth of the core down to each wired terminal's land, ending in a
-        // solder joint. A terminal's wire leaves the mouth on its side of the core (along the
-        // rows, the nearer end), from the hole on its side (a binocular core).
+        // One wire from the core down to each wired terminal's land, ending in a solder joint. A
+        // terminal's wire leaves the mouth on its side of the core (along the rows, the nearer
+        // end), from the hole on its side (a binocular core). Along the rows, a land beside the
+        // core rather than past its end takes its wire off the core's side instead: from the
+        // lowest turn round a binocular core's wall, the outermost turn over a ring's top, or
+        // (with no turns) out of the core's side.
         var wired = places.Where(p => !unwired.Contains(p.Name)).Select(p => (p.Name, Land: new Vec3(p.Sign * landMid, p.Y, landTop + (d / 2)))).ToList();
-        var groups = wired.GroupBy(p =>
+        var starts = new Dictionary<string, (Vec3 Start, Vec3 Out, double Straight)>();
+        bool Beside((string Name, Vec3 Land) p) => along && Math.Abs(Local(p.Land).U) < (lc / 2) + wrap - 1e-9;
+        foreach ((string name, Vec3 land) in wired.Where(Beside))
+        {
+            (double lu, double lw) = Local(land);
+            double side = lw >= 0 ? 1 : -1, u = Math.Clamp(lu, -(lc / 2) + (1.5 * d), (lc / 2) - (1.5 * d)), z, w;
+            if (!ring && turnCount > 0)
+            {
+                z = zc - ((turnCount - 1) / 2.0 * turnPitch);
+                w = side * (HalfWidthAt(z) + gap);
+            }
+            else if (ring && turnCount > 0)
+            {
+                // Off the outermost turn over the ring's top, on the land's side.
+                w = turnCount == 1 ? 0 : side * ringSpan;
+                z = OuterTopAt(w) + gap;
+            }
+            else
+            {
+                z = zc;
+                w = side * (HalfWidthAt(z) - (0.5 * d));
+            }
+
+            Vec3 sideways = World(0, side, 0);
+            double reach = (sideways.Dot(land) - sideways.Dot(World(u, w, z))) - (0.6 * d);
+            starts[name] = (World(u, w, z), sideways, Math.Clamp(reach, 0, d));
+        }
+
+        var groups = wired.Where(p => !Beside(p)).GroupBy(p =>
         {
             (double u, double w) = Local(p.Land);
             return (Mouth: u >= -1e-9 ? 1 : -1, Hole: ring ? 0 : (w >= -1e-9 ? 1 : -1));
         });
-        var starts = new Dictionary<string, (Vec3 Start, Vec3 Out)>();
         foreach (var g in groups)
         {
             var members = g.OrderBy(p => Local(p.Land).W).ToList();
@@ -730,7 +755,7 @@ public sealed record RfTransformer : PackageTemplate
                 }
 
                 Vec3 outward = along ? new Vec3(0, g.Key.Mouth, 0) : new Vec3(g.Key.Mouth, 0, 0);
-                starts[members[i].Name] = (World(u, w, z), outward);
+                starts[members[i].Name] = (World(u, w, z), outward, lead0 + (0.5 * d));
             }
         }
 
@@ -741,7 +766,7 @@ public sealed record RfTransformer : PackageTemplate
             if (starts.TryGetValue(name, out var start))
             {
                 Vec3 land = wired.First(p => p.Name == name).Land;
-                part = part.Add($"wire {name}", Lead(start.Start, start.Out, land, d, lead0 + (0.5 * d)), wireColours[(turns.Count + wire++) % wireColours.Count]);
+                part = part.Add($"wire {name}", Lead(start.Start, start.Out, land, d, start.Straight), wireColours[(turns.Count + wire++) % wireColours.Count]);
                 double rb = Math.Min(1.3 * d, Math.Min((landTo - landFrom) / 2, b / 2));
                 if (rb >= 0.8 * d)
                 {
@@ -791,14 +816,14 @@ public sealed record RfTransformer : PackageTemplate
         else if (pu - straight >= minR)
         {
             double r = pu - straight;
-            path = path.Line(straight).Arc(r, Angle.Deg(90)).Line(pv - r);
+            path = (straight > 1e-9 ? path.Line(straight) : path).Arc(r, Angle.Deg(90)).Line(pv - r);
         }
         else
         {
             double r = Math.Max(1.5 * d, minR), qx = pu - straight, qy = pv - r;
             double t = Math.Sqrt(Math.Max(0, (qx * qx) + (qy * qy) - (r * r)));
             double theta = Math.Atan2(qy, qx) + Math.Atan2(r, t);
-            path = path.Line(straight).Arc(r, Angle.Rad(theta));
+            path = (straight > 1e-9 ? path.Line(straight) : path).Arc(r, Angle.Rad(theta));
             if (t > 1e-6)
             {
                 path = path.Line(t);

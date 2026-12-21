@@ -69,12 +69,15 @@ mouth faces a row; `AlongRows` turns them to face the rows' ends.
 - A **`Ring`** core has one oblong hole, its wall `RingWall` thick all round. Its `Turns` stand
   round its top limb, side by side across the hole.
 
-One wire runs from a mouth of the core to the middle of each wired terminal's top land, where
-it ends in a small solder joint. It leaves from the mouth facing its terminal's row, and on a
-binocular core from the hole on its terminal's side. Across the rows it runs straight out of the
-mouth and bends down onto the land. Along the rows the mouths face the rows' ends, so each wired
-land must lie past the core's end: the wire bends back to it. A terminal in the middle of a row
-cannot be wired from there; list it in `Unwired`, as on the parts that use this layout.
+One wire runs from the core to the middle of each wired terminal's top land, where it ends in
+a small solder joint. It leaves from the mouth facing its terminal's row, and on a binocular core
+from the hole on its terminal's side. Across the rows it runs straight out of the mouth and bends
+down onto the land. Along the rows the mouths face the rows' ends: the wires to the outermost
+lands come out of them and bend back, and by default the core stops short of those lands. A land
+beside the core, such as the middle of a row, takes its wire off the core's side instead: from
+the lowest turn round a binocular core's wall, or from the outermost turn over a ring's top,
+arching over its shoulder (out of the core's side if it has no turns). The wires are for looks:
+they do not follow on from the turns.
 
 The turns and wires are drawn in `WireColours`, in turn, by default the palette's
 `MagnetWire`, `EnamelRed` and `EnamelGreen`, like the coloured multifilar windings these parts
@@ -106,7 +109,7 @@ use. The wire diameter is `WireDiameter`.
 | `BaseColour` | | The base's colour | The palette's `PlasticBase` |
 | `Core` | | `Binocular` or `Ring` | `Binocular` |
 | `CoreAxis` | | The holes `AcrossRows` or `AlongRows` | `AcrossRows` |
-| `CoreLength` | | The core's length along its holes | Across: room for the wires to reach the lands, at most 0.55 E1; along: 0.85 D, its ends short of the wired lands |
+| `CoreLength` | | The core's length along its holes | Across: room for the wires to reach the lands, at most 0.55 E1; along: 0.85 D, its ends short of the outermost wired lands |
 | `CoreWidth` | | The core's width across its holes | Across: 0.85 D; along: between the lands, at most 0.55 E1 |
 | `CoreRound` | | The rounding of the core's long edges | 0.3 of its smaller side; 0.4 for a ring |
 | `HoleDiameter` | | A binocular core's holes | 0.26 of the core's width, at most 0.6 of its height |
@@ -161,7 +164,8 @@ ComponentModel model = part.Build();
 
 ![A Mini-Circuits TC4-1WX+ with its top hat, from six views](images/rf-transformer-top-hat.png)
 
-A core lying along the rows, its wires out of its ends to the corner lands:
+A core lying along the rows, its wires out of its ends to the corner lands (pin 2 is not
+connected on this part; a wired middle terminal takes its wire off the core's side):
 
 <!-- example: AlongRowsBalun -->
 ```csharp
@@ -291,8 +295,7 @@ ComponentModel model = divider.Build();
   place omitted; `Unwired` naming a terminal the part does not have.
 - Lands that meet in the middle of the base; castellations as wide as their lands or longer;
   strips or gull-wing leads with no room to bend.
-- A core, with its turns, reaching over the lands or past D; along the rows, a wired land beside
-  the core rather than past its ends.
+- A core, with its turns, reaching over the lands or past D.
 - An A that leaves the core too little height; a core round of half its side; binocular holes
   that leave no wall round them or pass fewer than two wires; a ring wall that leaves no room in
   its hole, or `RingWall` on a binocular core.
@@ -305,5 +308,4 @@ ComponentModel model = divider.Build();
 
 - The windings are drawn, not wound: the turns are closed rings, and the wires start in the
   core's mouths rather than continuing from the turns.
-- Wires to the middle terminals of a core lying along the rows.
 - Product marking on the core or top hat.

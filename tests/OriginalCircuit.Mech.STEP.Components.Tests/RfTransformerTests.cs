@@ -133,14 +133,24 @@ public sealed class RfTransformerTests
         double d = 0.025 * 3.81;
         Assert.Equal(2 * (1.27 - (1.05 * d)), core.Size.Y, 9);
 
-        // Wiring the middle pin is refused: its land lies beside the core, not past its ends.
+        // The middle lands lie beside the core, not past its ends: their wires come off its sides,
+        // from the lowest turn round each wall, out over the land.
         RfTransformer p = new()
         {
             D = 3.81, E = 3.81, A = 2.79, Pitch = 1.27, TerminalWidth = 0.76, TerminalStyle = RfTerminalStyle.Castellated,
             CoreAxis = RfCoreAxis.AlongRows,
         };
-        Assert.Throws<ArgumentException>(() => p.Build());
-        Assert.Equal(4, Checks.AssertClean((p with { Unwired = ["2", "5"] }).Build(), export: false).Part.Bodies.Count(b => b.Name.StartsWith("wire ", StringComparison.Ordinal)));
+        ComponentModel all = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(all);
+        Assert.Equal(6, all.Part.Bodies.Count(b => b.Name.StartsWith("wire ", StringComparison.Ordinal)));
+        Box3 side = all.Body("wire 2").Bounds, body = all.Body("core").Bounds;
+        Assert.True(side.Max.X < body.Min.X && side.Min.X < all.Pin("2").Position.X + 0.1, $"{side}");
+        Assert.True(Math.Abs(side.Center.Y) < 0.1, $"{side}");
+
+        // On a ring they come off its outermost turn and over its shoulder.
+        ComponentModel ring = Checks.AssertClean((p with { Core = RfCoreShape.Ring, A = 3.2 }).Build());
+        Assert.True(ring.Body("wire 5").Bounds.Max.Z > ring.Body("core").Bounds.Max.Z, $"{ring.Body("wire 5").Bounds}");
+        Assert.True(ring.Body("wire 5").Bounds.Max.X <= 1.905, $"{ring.Body("wire 5").Bounds}");
     }
 
     [Fact]
