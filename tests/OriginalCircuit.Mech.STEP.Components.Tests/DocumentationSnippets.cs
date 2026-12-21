@@ -497,6 +497,16 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel BelFuse2410()
+    {
+        // example: BelFuse2410
+        // Bel 0680L (2410): a square ceramic block, its ends plated back 1.50 along every side.
+        ChipPassive fuse = ChipPassive.SquareFuse("2410") with { Name = "BEL 0680L" };
+        ComponentModel model = fuse.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5

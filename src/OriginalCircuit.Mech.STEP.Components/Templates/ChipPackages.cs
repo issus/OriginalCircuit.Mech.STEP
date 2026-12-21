@@ -15,6 +15,12 @@ public enum ChipKind
 
     /// <summary>A multilayer chip inductor or ferrite bead: as a capacitor, in ferrite.</summary>
     Inductor,
+
+    /// <summary>
+    /// A ceramic chip fuse, such as a square end-block fuse (Bel 0680L, 0678L): as a capacitor, a
+    /// white ceramic block whose ends are plated silver, the plating flush with the ceramic.
+    /// </summary>
+    Fuse,
 }
 
 /// <summary>
@@ -31,7 +37,7 @@ public sealed record ChipPassive : PackageTemplate
     public ChipKind Kind { get; init; }
 
     /// <inheritdoc/>
-    public override string Family => Kind switch { ChipKind.Resistor => "RESC", ChipKind.Inductor => "INDC", _ => "CAPC" };
+    public override string Family => Kind switch { ChipKind.Resistor => "RESC", ChipKind.Inductor => "INDC", ChipKind.Fuse => "FUSC", _ => "CAPC" };
 
     /// <summary>L: the length over the terminations (X).</summary>
     public Dim L { get; init; }
@@ -71,14 +77,21 @@ public sealed record ChipPassive : PackageTemplate
 
     private Part Monolithic(BuildContext ctx, string name, double l, double w, double t, double band)
     {
-        double round = ctx.Use("edge round", EdgeRound, 0.06 * Math.Min(w, t), "6 % of the smaller section side");
+        double round = Kind == ChipKind.Fuse
+            ? ctx.Use("edge round", EdgeRound, Math.Round(0.1 * Math.Min(w, t) * 100) / 100, "10 % of the smaller section side, as fuse bodies are drawn")
+            : ctx.Use("edge round", EdgeRound, 0.06 * Math.Min(w, t), "6 % of the smaller section side");
         Solid block = Primitives.Box(new Vec3(-l / 2, -w / 2, 0), new Vec3(l / 2, w / 2, t), name: "block");
         block = Shapes.Round(ctx, block, Edges.All, Math.Min(round, 0.45 * band), "edge round");
         double a = (l / 2) - band;
         Solid body = block.CutPlane(new Vec3(a, 0, 0), Vec3.UnitX).CutPlane(new Vec3(-a, 0, 0), -Vec3.UnitX);
         Solid left = block.CutPlane(new Vec3(-a, 0, 0), Vec3.UnitX), right = block.CutPlane(new Vec3(a, 0, 0), -Vec3.UnitX);
-        return new Part(name).Add("body", body, Kind == ChipKind.Inductor ? ctx.Palette.Ferrite : ctx.Palette.Ceramic)
-            .Add("pin1", left, ctx.Palette.Tin).Add("pin2", right, ctx.Palette.Tin);
+        (Appearance bodyColour, Appearance ends) = Kind switch
+        {
+            ChipKind.Inductor => (ctx.Palette.Ferrite, ctx.Palette.Tin),
+            ChipKind.Fuse => (ctx.Palette.Alumina, ctx.Palette.Silver),
+            _ => (ctx.Palette.Ceramic, ctx.Palette.Tin),
+        };
+        return new Part(name).Add("body", body, bodyColour).Add("pin1", left, ends).Add("pin2", right, ends);
     }
 
     private Part Resistor(BuildContext ctx, string name, double l, double w, double h, double top)
@@ -161,6 +174,19 @@ public sealed record ChipPassive : PackageTemplate
         double t = height ?? Math.Min(w, l >= 4.5 ? 2.0 : l >= 3.2 ? 1.6 : 1.25);
         return new ChipPassive { Kind = ChipKind.Capacitor, L = Tol(l, lt), W = Tol(w, wt), T = Tol(t, Math.Max(0.03, 0.1 * t)), Band = Math.Round(0.22 * l * 20) / 20 };
     }
+
+    /// <summary>
+    /// A square end-block ceramic fuse: "2410" (6.10 ± 0.25 long, 2.54 ± 0.25 square, the plated
+    /// ends 1.50 ± 0.15; Bel 0680L, 0679H, 0679L) or "3912" (9.8 ± 0.2 long, 3.05 ± 0.13 square, ends
+    /// 2.03 ± 0.10; Bel 0678L, 0678H).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not one of the listed sizes.</exception>
+    public static ChipPassive SquareFuse(string size) => size switch
+    {
+        "2410" => new ChipPassive { Kind = ChipKind.Fuse, L = Tol(6.10, 0.25), W = Tol(2.54, 0.25), T = Tol(2.54, 0.25), Band = Tol(1.50, 0.15) },
+        "3912" => new ChipPassive { Kind = ChipKind.Fuse, L = Tol(9.80, 0.20), W = Tol(3.05, 0.13), T = Tol(3.05, 0.13), Band = Tol(2.03, 0.10) },
+        _ => throw new ArgumentOutOfRangeException(nameof(size), size, "The square fuse presets are 2410 and 3912; set L, W, T and Band for others."),
+    };
 
     /// <summary>A multilayer chip inductor or ferrite bead of EIA size <paramref name="eia"/>, <paramref name="height"/> tall (default the width).</summary>
     public static ChipPassive Inductor(string eia, double? height = null) =>

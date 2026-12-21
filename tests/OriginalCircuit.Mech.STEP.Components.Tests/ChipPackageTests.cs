@@ -224,4 +224,23 @@ public sealed class ChipPackageTests
         Assert.Throws<ArgumentException>(() => (square with { EdgeRound = 0.3 }).Build());
         Assert.Throws<ArgumentException>(() => (square with { EdgeRound = 0.35, L = 0.5 }).Build());
     }
+
+    [Fact]
+    public void A_square_fuse_is_a_ceramic_block_with_plated_ends()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.BelFuse2410());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal("FUSC", ChipPassive.SquareFuse("2410").Family);
+        Assert.Equal("FUSC6125X254", (ChipPassive.SquareFuse("2410") with { Name = null }).Build().Part.Name);
+
+        // The plating runs 1.50 back from each end, flush with the 2.54 square ceramic.
+        Box3 pin2 = m.Body("pin2").Bounds, body = m.Body("body").Bounds;
+        Assert.Equal(1.50, pin2.Max.X - pin2.Min.X, 9);
+        Assert.Equal(6.10 - 3.0, body.Max.X - body.Min.X, 9);
+        Assert.Equal(2.54, body.Max.Z, 9);
+        Assert.Equal(2.54, pin2.Max.Y - pin2.Min.Y, 9);
+
+        _ = Checks.AssertClean(ChipPassive.SquareFuse("3912").Build(), export: false);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChipPassive.SquareFuse("1206"));
+    }
 }
