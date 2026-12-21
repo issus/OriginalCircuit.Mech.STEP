@@ -860,4 +860,72 @@ internal static class DocumentationSnippets
         // end example
         return model;
     }
+
+    public static ComponentModel RfTransformerOutline()
+    {
+        // example: RfTransformerOutline
+        // A 3.81 × 3.81 × 3.81 core-and-wire transformer from its outline alone: six folded leads
+        // at 1.27 pitch, a binocular core, the rest left to the template.
+        var part = new RfTransformer { D = 3.81, E = 3.81, A = 3.81, Pitch = 1.27, TerminalWidth = 0.64 };
+        ComponentModel model = part.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel TopHatTransformer()
+    {
+        // example: TopHatTransformer
+        // Mini-Circuits TC4-1WX+ (case AT1521): a flat "top hat" 0.33 thick on the core for
+        // pick-and-place, with an orientation dot over pin 1.
+        var part = new RfTransformer
+        {
+            Name = "TC4-1WX+",
+            D = 3.81, E = 3.81, A = 4.06, Pitch = 1.27, TerminalWidth = 0.64, TerminalLength = 0.76,
+            Clockwise = true,
+            TopHatThickness = 0.33, TopHatLength = 3.2, TopHatWidth = 3.4,
+            Pin1 = Pin1Mark.Dot,
+        };
+        ComponentModel model = part.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel AlongRowsBalun()
+    {
+        // example: AlongRowsBalun
+        // MACOM MABA-011094: a binocular core lying along the rows, its wires out of its ends to
+        // the four corner lands; pin 2 is not connected and the place opposite it is empty.
+        // Turned half a turn, pin 1 is at the top right, as the datasheet draws it.
+        var part = new RfTransformer
+        {
+            Name = "MABA-011094",
+            D = 3.81, E = 3.81, A = 2.79, Pitch = 1.27, TerminalWidth = 0.76, TerminalLength = 0.64,
+            TerminalStyle = RfTerminalStyle.Castellated,
+            Clockwise = true, Omit = [5], Unwired = ["2"],
+            CoreAxis = RfCoreAxis.AlongRows,
+            Rotation = 180,
+        };
+        ComponentModel model = part.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel GullWingBalun()
+    {
+        // example: GullWingBalun
+        // MACOM MABA-011056: a ring core on a black moulded base with gull-wing leads, 5.39 over
+        // the tips; place 2 is empty and the others keep their numbers.
+        var part = new RfTransformer
+        {
+            Name = "MABA-011056",
+            D = 4.22, E = 5.39, E1 = 3.60, A = 3.63, Pitch = 1.50, TerminalWidth = 0.50,
+            TerminalStyle = RfTerminalStyle.GullWing, TerminalLength = 0.50,
+            Omit = [2], NumberByPlace = true,
+            Core = RfCoreShape.Ring,
+            BaseColour = Appearance.FromHex("#1C1C1C", "black moulding"),
+        };
+        ComponentModel model = part.Build();
+        // end example
+        return model;
+    }
 }

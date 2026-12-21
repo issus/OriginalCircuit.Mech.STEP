@@ -2198,4 +2198,87 @@ internal static class DocumentationExamples
         // end example
         return model;
     }
+
+    public static ComponentModel MiniCircuitsTransformer()
+    {
+        // example: MiniCircuitsTransformer
+        // Mini-Circuits TC1-1-13MG2+ (case AT224-3): a binocular core on a white plastic base with
+        // folded leads. Pin 5's place is empty and pin 2 is not connected. The drawing has the rows
+        // at the top and bottom, numbered clockwise: Clockwise numbers them so here, on the left
+        // and right.
+        var transformer = new RfTransformer
+        {
+            Name = "TC1-1-13MG2+",
+            D = 3.81,
+            E = 3.81,
+            E1 = 3.61,
+            A = 3.81,
+            TerminalStyle = RfTerminalStyle.Wrapped,
+            PinsPerSide = 3,
+            Pitch = 1.27,
+            Omit = [5],
+            NumberByPlace = true,
+            Clockwise = true,
+            TerminalWidth = 0.64,
+            TerminalLength = 0.76,
+            TopLength = 0.76,
+            TerminalThickness = 0.10,
+            BaseThickness = 0.64,
+            Core = RfCoreShape.Binocular,
+            CoreAxis = RfCoreAxis.AcrossRows,
+            CoreLength = 1.80,
+            CoreWidth = 3.20,
+            CoreRound = 0.80,
+            HoleDiameter = 0.84,
+            HoleSpacing = 1.60,
+            GlueThickness = 0.05,
+            GlueSpread = 0.10,
+            WireDiameter = 0.09,
+            Turns = 5,
+            Unwired = ["2"],
+        };
+        ComponentModel model = transformer.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel MacomPowerDivider()
+    {
+        // example: MacomPowerDivider
+        // MACOM MAPD-011002: a two-way power divider, a ring core on a green laminate base with
+        // castellated terminals, numbered clockwise as the datasheet draws them.
+        var divider = new RfTransformer
+        {
+            Name = "MAPD-011002",
+            D = 4.35,
+            E = 4.21,
+            A = 2.95,
+            TerminalStyle = RfTerminalStyle.Castellated,
+            PinsPerSide = 3,
+            Pitch = 1.27,
+            Clockwise = true,
+            TerminalWidth = 0.76,
+            TerminalLength = 0.90,
+            TopLength = 0.90,
+            TerminalThickness = 0.035,
+            CastellationDiameter = 0.50,
+            TerminalColour = Appearance.FromHex("#D4AF37", "gold"),
+            BaseThickness = 0.50,
+            BaseColour = Appearance.FromHex("#3E8E3A", "green laminate"),
+            Core = RfCoreShape.Ring,
+            CoreAxis = RfCoreAxis.AcrossRows,
+            CoreLength = 1.90,
+            CoreWidth = 3.00,
+            CoreRound = 0.90,
+            RingWall = 0.70,
+            GlueThickness = 0.06,
+            GlueSpread = 0.10,
+            WireDiameter = 0.10,
+            Turns = 5,
+            WireColours = [Appearance.FromHex("#B87333", "copper wire")],
+        };
+        ComponentModel model = divider.Build();
+        // end example
+        return model;
+    }
 }

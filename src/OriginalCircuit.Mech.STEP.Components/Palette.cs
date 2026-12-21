@@ -120,6 +120,21 @@ public sealed record Palette
     /// <summary>Enamelled copper winding wire.</summary>
     public Appearance MagnetWire { get; init; } = Appearance.FromHex("#D4A64A", "enamelled wire");
 
+    /// <summary>Red-enamelled magnet wire, as RF transformers' multifilar windings are coloured.</summary>
+    public Appearance EnamelRed { get; init; } = Appearance.FromHex("#A8322D", "red enamelled wire");
+
+    /// <summary>Green-enamelled magnet wire.</summary>
+    public Appearance EnamelGreen { get; init; } = Appearance.FromHex("#2F7A45", "green enamelled wire");
+
+    /// <summary>The white plastic base an RF transformer's core is glued to.</summary>
+    public Appearance PlasticBase { get; init; } = Appearance.FromHex("#ECE9E2", "white plastic base");
+
+    /// <summary>The adhesive that holds an RF transformer's core to its base: red epoxy.</summary>
+    public Appearance CoreAdhesive { get; init; } = Appearance.FromHex("#B5352B", "red adhesive");
+
+    /// <summary>A flat pick-and-place cap ("top hat") on an RF transformer's core.</summary>
+    public Appearance TopHat { get; init; } = Appearance.FromHex("#3C2E28", "top hat");
+
     /// <summary>A red LED emitter's lens colour (opaque; <see cref="LedLens"/> tints it by fill).</summary>
     public Appearance LedRed { get; init; } = Appearance.FromHex("#D8261E", "red");
 
