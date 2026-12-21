@@ -87,8 +87,10 @@ plane, so the flat foot is shorter than L by the part of the lower bend below 0.
 left in E − E1 becomes a level shoulder before the first bend.
 
 The bends are 80° where there is room. On small packages they steepen to 90° and tighten.
-Then the clearance narrows, to no less than a quarter of the lead thickness. Only after that is
-the foot shortened, and the report warns when that happens.
+Then the clearance narrows, down to the bend starting right at the body's side. The bend's inner
+face never comes back into the body, so that is safe. Only after that is the foot shortened,
+and the report warns when that happens, giving the bend and the room it had. Small SOTs such as
+SC-70 (onsemi case 419) keep their drawn L this way.
 
 ### Wide shoulders and sloped drops
 

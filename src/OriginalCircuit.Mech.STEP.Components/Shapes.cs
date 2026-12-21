@@ -173,7 +173,8 @@ internal static class Shapes
     /// <para>
     /// The bends are 80° where there is room; where the body leaves too little (small SOTs) they
     /// steepen to 90° and tighten (to no less than the lead's half thickness inside), then the
-    /// clearance narrows, and only then is the foot shortened, with a warning.
+    /// clearance narrows, down to the bend starting at the body's side, and only then is the foot
+    /// shortened, with a warning.
     /// </para>
     /// </remarks>
     public static Solid GullWingLead(BuildContext ctx, double x0, double xEdge, double zExit, double xTip, double thickness, double width,
@@ -228,9 +229,10 @@ internal static class Shapes
             }
         }
 
-        // At the tightest bend, a lead a hair too long for the body takes the slack from the clearance
-        // (down to a quarter of the lead thickness) before the foot is shortened.
-        double slack = clearance - Math.Max(c / 4, 0.02);
+        // At the tightest bend, a lead too long for the body takes the slack from the clearance, down
+        // to bending right at the body's side, before the foot is shortened: the bend's inner face
+        // (radius r − c/2 ≥ 0 about a centre r outside the side) never comes back into the body.
+        double slack = clearance;
         if (!fits && run + foot <= room + slack + 1e-12)
         {
             fits = true;
@@ -243,8 +245,8 @@ internal static class Shapes
                 throw new ArgumentException($"The lead does not fit: from the body's side at x = {xEdge:0.###} to the tip at {xTip:0.###} there is no room for the bend ({run:0.###}) and the foot ({foot:0.###}){(bendDegrees is double g ? $"; at {g}° the drop runs out {run:0.###}: steepen the lead angle, lower the exit height or widen E" : "")}.");
             }
 
-            ctx.Warn($"The gull-wing foot is shortened from {foot:0.###} to {room - run:0.###} to fit between the body and the lead tip.");
-            foot = room - run;
+            ctx.Warn($"The gull-wing foot is shortened from {foot:0.###} to {room + slack - run:0.###} to fit between the body and the lead tip: even bent at {t * 180 / Math.PI:0}° and radius {r:0.###} right at the body's side, the bends take {run:0.###} of the {room + slack:0.###} from the body to the tip.");
+            foot = room + slack - run;
         }
 
         // The level run from inside the body to the first bend: through the side, then the clearance and any slack.

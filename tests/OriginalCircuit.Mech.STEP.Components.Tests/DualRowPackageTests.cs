@@ -615,4 +615,16 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => (p with { LeadAngle = 95 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { LeadAngle = 30, ExitHeight = 1.5 }).Build());
     }
+
+    [Fact]
+    public void A_short_lead_span_keeps_the_drawn_foot()
+    {
+        // onsemi SC-70 case 419 at its nominals: 0.43 from the body's side to the tip holds the
+        // tightest 90° bends (0.198) and the foot (L 0.38 less the bend below the gauge plane) only
+        // when the bend starts right at the body's side. That is allowed, rather than shortening the
+        // foot: AssertClean fails on the shortening warning.
+        ComponentModel m = Checks.AssertClean((Sot23.Sc70(3) with { D = 2.0, E1 = 1.24, E = 2.10, A = 0.9, A1 = 0.05, LeadThickness = 0.18, LeadWidth = 0.35, L = 0.38 }).Build());
+        Assert.Equal(1.05, m.Body("pin3").Bounds.Max.X, 9);
+        Assert.True(m.Body("pin3").Bounds.Min.X < 0.62 + 0.01);
+    }
 }
