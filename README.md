@@ -174,6 +174,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | Diodes | `Sod.Sod123/Sod323/Sod523` (gull-wing), `Sod123F/Sod323F` (flat), `Sma/Smb/Smc` (J-bend) |
 | SOT | `Sot23.Standard(3/5/6/8)`, `Sot23.Sc70`, `SotFlatLead.Sot563/Sot723/Sot23F`, `Sot143.Sot143B/Sot343`, `Sot223.Standard`, `Sot89.Standard` (and SOT-89-5 through `TabSideLeads`); any lead arrangement through `Omit` or `Leads` |
 | Power tab | `PowerTabPackage.Dpak(3/5)`, `PowerTabPackage.D2pak(3/5/7)` (cut lead, tab terminal) |
+| Metal can | `ToCan.To46/To18/To5/To39` (header with key tab, can on its rim, any number of leads on a circle) |
 | Through-hole DIP | `Dip.Standard(8/14/16/18/20)` (300 mil), `Dip.Wide(24/28/40)` (600 mil): wide shoulders on narrow tails, pin-1 notch, omitted places keeping their numbers |
 | Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII`, `Soj.Standard/Wide` (J-lead) |
 | Quad flat | `QuadFlatPack.Lqfp/Tqfp(pins, body, pitch)`, optional exposed pad and index chamfer |

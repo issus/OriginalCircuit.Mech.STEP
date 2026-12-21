@@ -481,6 +481,22 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel TiNdv0003H()
+    {
+        // example: TiNdv0003H
+        // TI's NDV0003H (TO-46) for the LM134H. The drawing's bottom view has pin 2 above pins 1
+        // and 3; seen from above it is below them, where the template puts it.
+        ToCan can = ToCan.To46() with
+        {
+            Name = "NDV0003H",
+            CanDiameter = Dim.Range(4.55, 4.95), FlangeDiameter = Dim.Range(5.32, 5.56), A = Dim.Range(2.41, 2.67, 2.54),
+            LeadDiameter = Dim.Range(0.407, 0.483), L = 12.7, TabWidth = Dim.Range(0.92, 1.16), TabLength = Dim.Range(0.72, 1.22),
+        };
+        ComponentModel model = can.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5
