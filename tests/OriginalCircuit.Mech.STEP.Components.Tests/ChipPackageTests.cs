@@ -187,4 +187,41 @@ public sealed class ChipPackageTests
         Assert.Throws<ArgumentException>(() => (p with { Pin1Size = 0.3 }).Build());            // no mark
         Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Square, Pin1Size = 0.8 }).Build());
     }
+
+    private static double TotalVolume(ComponentModel m) => m.Part.Bodies.Sum(b => b.Solid.MassProperties.Volume);
+
+    [Fact]
+    public void A_chip_array_can_have_its_edges_rounded()
+    {
+        // Convex: the substrate, overcoat and terminations together fill the rounded outline,
+        // with no gap or overlap where the plating follows the round (0.08 over a 0.03 coat).
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.RoundedChipArray());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(8, m.Terminals.Count);
+        double outline = Primitives.Box(new Vec3(-0.625, -1, 0), new Vec3(0.625, 1, 0.6)).Fillet(Edges.All, 0.08).MassProperties.Volume;
+        Assert.Equal(outline, TotalVolume(m), 6);
+
+        // Each termination keeps its plating round the edge: a little less than with square edges.
+        ChipArray square = new() { PinsPerSide = 4, D = 2.0, E = 1.25, A = 0.6, Pitch = 0.50, LeadWidth = 0.30, L = 0.30 };
+        double before = square.Build().Body("pin2").MassProperties.Volume, after = m.Body("pin2").MassProperties.Volume;
+        Assert.InRange(after, 0.85 * before, before);
+
+        // A round no more than the coat clips the plating's corner, and a top pad shorter than the
+        // underside's limits the plating to it.
+        ComponentModel small = Checks.AssertClean((square with { EdgeRound = 0.02, TopLength = 0.2 }).Build());
+        Assert.Equal(Primitives.Box(new Vec3(-0.625, -1, 0), new Vec3(0.625, 1, 0.6)).Fillet(Edges.All, 0.02).MassProperties.Volume, TotalVolume(small), 6);
+
+        // Concave: the notched long edges stay square, the corners and ends round. The notches are
+        // open, so the part is the square-edged one less what the round takes off the box.
+        ChipArray concave = square with { Style = ChipArrayStyle.Concave, EdgeRound = 0.06 };
+        ComponentModel c = Checks.AssertClean(concave.Build());
+        Solid box = Primitives.Box(new Vec3(-0.625, -1, 0), new Vec3(0.625, 1, 0.6));
+        double roundedOff = 1.5 - box.Fillet(Edges.All.Where(x => !(x.Curve is LineGeom line && Math.Abs(line.Direction.Y) > 0.99)), 0.06).MassProperties.Volume;
+        Assert.Equal(TotalVolume((concave with { EdgeRound = null }).Build()) - roundedOff, TotalVolume(c), 6);
+
+        // Unset, nothing changes; too large a round is rejected.
+        Assert.Equal(square.Build().ToStep().ToText(), (square with { EdgeRound = null }).Build().ToStep().ToText());
+        Assert.Throws<ArgumentException>(() => (square with { EdgeRound = 0.3 }).Build());
+        Assert.Throws<ArgumentException>(() => (square with { EdgeRound = 0.35, L = 0.5 }).Build());
+    }
 }

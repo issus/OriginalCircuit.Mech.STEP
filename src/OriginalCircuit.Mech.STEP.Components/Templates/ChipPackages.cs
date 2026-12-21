@@ -227,6 +227,14 @@ public sealed record ChipArray : PackageTemplate
     /// <summary>The radius of a concave termination's notch.</summary>
     public Dim? NotchRadius { get; init; }
 
+    /// <summary>
+    /// The radius rounding every edge of the part, the fired ceramic's edge break (default none:
+    /// square edges). On a convex array, where a termination wraps an edge its plating follows the
+    /// round, the same thickness all the way round; a concave array's long edges, broken by the
+    /// notches, stay square.
+    /// </summary>
+    public Dim? EdgeRound { get; init; }
+
     /// <summary>A mark printed on the overcoat at pin 1's corner: <see cref="Pin1Mark.Dot"/> or <see cref="Pin1Mark.Square"/> (default none).</summary>
     public Pin1Mark? Pin1 { get; init; }
 
@@ -327,6 +335,50 @@ public sealed record ChipArray : PackageTemplate
         double gap = Math.Min(0.05, 0.1 * lt), inner = half - lt, oy = hd - gap;
         Solid overcoat = Primitives.Box(new Vec3(-inner + gap, -oy, a - coat), new Vec3(inner - gap, oy, a), name: "overcoat");
         substrate = substrate.Subtract(overcoat);
+
+        // The edge break: every body is clipped to the part's outline with its edges rounded. On a
+        // convex array, where
+        // a termination wraps a long edge, the plating is made to follow the round: the layer
+        // between the rounded outline and the substrate's core (rounded coat less, its edges along
+        // Y only) is added to the termination over the part of it within the shorter pad's length,
+        // less any notch, and taken from the substrate.
+        double round = EdgeRound is Dim edgeRound ? ctx.Positive("edge round", edgeRound) : 0;
+        if (round > 0)
+        {
+            if (!(round < a / 2) || !(round < lmin) || !(round < hd))
+            {
+                throw new ArgumentException($"{Family}: the edge round ({round}) must be less than half the height ({a}), half the length ({d}) and the terminations' reach ({lmin}).");
+            }
+
+            // A concave array's long edges, broken by the notches, are left square: only its
+            // corners and ends are rounded.
+            EdgeQuery rounded = concave ? Edges.All.Where(x => !(x.Curve is LineGeom line && Math.Abs(line.Direction.Y) > 0.99), "across or up") : Edges.All;
+            Solid outline = Primitives.Box(new Vec3(-half, -hd, 0), new Vec3(half, hd, a), name: "edge round").Fillet(rounded, round, "edge round");
+            Solid? core = concave ? null : round > coat + 1e-9
+                ? Feature.Extrude(Profile.RoundedRect(e - (2 * coat), a - (2 * coat), round - coat, new Vec2(0, a / 2)), Workplane.XZ, d + 0.2, new ExtrudeOptions(Name: "core")).Translated(new Vec3(0, hd + 0.1, 0))
+                : Primitives.Box(new Vec3(-half + coat, -hd - 0.1, coat), new Vec3(half - coat, hd + 0.1, a - coat), name: "core");
+            Solid? layer = core is null ? null : outline.Subtract(core);
+            for (int i = 0; i < pins.Count; i++)
+            {
+                if (concave)
+                {
+                    pins[i] = pins[i].Intersect(outline);
+                    continue;
+                }
+
+                (PackageSide side, double offset) = places[i];
+                Box3 tb = pins[i].Bounds;
+                (double x0, double x1) = side == PackageSide.Right ? (half - lmin, half + 0.1) : (-half - 0.1, -half + lmin);
+                Solid region = Primitives.Box(new Vec3(x0, tb.Min.Y, -0.1), new Vec3(x1, tb.Max.Y, a + 0.1), name: "plating");
+
+                Solid plating = layer!.Intersect(region);
+                pins[i] = pins[i].Union(plating).Intersect(outline);
+                substrate = substrate.Subtract(plating);
+            }
+
+            substrate = substrate.Intersect(outline);
+            overcoat = overcoat.Intersect(outline);
+        }
 
         // A printed pin-1 mark on the overcoat, in the corner nearest pin 1 (−X, +Y).
         Pin1Mark mark = Pin1 ?? Pin1Mark.None;

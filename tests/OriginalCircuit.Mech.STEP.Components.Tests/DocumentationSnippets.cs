@@ -499,6 +499,23 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel RoundedChipArray()
+    {
+        // example: RoundedChipArray
+        // A ceramic array with the fired ceramic's edge break, as on TDK's multilayer HHM parts:
+        // every edge rounded 0.08, the terminations' plating following the round.
+        var array = new ChipArray
+        {
+            PinsPerSide = 4,
+            D = 2.0, E = 1.25, A = 0.6,
+            Pitch = 0.50, LeadWidth = 0.30, L = 0.30,
+            EdgeRound = 0.08,
+        };
+        ComponentModel model = array.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel ChipArrayWideEnds()
     {
         // example: ChipArrayWideEnds

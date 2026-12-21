@@ -45,6 +45,7 @@ nominal, and two-element arrays often run their terminations right to the corner
 | `TopLength` | L1 (B) | How far each termination reaches in from the edge along the top | `L` |
 | `CoatThickness` | | The thickness of the termination and overcoat layers | min(0.03, 0.1 A) |
 | `NotchRadius` | | Concave only: the radius of the half-round notch | 0.3 × `LeadWidth` |
+| `EdgeRound` | | The radius rounding the part's edges, the fired ceramic's edge break (see below) | None: square edges |
 | `Pin1` | | A mark printed on the overcoat at pin 1's corner: `Pin1Mark.Dot` or `Square` | None |
 | `Pin1Size` | | The mark's diameter, or the square's side | min(0.3, 30 % of the overcoat's narrower side) |
 | `Pin1Colour` | | The mark's colour | The palette's `Marking` |
@@ -147,6 +148,30 @@ ComponentModel model = array.Build();
 A concave termination is cut off in the same way, but its notch and the notch's lining must
 stay on the substrate.
 
+## Rounded edges
+
+Fired ceramic parts, such as TDK's multilayer HHM parts, have their edges broken. `EdgeRound`
+rounds every edge of a convex array. Where a termination wraps a long edge, its plating follows
+the round and keeps its thickness all the way round. The substrate under it is rounded to
+match, the round less the coat. A concave array's long edges are left square, because the
+notches break them; its corners and ends are rounded. Left unset, the edges stay square.
+
+![A chip array with rounded edges, from six views](images/chip-array-rounded.png)
+
+<!-- example: RoundedChipArray -->
+```csharp
+// A ceramic array with the fired ceramic's edge break, as on TDK's multilayer HHM parts:
+// every edge rounded 0.08, the terminations' plating following the round.
+var array = new ChipArray
+{
+    PinsPerSide = 4,
+    D = 2.0, E = 1.25, A = 0.6,
+    Pitch = 0.50, LeadWidth = 0.30, L = 0.30,
+    EdgeRound = 0.08,
+};
+ComponentModel model = array.Build();
+```
+
 ## What the build rejects
 
 - `L` or `TopLength` of half `E` or more.
@@ -155,6 +180,7 @@ stay on the substrate.
   `LeadWidth` and `EndLeadWidth` as wide as the pitch. In a two-element row, both are end
   terminations, so `EndLeadWidth` must be narrower than the pitch.
 - A termination whose pitch position lies off the end of the substrate.
+- An `EdgeRound` of half `A` or `D` or more, or as long as the shorter of `L` and `TopLength`.
 - Concave: a notch radius plus the coat reaching half the narrower termination width, or
   reaching the shorter of `L` and `TopLength`.
 - Concave: an end termination cut off so far that its notch would not stay on the substrate.
