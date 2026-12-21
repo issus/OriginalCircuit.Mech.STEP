@@ -380,6 +380,38 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel CotoRelay()
+    {
+        // example: CotoRelay
+        // A Coto-style reed relay: leads 1.2 wide where they leave the body, narrowing to a 0.5
+        // foot; the moulding drafted 10° above the leads and 2° below.
+        Soic relay = Soic.Narrow(8) with
+        {
+            D = 9.6, E1 = 6.4, E = 9.4, A = 3.6, A1 = 0.2,
+            Pitch = 2.54, LeadWidth = 0.5, ShoulderWidth = 1.2, LeadThickness = 0.25, L = 0.8,
+            ExitHeight = 1.3, Draft = 10, DraftBelow = 2,
+        };
+        ComponentModel model = relay.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel SlopedLeadCoupler()
+    {
+        // example: SlopedLeadCoupler
+        // A four-pin photocoupler with Toshiba's LF4 lead form: the leads drop at 45° from the
+        // body's side to the foot, rather than bending straight down.
+        Soic coupler = Soic.Narrow(8) with
+        {
+            PinsPerSide = 2, D = 4.58, E1 = 6.4, E = 11.0, A = 3.8, A1 = 0.2,
+            Pitch = 2.54, LeadWidth = 0.5, ShoulderWidth = 1.2, LeadThickness = 0.25, L = 0.6,
+            ExitHeight = 1.9, LeadAngle = 45,
+        };
+        ComponentModel model = coupler.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5

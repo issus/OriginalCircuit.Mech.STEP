@@ -95,6 +95,18 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>The bend radius of gull-wing leads (to the lead's centre line).</summary>
     public Dim? BendRadius { get; init; }
 
+    /// <summary>
+    /// b1 (b2 on some drawings): a gull-wing lead's width from the body down to its lower bend,
+    /// where it narrows to the foot's b (default b all the way).
+    /// </summary>
+    public Dim? ShoulderWidth { get; init; }
+
+    /// <summary>
+    /// The angle a gull-wing lead's drop makes with the board, degrees (default 80, steepening to
+    /// 90 on small parts): 45 slopes it out from the body to the foot.
+    /// </summary>
+    public Dim? LeadAngle { get; init; }
+
     /// <summary>D2: the exposed pad's length along Y, centred on <see cref="PadX"/>, <see cref="PadY"/> (with <see cref="E2"/>; none if not given).</summary>
     public Dim? D2 { get; init; }
 
@@ -333,6 +345,31 @@ public abstract record DualRowPackage : PackageTemplate
             leadReach[i] = ((e1 / 2) - Math.Min(li, e1 / 4), (e1 / 2) + standOut, true);
         }
 
+        // A wide shoulder narrowing to the foot, and the drop's angle: gull-wing leads only. The
+        // shoulders must clear each other along each side.
+        double? shoulderWidth = ShoulderWidth is Dim sw ? ctx.Positive("b1 (shoulder)", sw) : null;
+        double? leadAngle = LeadAngle is Dim la ? ctx.Use("lead angle", la, DimensionUnit.Degree) : null;
+        if ((shoulderWidth is not null || leadAngle is not null) && Form != LeadForm.GullWing)
+        {
+            throw new ArgumentException($"{Family}: a shoulder width or lead angle shapes gull-wing leads only.");
+        }
+
+        if (leadAngle is double angle && !(angle >= 20 && angle <= 90))
+        {
+            throw new ArgumentException($"{Family}: the lead angle ({angle}°) must be from 20° to 90°.");
+        }
+
+        if (shoulderWidth is double wideShoulder)
+        {
+            double closest = places.GroupBy(p => p.Side)
+                .SelectMany(g => g.OrderBy(p => p.Offset).Zip(g.OrderBy(p => p.Offset).Skip(1), (p, q) => q.Offset - p.Offset))
+                .DefaultIfEmpty(double.MaxValue).Min();
+            if (places.Any(p => !(p.Width <= wideShoulder)) || !(wideShoulder < closest))
+            {
+                throw new ArgumentException($"{Family}: the shoulders (b1 {wideShoulder}) must be no narrower than the leads and narrower than their pitch ({closest:0.###}).");
+            }
+        }
+
         // One lead per distinct width and reach, built on the right at y = 0 and placed round the body.
         var leadCache = new Dictionary<(double, double, double), Solid>();
         Solid Lead(double width, double inner, double tip)
@@ -342,7 +379,7 @@ public abstract record DualRowPackage : PackageTemplate
                 lead = flat
                     ? Shapes.FlatLead(inner, tip, c, width)
                     : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width,
-                        ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness"), l);
+                        ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness"), l, shoulderWidth, leadAngle);
                 leadCache[(width, inner, tip)] = lead;
             }
 

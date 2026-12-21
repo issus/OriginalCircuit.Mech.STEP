@@ -56,6 +56,8 @@ height.
 | `BottomRound` | | Radius rounding the body's bottom perimeter | Gull-wing half the top round; flat 0 |
 | `CornerRadius` | | Radius of the body's corners seen from above, at the parting line. The draft takes it in with the sides, so it must be more than the draft's inset at the top and bottom. | 0 (square) |
 | `BendRadius` | | Gull-wing bend radius, to the lead's centre line | max(c, 0.1) |
+| `ShoulderWidth` | b1 | Gull-wing: the lead's width from the body down to its lower bend, where it narrows to b | b |
+| `LeadAngle` | | Gull-wing: the angle the lead's drop makes with the board, degrees, 20 to 90 | 80, steepening to 90 on small parts |
 | `D2` | D2 | Exposed pad length (Y), given together with `E2` | No pad |
 | `E2` | E2 | Exposed pad width (X) | No pad |
 | `PadX`, `PadY` | | The pad's centre, from the body's centre | 0, 0: centred |
@@ -87,6 +89,49 @@ left in E − E1 becomes a level shoulder before the first bend.
 The bends are 80° where there is room. On small packages they steepen to 90° and tighten.
 Then the clearance narrows, to no less than a quarter of the lead thickness. Only after that is
 the foot shortened, and the report warns when that happens.
+
+### Wide shoulders and sloped drops
+
+Some leads are wide where they leave the body and narrow at the foot, as on Coto's reed relays
+(1.2 wide at the body, 0.5 at the foot). `ShoulderWidth` gives the width from inside the body,
+through the upper bend and down the drop, to the start of the lower bend, where the lead narrows
+to b for the bend and the foot. It must be no narrower than the leads and narrower than their
+pitch.
+
+<!-- example: CotoRelay -->
+```csharp
+// A Coto-style reed relay: leads 1.2 wide where they leave the body, narrowing to a 0.5
+// foot; the moulding drafted 10° above the leads and 2° below.
+Soic relay = Soic.Narrow(8) with
+{
+    D = 9.6, E1 = 6.4, E = 9.4, A = 3.6, A1 = 0.2,
+    Pitch = 2.54, LeadWidth = 0.5, ShoulderWidth = 1.2, LeadThickness = 0.25, L = 0.8,
+    ExitHeight = 1.3, Draft = 10, DraftBelow = 2,
+};
+ComponentModel model = relay.Build();
+```
+
+![A Coto-style relay with wide lead shoulders, from six views](images/relay-wide-shoulders.png)
+
+Other leads slope out from the body rather than bending straight down, as on Toshiba's LF4 lead
+form. `LeadAngle` sets the angle the drop makes with the board, in place of the usual 80°. The
+bends keep that angle and only tighten to fit; any room left in E − E1 is a level shoulder
+before the drop. A shallow angle needs room: the drop runs out about (exit height) ÷ tan(angle).
+
+<!-- example: SlopedLeadCoupler -->
+```csharp
+// A four-pin photocoupler with Toshiba's LF4 lead form: the leads drop at 45° from the
+// body's side to the foot, rather than bending straight down.
+Soic coupler = Soic.Narrow(8) with
+{
+    PinsPerSide = 2, D = 4.58, E1 = 6.4, E = 11.0, A = 3.8, A1 = 0.2,
+    Pitch = 2.54, LeadWidth = 0.5, ShoulderWidth = 1.2, LeadThickness = 0.25, L = 0.6,
+    ExitHeight = 1.9, LeadAngle = 45,
+};
+ComponentModel model = coupler.Build();
+```
+
+![A photocoupler whose leads slope out at 45°, from six views](images/coupler-sloped-leads.png)
 
 ### Different drafts above and below the leads
 

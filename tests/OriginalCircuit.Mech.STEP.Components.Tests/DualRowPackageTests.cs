@@ -579,4 +579,40 @@ public sealed class DualRowPackageTests
         Assert.Equal((p with { DraftBelow = null }).Build().ToStep().ToText(), (p with { DraftBelow = 10 }).Build().ToStep().ToText());
         Assert.Throws<ArgumentException>(() => (p with { DraftBelow = 50 }).Build());
     }
+
+    [Fact]
+    public void A_gull_wing_lead_can_have_a_wide_shoulder()
+    {
+        // Coto-style: 1.2 wide from the body down to the lower bend, 0.5 along the foot.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.CotoRelay());
+        Checks.AssertFillsEnvelope(m);
+        Box3 lead = m.Body("pin1").Bounds;
+        Assert.Equal(1.2, lead.Max.Y - lead.Min.Y, 9);
+        Solid foot = m.Body("pin1").CutPlane(new Vec3(0, 0, 0.2), Vec3.UnitZ);
+        Assert.Equal(0.5, foot.Bounds.Max.Y - foot.Bounds.Min.Y, 9);
+
+        // Rejected: narrower than the foot, as wide as the pitch, or on flat leads.
+        Soic p = Soic.Narrow(8) with { ShoulderWidth = 0.8 };
+        _ = Checks.AssertClean(p.Build(), export: false);
+        Assert.Throws<ArgumentException>(() => (p with { ShoulderWidth = 0.3 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { ShoulderWidth = 1.27 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { Form = LeadForm.Flat }).Build());
+    }
+
+    [Fact]
+    public void A_gull_wing_lead_can_drop_at_an_angle()
+    {
+        // Toshiba LF4-style: the drop slopes at 45°, so along its straight the lead's upper face
+        // moves out one for one as it comes down.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.SlopedLeadCoupler());
+        Checks.AssertFillsEnvelope(m);
+        double At(double h) => m.Body("pin3").CutPlane(new Vec3(0, 0, h), Vec3.UnitZ).Bounds.Min.X;
+        Assert.Equal(1.0, (At(0.7) - At(1.3)) / 0.6, 6);
+
+        // Out of 20° to 90°, or with no room for the slope, it is rejected.
+        Soic p = Soic.Narrow(8) with { LeadAngle = 45 };
+        Assert.Throws<ArgumentException>(() => (p with { LeadAngle = 10 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { LeadAngle = 95 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { LeadAngle = 30, ExitHeight = 1.5 }).Build());
+    }
 }

@@ -177,7 +177,7 @@ internal static class Shapes
     /// </para>
     /// </remarks>
     public static Solid GullWingLead(BuildContext ctx, double x0, double xEdge, double zExit, double xTip, double thickness, double width,
-        double bendRadius, double footLength)
+        double bendRadius, double footLength, double? shoulderWidth = null, double? bendDegrees = null)
     {
         double c = thickness, drop = zExit - (c / 2);
         if (!(drop > 0))
@@ -189,13 +189,25 @@ internal static class Shapes
         double gauge = Math.Min(GaugePlane, drop / 2), minRadius = Math.Min(0.55 * c, 0.45 * drop);
 
         // Candidate bends, gentlest first: 80° at the requested radius, then 90° tightening in steps.
+        // A given angle is kept, its bends only tightening.
         var candidates = new List<(double Degrees, double Radius)>();
-        double r80 = Math.Min(bendRadius, 0.45 * drop / (1 - Math.Cos(80 * Math.PI / 180)));
-        double r90 = Math.Min(bendRadius, 0.45 * drop);
-        candidates.Add((80, Math.Max(r80, minRadius)));
-        for (int i = 0; i <= 8; i++)
+        if (bendDegrees is double given)
         {
-            candidates.Add((90, Math.Max(r90 - ((r90 - minRadius) * i / 8), minRadius)));
+            double rGiven = Math.Min(bendRadius, 0.45 * drop / (1 - Math.Cos(given * Math.PI / 180)));
+            for (int i = 0; i <= 8; i++)
+            {
+                candidates.Add((given, Math.Max(rGiven - ((rGiven - minRadius) * i / 8), minRadius)));
+            }
+        }
+        else
+        {
+            double r80 = Math.Min(bendRadius, 0.45 * drop / (1 - Math.Cos(80 * Math.PI / 180)));
+            double r90 = Math.Min(bendRadius, 0.45 * drop);
+            candidates.Add((80, Math.Max(r80, minRadius)));
+            for (int i = 0; i <= 8; i++)
+            {
+                candidates.Add((90, Math.Max(r90 - ((r90 - minRadius) * i / 8), minRadius)));
+            }
         }
 
         double t = 0, r = 0, slope = 0, run = 0, foot = 0;
@@ -228,7 +240,7 @@ internal static class Shapes
         {
             if (room - run < 0.5 * foot)
             {
-                throw new ArgumentException($"The lead does not fit: from the body's side at x = {xEdge:0.###} to the tip at {xTip:0.###} there is no room for the bend ({run:0.###}) and the foot ({foot:0.###}).");
+                throw new ArgumentException($"The lead does not fit: from the body's side at x = {xEdge:0.###} to the tip at {xTip:0.###} there is no room for the bend ({run:0.###}) and the foot ({foot:0.###}){(bendDegrees is double g ? $"; at {g}° the drop runs out {run:0.###}: steepen the lead angle, lower the exit height or widen E" : "")}.");
             }
 
             ctx.Warn($"The gull-wing foot is shortened from {foot:0.###} to {room - run:0.###} to fit between the body and the lead tip.");
@@ -243,6 +255,19 @@ internal static class Shapes
         if (slope > 1e-6)
         {
             path = path.Line(slope);
+        }
+
+        if (shoulderWidth is double wide && wide > width)
+        {
+            // Wide from the body through the upper bend and down the drop, narrow round the lower
+            // bend and along the foot: two sweeps meeting where the lower bend starts, at
+            // (x0 + shoulder + r sin t, zExit − r (1 − cos t)) plus the straight along (cos t, −sin t).
+            var down = new Vec2(Math.Cos(t), -Math.Sin(t));
+            double straight = slope > 1e-6 ? slope : 0;
+            var at = new Vec2(x0 + shoulder + (r * Math.Sin(t)) + (straight * down.X), zExit - (r * (1 - Math.Cos(t))) + (straight * down.Y));
+            Solid upper = Feature.Sweep(Profile.Rect(c, wide), path, "shoulder");
+            Solid lower = Feature.Sweep(Profile.Rect(c, width), PlanarPath.Begin(Workplane.XZ, at, down).Arc(r, Angle.Deg(turn)).Line(foot), "lead");
+            return upper.Union(lower);
         }
 
         return Feature.Sweep(Profile.Rect(c, width), path.Arc(r, Angle.Deg(turn)).Line(foot), "lead");
