@@ -71,8 +71,14 @@ public abstract record DualRowPackage : PackageTemplate
     /// <summary>How the leads are formed.</summary>
     public LeadForm Form { get; init; } = LeadForm.GullWing;
 
-    /// <summary>The draft of the body's sides, degrees, both ways from the parting line (default per family).</summary>
+    /// <summary>
+    /// The draft of the body's sides, degrees, both ways from the parting line (default per
+    /// family); with <see cref="DraftBelow"/>, above it only.
+    /// </summary>
     public Dim? Draft { get; init; }
+
+    /// <summary>The draft of the body's sides below the parting line, degrees, where it differs from above it (default <see cref="Draft"/>).</summary>
+    public Dim? DraftBelow { get; init; }
 
     /// <summary>The height of the parting line, where gull-wing leads leave the body (their centre line).</summary>
     public Dim? ExitHeight { get; init; }
@@ -229,8 +235,14 @@ public abstract record DualRowPackage : PackageTemplate
         // parting line. It must stay above it at the top and the bottom, as the outline cannot
         // turn sharp part way up. The default top and bottom rounds then stay under a third of
         // the corners' radius there, the most a round can run on round a corner.
-        double tan = Math.Tan(draft * Math.PI / 180);
-        double insetTop = Math.Max(0, a - exit) * tan, insetBottom = Math.Max(0, exit - a1) * tan;
+        double draftBelow = DraftBelow is Dim below ? ctx.Use("draft below", below, DimensionUnit.Degree) : draft;
+        if (!(draftBelow >= 0) || !(draftBelow < 45))
+        {
+            throw new ArgumentException($"{Family}: the draft below the parting line ({draftBelow}°) must be from 0 to under 45°.");
+        }
+
+        double tan = Math.Tan(draft * Math.PI / 180), tanBelow = Math.Tan(draftBelow * Math.PI / 180);
+        double insetTop = Math.Max(0, a - exit) * tan, insetBottom = Math.Max(0, exit - a1) * tanBelow;
         double cornerGiven = CornerRadius?.At(ctx.Options.Variant) ?? 0;
         double topDefault = Math.Min(0.1, roundLimit), bottomDefault = flat ? 0 : topDefault / 2;
         if (cornerGiven > 0)
@@ -239,7 +251,7 @@ public abstract record DualRowPackage : PackageTemplate
             if (!(cornerGiven > least + 1e-3))
             {
                 throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-                    $"{Family}: the corner radius ({cornerGiven}) must be more than {least:0.###}, which the {draft}° draft takes the sides in at the {(insetTop >= insetBottom ? "top" : "bottom")}; or 0 for square corners."));
+                    $"{Family}: the corner radius ({cornerGiven}) must be more than {least:0.###}, which the {(insetTop >= insetBottom ? draft : draftBelow)}° draft takes the sides in at the {(insetTop >= insetBottom ? "top" : "bottom")}; or 0 for square corners."));
             }
 
             // A round under 0.01 would not show: the edges are left square.
@@ -289,7 +301,7 @@ public abstract record DualRowPackage : PackageTemplate
             throw new ArgumentException($"{Family}: a notch depth is given, but no NotchDiameter.");
         }
 
-        Solid body = Shapes.Moulded(ctx, outline, a1, a, exit, draft, topRound, bottomRound, beforeRound: cutNotch);
+        Solid body = Shapes.Moulded(ctx, outline, a1, a, exit, draft, topRound, bottomRound, beforeRound: cutNotch, draftBelowDegrees: DraftBelow is null ? null : draftBelow);
 
         // Each lead's pin number, and the lead (its index) each number names.
         int[] numbers = LeadNumbers(places.Count);

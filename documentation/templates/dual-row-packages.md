@@ -49,7 +49,8 @@ height.
 | `NumberByPlace` | | Leads keep their places' numbers when places are omitted (not with `Leads`) | `false`: numbered in order |
 | `Leads` | | Every lead placed explicitly (see below) | None |
 | `Form` | | `LeadForm.GullWing` or `Flat`. J-bend leads are not supported here. | Per template |
-| `Draft` | | Draft of the body's sides, degrees, both ways from the parting line | Per template |
+| `Draft` | | Draft of the body's sides, degrees, both ways from the parting line; with `DraftBelow`, above it | Per template |
+| `DraftBelow` | | Draft of the body's sides below the parting line, degrees, where it differs from above | `Draft` |
 | `ExitHeight` | | Height of the parting line, where gull-wing leads leave the body (their centre line). Ignored for flat leads. | A1 + 0.4 (A − A1) |
 | `TopRound` | | Radius rounding the body's top perimeter | min(0.1, 0.05 × min(E1, D, 2 (A − A1))); with rounded corners, at most a third of their radius at the top, and 0 if that is under 0.01 |
 | `BottomRound` | | Radius rounding the body's bottom perimeter | Gull-wing half the top round; flat 0 |
@@ -86,6 +87,14 @@ left in E − E1 becomes a level shoulder before the first bend.
 The bends are 80° where there is room. On small packages they steepen to 90° and tighten.
 Then the clearance narrows, to no less than a quarter of the lead thickness. Only after that is
 the foot shortened, and the report warns when that happens.
+
+### Different drafts above and below the leads
+
+Some mouldings are drafted steeply above the parting line and almost straight below it, as on
+Coto's relays (10° above, 2° below). `DraftBelow` gives the draft below the parting line, and
+`Draft` is then the draft above it. The body is two drafted blocks that meet at the parting
+line, where both have the outline E1 × D. A corner radius must then be more than each draft
+takes the sides in, at the top and the bottom.
 
 ## Placing the leads
 

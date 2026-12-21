@@ -560,4 +560,23 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => (notched with { Pin1 = Pin1Mark.Dot, Pin1At = new Vec2(0, 4.4) }).Build());
         Assert.Equal(plain.Build().ToStep().ToText(), (plain with { NotchDiameter = null }).Build().ToStep().ToText());
     }
+
+    [Fact]
+    public void The_body_can_be_drafted_differently_below_the_parting_line()
+    {
+        // Coto-style: 10° above the leads, 2° below. Below the parting line the body is a frustum
+        // from E1 × D at the parting line, h = 0.725 down to the standoff:
+        // V = E1·D·h − (E1 + D)·h²·tanθ + (4/3)·h³·tan²θ, so 2° keeps more of it than 10°.
+        Soic p = Soic.Narrow(8) with { A = 2.5, ExitHeight = 0.9, Draft = 10, DraftBelow = 2, TopRound = 0, BottomRound = 0, Pin1 = Pin1Mark.None };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        Checks.AssertFillsEnvelope(m);
+        static double Frustum(double tanT) { const double w = 3.9, l = 4.9, h = 0.9 - 0.175; return (w * l * h) - ((w + l) * h * h * tanT) + (4.0 / 3 * h * h * h * tanT * tanT); }
+        double expected = Frustum(Math.Tan(2 * Math.PI / 180)) - Frustum(Math.Tan(10 * Math.PI / 180));
+        double actual = m.Body("body").MassProperties.Volume - (p with { DraftBelow = null }).Build().Body("body").MassProperties.Volume;
+        Assert.InRange(actual, 0.98 * expected, 1.02 * expected);
+
+        // The same draft both ways builds the one block as before; a draft of 45° or more is rejected.
+        Assert.Equal((p with { DraftBelow = null }).Build().ToStep().ToText(), (p with { DraftBelow = 10 }).Build().ToStep().ToText());
+        Assert.Throws<ArgumentException>(() => (p with { DraftBelow = 50 }).Build());
+    }
 }

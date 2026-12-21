@@ -113,9 +113,11 @@ internal static class Shapes
     /// from <paramref name="bottom"/> to <paramref name="top"/>; its top and bottom perimeters
     /// rounded as cosmetic features. <paramref name="beforeRound"/>, if given, shapes the body
     /// before it is rounded, such as cutting a pin-1 notch whose edges are then rounded with the top.
+    /// <paramref name="draftBelowDegrees"/>, if given, drafts the sides below the parting line by
+    /// it, and <paramref name="draftDegrees"/> then those above.
     /// </summary>
     public static Solid Moulded(BuildContext ctx, Profile outline, double bottom, double top, double parting, double draftDegrees,
-        double topRound, double bottomRound, string name = "body", Func<Solid, Solid>? beforeRound = null)
+        double topRound, double bottomRound, string name = "body", Func<Solid, Solid>? beforeRound = null, double? draftBelowDegrees = null)
     {
         if (!(top > bottom))
         {
@@ -123,8 +125,23 @@ internal static class Shapes
         }
 
         parting = Math.Clamp(parting, bottom, top);
-        Solid s = Feature.Extrude(outline, Workplane.XY.Offset(bottom), top - bottom,
-            new ExtrudeOptions(Draft: Angle.Deg(draftDegrees), NeutralOffset: parting - bottom, Name: name));
+        Solid s;
+        if (draftBelowDegrees is double below && below != draftDegrees && parting > bottom && parting < top)
+        {
+            // Drafted differently above and below the parting line: two blocks that share the
+            // parting line's outline, each drafted away from it.
+            Solid lower = Feature.Extrude(outline, Workplane.XY.Offset(bottom), parting - bottom,
+                new ExtrudeOptions(Draft: Angle.Deg(below), NeutralOffset: parting - bottom, Name: name));
+            Solid upper = Feature.Extrude(outline, Workplane.XY.Offset(parting), top - parting,
+                new ExtrudeOptions(Draft: Angle.Deg(draftDegrees), NeutralOffset: 0, Name: name));
+            s = lower.Union(upper);
+        }
+        else
+        {
+            s = Feature.Extrude(outline, Workplane.XY.Offset(bottom), top - bottom,
+                new ExtrudeOptions(Draft: Angle.Deg(draftDegrees), NeutralOffset: parting - bottom, Name: name));
+        }
+
         s = beforeRound is null ? s : beforeRound(s);
         s = Round(ctx, s, Edges.Of(Faces.Of(name).Role(FaceRole.EndCap)), topRound, "top round");
         return Round(ctx, s, Edges.Of(Faces.Of(name).Role(FaceRole.StartCap)), bottomRound, "bottom round");
