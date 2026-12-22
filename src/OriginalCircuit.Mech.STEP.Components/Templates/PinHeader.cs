@@ -147,6 +147,13 @@ public sealed record PinHeader : PackageTemplate
     /// <summary>Surface mount: each foot's length from the post's centre to its tip (default 1.0 past the insulator).</summary>
     public Dim? FootLength { get; init; }
 
+    /// <summary>
+    /// Surface mount: the radius, at the lead's centre line, where each post or right-angle leg
+    /// turns into its foot (default none: a sharp corner). A vertical header's insulator then
+    /// stands above the bends by default.
+    /// </summary>
+    public Dim? FootBendRadius { get; init; }
+
     /// <summary>The depth of the breakaway notches between columns (default 0.25; 0 for none).</summary>
     public Dim? NotchDepth { get; init; }
 
@@ -249,7 +256,16 @@ public sealed record PinHeader : PackageTemplate
         double width = ctx.Use("body width", BodyWidth, ChipLed.Round2(rows * rowPitch), "one row pitch per row");
         double height = ctx.Use("body height", BodyHeight, 2.54, "typical insulator");
         bool onFeet = anySmt && !angled;
-        double standoff = ctx.Use("body standoff", BodyStandoff, onFeet ? s : 0, onFeet ? "on the feet" : "on the board");
+        if (FootBendRadius is not null && !anySmt)
+        {
+            throw new ArgumentException($"{kind}: only surface-mount feet have a bend radius.");
+        }
+
+        // With a bend into the foot, the lead's centre line comes down to s / 2 + the radius
+        // before turning; a sharp foot is a box the post stands on.
+        double footBend = FootBendRadius is Dim fb ? ctx.Positive("foot bend radius", fb) : 0;
+        double legEnd = footBend > 0 ? (s / 2) + footBend : s;
+        double standoff = ctx.Use("body standoff", BodyStandoff, onFeet ? legEnd : 0, onFeet ? (footBend > 0 ? "above the feet's bends" : "on the feet") : "on the board");
         double mating = ctx.Use("mating length", MatingLength, 6.0, "typical mating post");
         double notch = ctx.Use("notch depth", NotchDepth, 0.25, "typical breakaway notch");
         if (!(s > 0) || !(s < pitch) || (rows > 1 && !(s < rowPitch)) || chamfer < 0 || !(chamfer < s / 2))
@@ -296,8 +312,8 @@ public sealed record PinHeader : PackageTemplate
 
             // A surface-mount row's leg comes down onto its foot: the bend must leave room above it.
             double low = Enumerable.Range(0, rows).Where(r => smtRow[r]).Select(r => standoff + (width / 2) - ((((rows - 1) / 2.0) - r) * rowPitch)).DefaultIfEmpty(double.PositiveInfinity).Min();
-            bend = low - s < s
-                ? ctx.Use("bend radius", BendRadius, low - s, "turning down onto the feet")
+            bend = low - legEnd < s
+                ? ctx.Use("bend radius", BendRadius, low - legEnd, "turning down onto the feet")
                 : ctx.Use("bend radius", BendRadius, s, "the post's side");
             if (!(bend > s / 2) || !(bend <= offset - (s / 2) + 1e-9) || (rows > 1 && !(bend < rowPitch - (s / 2))))
             {
@@ -318,6 +334,11 @@ public sealed record PinHeader : PackageTemplate
             if (!(foot > s / 2) || (!angled && !(foot > edge)))
             {
                 throw new ArgumentException($"{kind}: the feet ({foot} from the posts' centres) must run out past the posts{(angled ? "" : $" and the insulator ({edge:0.###})")}.");
+            }
+
+            if (footBend > 0 && (!(footBend > s / 2) || !(footBend < foot) || (!angled && standoff < legEnd - 1e-9)))
+            {
+                throw new ArgumentException($"{kind}: the feet's bends ({footBend}) must be wider than half the post ({s / 2}), turn before the feet's ends ({foot}){(angled ? "" : $", and stay under the insulator (raise it to {legEnd:0.###})")}.");
             }
 
             if (!angled && standoff < s - 1e-9)
@@ -392,6 +413,17 @@ public sealed record PinHeader : PackageTemplate
 
         var tip = EdgeTreatment.Chamfer(chamfer);
         Solid body;
+        // A swept pin with its mating tip chamfered, and its tail's end too where it has one.
+        Solid TipChamfered(Solid pin, bool tailEnd) => chamfer <= 0 ? pin : tailEnd
+            ? ctx.Cosmetic("tip chamfer", pin,
+                x => x.Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.StartCap)), chamfer, "tip chamfer")
+                      .Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.EndCap)), chamfer, "tip chamfer"))
+            : ctx.Cosmetic("tip chamfer", pin, x => x.Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.StartCap)), chamfer, "tip chamfer"));
+
+        // With bent feet, row r's whole pin swept from its tip round into a foot along dir.
+        Func<int, int, Solid>? bentLead = null;
+        Angle Turn(int dir) => Angle.Deg(dir > 0 ? 90 : -90);
+
         // Each row's pin without its foot: built at the origin, a right-angle one at its row.
         var rowPins = new Solid[rows];
         double yBack = 0, yFront = 0, top;
@@ -412,6 +444,10 @@ public sealed record PinHeader : PackageTemplate
                 rowPins[r] = Feature.Extrude(Profile.Rect(s, s), Workplane.XY.Offset(s), top + mating - s,
                     new ExtrudeOptions(EndEdges: chamfer > 0 ? tip : null, Name: "pin"));
             }
+
+            double tipZ = top + mating;
+            bentLead = (r, dir) => TipChamfered(Feature.Sweep(Profile.Rect(s, s),
+                PlanarPath.Begin(Workplane.YZ, new Vec2(0, tipZ), new Vec2(0, -1)).Line(tipZ - legEnd).Arc(footBend, Turn(dir)).Line(foot - footBend), "pin"), false);
         }
         else
         {
@@ -424,34 +460,27 @@ public sealed record PinHeader : PackageTemplate
             body = Feature.Extrude(Insulator(vCentre, Height), Workplane.XZ.Offset(-yFront), height, new ExtrudeOptions(Name: "body"));
             for (int r = 0; r < rows; r++)
             {
-                // From the mating tip back level, round the bend and down into the tail, or down
-                // to a foot on the board; built at x = 0.
-                double h = Height(r), yt = Y(r), down = smtRow[r] ? h - bend - s : h - bend + tail;
-                if (smtRow[r] && down < -1e-9)
+                double h = Height(r);
+                if (smtRow[r] && h - bend - legEnd < -1e-9)
                 {
-                    throw new ArgumentException($"{kind}: row {r + 1}'s bend ({bend}) must turn down above its foot ({h:0.###} up, the foot {s} thick): raise the body or tighten the bend.");
+                    throw new ArgumentException($"{kind}: row {r + 1}'s bend ({bend}) must turn down above its foot ({h:0.###} up, the foot {s} thick{(footBend > 0 ? $", bent {footBend}" : "")}): raise the body or tighten the bends.");
                 }
 
-                PlanarPath path = PlanarPath.Begin(Workplane.YZ, new Vec2(yFront + mating, h), new Vec2(-1, 0))
-                    .Line(yFront + mating - (yt + bend)).Arc(bend, Angle.Deg(90));
-                if (down > 1e-9)
-                {
-                    path = path.Line(down);
-                }
-
-                Solid pin = Feature.Sweep(Profile.Rect(s, s), path, "pin");
-                if (chamfer > 0)
-                {
-                    pin = smtRow[r]
-                        ? ctx.Cosmetic("tip chamfer", pin, x => x.Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.StartCap)), chamfer, "tip chamfer"))
-                        : ctx.Cosmetic("tip chamfer", pin,
-                            x => x.Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.StartCap)), chamfer, "tip chamfer")
-                                  .Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.EndCap)), chamfer, "tip chamfer"));
-                }
-
-                rowPins[r] = pin;
+                rowPins[r] = TipChamfered(Feature.Sweep(Profile.Rect(s, s), RaPath(r), "pin"), !smtRow[r]);
                 top = Math.Max(top, h + (s / 2));
             }
+
+            // From the mating tip back level, round the bend and down into the tail, or down to
+            // the foot (or its bend) on the board; built at x = 0.
+            PlanarPath RaPath(int r)
+            {
+                double h = Height(r), yt = Y(r), down = smtRow[r] ? h - bend - legEnd : h - bend + tail;
+                PlanarPath path = PlanarPath.Begin(Workplane.YZ, new Vec2(yFront + mating, h), new Vec2(-1, 0))
+                    .Line(yFront + mating - (yt + bend)).Arc(bend, Angle.Deg(90));
+                return down > 1e-9 ? path.Line(down) : path;
+            }
+
+            bentLead = (r, dir) => TipChamfered(Feature.Sweep(Profile.Rect(s, s), RaPath(r).Arc(footBend, Turn(dir)).Line(foot - footBend), "pin"), false);
         }
 
         // The locating pegs: cylinders down from the insulator's underside, within its outline and
@@ -596,7 +625,7 @@ public sealed record PinHeader : PackageTemplate
         {
             if (!leads.TryGetValue((r, dir), out Solid? lead))
             {
-                lead = Finish(smtRow[r] ? rowPins[r].Union(Foot(angled ? Y(r) : 0, dir)) : rowPins[r]);
+                lead = Finish(!smtRow[r] ? rowPins[r] : footBend > 0 ? bentLead!(r, dir) : rowPins[r].Union(Foot(angled ? Y(r) : 0, dir)));
                 leads[(r, dir)] = lead;
             }
 

@@ -1061,6 +1061,17 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel PinHeaderBentFeet()
+    {
+        // example: PinHeaderBentFeet
+        // A 1 × 6 surface-mount header whose posts turn into their feet round a 0.6 radius, the
+        // insulator standing above the bends.
+        var header = new PinHeader { Mount = HeaderMount.SurfaceMount, PinsPerRow = 6, FootBendRadius = 0.6 };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PinHeaderMixed()
     {
         // example: PinHeaderMixed

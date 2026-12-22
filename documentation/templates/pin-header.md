@@ -141,6 +141,21 @@ var header = new PinHeader
 ComponentModel model = header.Build();
 ```
 
+By default each post or leg meets its foot at a sharp corner. `FootBendRadius` turns it round
+a radius instead, measured at the lead's centre line. The foot's flat underside, from the end
+of the bend to its tip, is the contact. A vertical header's insulator then stands above the
+bends by default, at half the post plus the radius.
+
+![A 1 × 6 surface-mount header, its posts bent round into their feet](images/pin-header-bent-feet.png)
+
+<!-- example: PinHeaderBentFeet -->
+```csharp
+// A 1 × 6 surface-mount header whose posts turn into their feet round a 0.6 radius, the
+// insulator standing above the bends.
+var header = new PinHeader { Mount = HeaderMount.SurfaceMount, PinsPerRow = 6, FootBendRadius = 0.6 };
+ComponentModel model = header.Build();
+```
+
 ### Mixed mounts
 
 `RowMounts` gives each row's mount, first row first, in place of `Mount`. Surface-mount rows
@@ -255,6 +270,7 @@ The defaults are the common 2.54 mm header, as on Würth's WR-PHD drawings.
 | `Mount` | | `HeaderMount.ThroughHole` or `SurfaceMount` | `ThroughHole` |
 | `Style` | | `HeaderStyle.Vertical` or `RightAngle` | `Vertical` |
 | `RowMounts` | | Each row's mount, first row first, in place of `Mount` | Every row `Mount` |
+| `FootBendRadius` | | Surface mount: the radius at the lead's centre line where each post or leg turns into its foot | None: a sharp corner |
 | `FootDirections` | | Each row's foot direction, first row first: `HeaderFootDirection.PositiveY`, `NegativeY` or `Alternating` | One vertical row alternates, one right-angle row runs to −Y; of several, the first to +Y and the last to −Y |
 | `Rows` | | The number of rows (surface mount: 1 or 2) | 1 |
 | `PinsPerRow` | | The number of pins in each row | Required |
@@ -265,7 +281,7 @@ The defaults are the common 2.54 mm header, as on Würth's WR-PHD drawings.
 | `BodyLength` | L | The insulator's length along the rows | `PinsPerRow` × `Pitch` |
 | `BodyWidth` | | The insulator's width across the rows; a right-angle header's height | `Rows` × `RowPitch` |
 | `BodyHeight` | | The insulator's thickness along the posts; a right-angle header's depth | 2.54 |
-| `BodyStandoff` | | The insulator's underside above the board | 0; vertical with surface-mount rows, the feet's thickness |
+| `BodyStandoff` | | The insulator's underside above the board | 0; vertical with surface-mount rows, the feet's thickness, or above their bends |
 | `MatingLength` | | The posts past the insulator: above its top, or out of a right-angle header's front | 6.0 |
 | `TailLength` | | Through-hole: the tails below the board | 3.0 |
 | `TailOffset` | | Right angle: from the first row's tails or legs to the insulator's rear | 1.5 |
@@ -340,7 +356,9 @@ ComponentModel model = header.Build();
   the feet's top, or feet that do not run out past it. Right angle: a bend that does not turn
   down above its foot, or feet running toward an insulator on the board into it. A
   `FootDirections` entry missing or extra for a row, or given on a through-hole header. Feet that
-  meet the next row's feet, posts or legs on the board.
+  meet the next row's feet, posts or legs on the board. A `FootBendRadius` with no
+  surface-mount row, no wider than half the post, as long as the foot, or (vertical) reaching up
+  past the insulator's underside.
 - A peg not wholly under the insulator, running into a post, leg or foot in plan, or chamfered
   as far as its radius or length.
 - A pick-and-place cap on a right-angle header, without its length, width or height, with its

@@ -287,4 +287,36 @@ public sealed class PinHeaderTests
         Assert.Throws<ArgumentException>(() => (plain with { Pegs = [new HeaderPeg(-5.0, 0, 1.6, 1.5)] }).Build());
         Assert.Throws<ArgumentException>(() => (plain with { Pegs = [new HeaderPeg(-4.0, 0, 1.0, 1.5, 0.5)] }).Build());
     }
+
+    [Fact]
+    public void A_surface_mount_post_can_bend_round_into_its_foot()
+    {
+        // The post's centre line comes down to 0.32 + 0.6 and turns; the insulator stands at 0.92.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderBentFeet());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(0.92, m.Body("body").Bounds.Min.Z, 9);
+        Assert.Equal(0, m.Body("pin1").Bounds.Min.Z, 9);
+        Assert.Contains(m.Body("pin1").Faces, f => f.Surface is not PlaneGeom);
+
+        // The contact is the foot's flat underside, from the end of the bend to its tip.
+        Assert.Equal(0.6, m.Pin("1").ContactBounds.Min.Y, 9);
+        Assert.Equal(2.27, m.Pin("1").ContactBounds.Max.Y, 9);
+        Assert.Equal(-2.27, m.Pin("2").ContactBounds.Min.Y, 9);
+
+        // A right-angle leg bends into its foot the same way.
+        m = Checks.AssertClean(new PinHeader
+        {
+            Mount = HeaderMount.SurfaceMount, Style = HeaderStyle.RightAngle, Rows = 2, PinsPerRow = 4, FootBendRadius = 0.4, FootLength = 1.2,
+            FootDirections = [HeaderFootDirection.NegativeY, HeaderFootDirection.NegativeY],
+        }.Build(), export: false);
+        Assert.Equal(1.27 - 1.2, m.Pin("1").ContactBounds.Min.Y, 9);
+        Assert.Equal(1.27 - 0.4, m.Pin("1").ContactBounds.Max.Y, 9);
+
+        // Bends no wider than half the post, past the foot's end, into the insulator, or on tails.
+        var p = new PinHeader { Mount = HeaderMount.SurfaceMount, PinsPerRow = 6 };
+        Assert.Throws<ArgumentException>(() => (p with { FootBendRadius = 0.3 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FootBendRadius = 2.5 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FootBendRadius = 0.6, BodyStandoff = 0.64 }).Build());
+        Assert.Throws<ArgumentException>(() => new PinHeader { PinsPerRow = 6, FootBendRadius = 0.6 }.Build());
+    }
 }
