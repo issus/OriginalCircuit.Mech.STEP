@@ -659,4 +659,26 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => (p with { JSpan = 8.2 }).Build());
         Assert.Throws<ArgumentException>(() => (Soic.Narrow(8) with { JSpan = 4.0 }).Build());
     }
+
+    [Fact]
+    public void A_ceramic_flatpack_has_straight_leads_in_the_air()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.TiCfpW14());
+        Checks.AssertFillsEnvelope(m);
+
+        // The leads level at the exit height (0.90), reaching E / 2 = 10.8875, off the board.
+        Box3 lead = m.Body("pin1").Bounds;
+        Assert.Equal(0.90 - 0.075, lead.Min.Z, 6);
+        Assert.Equal(0.90 + 0.075, lead.Max.Z, 6);
+        Assert.Equal(-10.8875, lead.Min.X, 6);
+        Assert.Equal(14, m.Terminals.Count);
+
+        // Formed down to the board, they are ordinary gull-wing leads.
+        ComponentModel formed = Checks.AssertClean(DocumentationSnippets.FormedCfpW14());
+        Assert.Equal(0, formed.Body("pin1").Bounds.Min.Z, 6);
+
+        // Straight leads outside the body's side, or given a shoulder: rejected.
+        Assert.Throws<ArgumentException>(() => (Cfp.W14() with { ExitHeight = 0.05 }).Build());
+        Assert.Throws<ArgumentException>(() => (Cfp.W14() with { ShoulderWidth = 0.6 }).Build());
+    }
 }

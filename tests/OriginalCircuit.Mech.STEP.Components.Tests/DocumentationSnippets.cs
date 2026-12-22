@@ -518,6 +518,27 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel TiCfpW14()
+    {
+        // example: TiCfpW14
+        // TI's 14-lead ceramic flatpack "W" (4040180) as supplied: the leads straight out of the
+        // sides in the air, 1.27 apart, the pin-1 end marked by a notch in the cap.
+        Cfp cfp = Cfp.W14();
+        ComponentModel model = cfp.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel FormedCfpW14()
+    {
+        // example: FormedCfpW14
+        // The same flatpack with its leads formed down to the board: a 10.0 span and 0.8 feet.
+        Cfp cfp = Cfp.W14() with { Form = LeadForm.GullWing, E = 10.0, L = 0.8 };
+        ComponentModel model = cfp.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5

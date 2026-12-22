@@ -9,6 +9,7 @@ moulded body:
 | `Sop` | [SOP family](sop.md) | Gull-wing (TSSOP, MSOP, SSOP, TSOP) |
 | `Sot23` | [SOT-23](sot23.md) | Gull-wing |
 | `Soj` | [SOJ, below](#soj-j-lead-packages) | J-bend, 1.27 pitch |
+| `Cfp` | [Ceramic flatpacks, below](#ceramic-flatpacks-straight-leads) | Straight, in the air (or formed gull-wing) |
 | `SotFlatLead` | [Flat-lead SOT](sot-flat-lead.md) | Flat |
 | `Sot143` | [SOT-143](sot143.md) | Gull-wing, wide pin 1 |
 | `Sot223` | [SOT-223](sot223.md) | Gull-wing, with a tab lead |
@@ -49,7 +50,7 @@ height.
 | `PinWidths` | | Lead widths that differ from `LeadWidth`, by pin number | None |
 | `NumberByPlace` | | Leads keep their places' numbers when places are omitted (not with `Leads`) | `false`: numbered in order |
 | `Leads` | | Every lead placed explicitly (see below) | None |
-| `Form` | | `LeadForm.GullWing`, `Flat` or `JBend` (SOJ, see below) | Per template |
+| `Form` | | `LeadForm.GullWing`, `Flat`, `JBend` (SOJ) or `Straight` (flatpacks), see below | Per template |
 | `Draft` | | Draft of the body's sides, degrees, both ways from the parting line; with `DraftBelow`, above it | Per template |
 | `DraftBelow` | | Draft of the body's sides below the parting line, degrees, where it differs from above | `Draft` |
 | `ExitHeight` | | Height of the parting line, where gull-wing leads leave the body (their centre line). Ignored for flat leads. | A1 + 0.4 (A − A1) |
@@ -175,6 +176,37 @@ Soj soj = Soj.Standard(28) with
     LeadThickness = Dim.Range(0.18, 0.25),
 };
 ComponentModel model = soj.Build();
+```
+
+## Ceramic flatpacks: straight leads
+
+`Cfp` is a ceramic flatpack as supplied. Its leads run straight and level out of the sides at
+`ExitHeight`, in the air, to the tips at E/2, and the body sits on the seating plane. This is the
+`LeadForm.Straight` form, which any dual-row template can take. L and `ShoulderWidth` are not
+used. The terminals are not seated; each one's contact is its lead's underside, at the lead's
+own height. The body is pressed square, with no draft and unrounded edges by default.
+
+`Cfp.W14()` is TI's 14-lead "W" (4040180, MIL-STD-1835 GDFP1-F14). The pin-1 end is marked by a
+half-round notch in the cap.
+
+![TI's CFP-14 W with straight leads, from six views](images/cfp14-straight.png)
+
+<!-- example: TiCfpW14 -->
+```csharp
+// TI's 14-lead ceramic flatpack "W" (4040180) as supplied: the leads straight out of the
+// sides in the air, 1.27 apart, the pin-1 end marked by a notch in the cap.
+Cfp cfp = Cfp.W14();
+ComponentModel model = cfp.Build();
+```
+
+The user forms the leads down to the board before soldering. For the part as mounted, set
+`Form = LeadForm.GullWing` with the formed span as E and the foot as L:
+
+<!-- example: FormedCfpW14 -->
+```csharp
+// The same flatpack with its leads formed down to the board: a 10.0 span and 0.8 feet.
+Cfp cfp = Cfp.W14() with { Form = LeadForm.GullWing, E = 10.0, L = 0.8 };
+ComponentModel model = cfp.Build();
 ```
 
 ## Placing the leads
@@ -379,6 +411,8 @@ min(0.1, 0.05 × E1)), and moved in by any `Pin1Bevel`. It is printed in the pal
   with a `SlotLength`, slots that end beyond the leads' inner ends or a comb running past them;
   without one, no `Length`; or running into the exposed pad.
 - E not larger than E1.
+- Straight leads that leave the body's side above its top or below its underside, or with a
+  `ShoulderWidth`.
 - J-bend leads on the top or bottom side; a J curl reaching within 0.05 of the body's underside;
   inner legs (`JSpan`) that leave the curl less than the lead thickness; or a bend that cannot
   start outside the body. `JSpan` on other leads.

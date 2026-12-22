@@ -176,7 +176,7 @@ Terminal pin1 = qfn.Pin("1");                 // contact polygons, area and cent
 | Power tab | `PowerTabPackage.Dpak(3/5)`, `PowerTabPackage.D2pak(3/5/7)` (cut lead, tab terminal) |
 | Metal can | `ToCan.To46/To18/To5/To39` (header with key tab, can on its rim, any number of leads on a circle) |
 | Through-hole DIP | `Dip.Standard(8/14/16/18/20)` (300 mil), `Dip.Wide(24/28/40)` (600 mil): wide shoulders on narrow tails, pin-1 notch, omitted places keeping their numbers |
-| Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII`, `Soj.Standard/Wide` (J-lead) |
+| Small outline | `Soic.Narrow/Wide`, `Sop.Tssop/Msop/Ssop/TsopII`, `Soj.Standard/Wide` (J-lead), `Cfp.W14` (ceramic flatpack, straight or formed leads) |
 | Quad flat | `QuadFlatPack.Lqfp/Tqfp(pins, body, pitch)`, optional exposed pad and index chamfer |
 | No-lead | `FlatNoLead.Qfn(pins, body, pitch)`, `FlatNoLead.Dfn(pins, d, e, pitch)`; pull-back and rounded terminals; terminals and off-centre, multiple, joined or turned pads placed one by one |
 | Ceramic chip carrier | `Lccc.Standard(20/28/44/68/84)` (castellated terminals on four sides, gold lid, index chamfer) |

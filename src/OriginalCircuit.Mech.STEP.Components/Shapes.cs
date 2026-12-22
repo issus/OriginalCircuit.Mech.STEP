@@ -46,6 +46,12 @@ public enum LeadForm
 
     /// <summary>Leads leave the body's end, run down it and fold back under the body (SMA/SMB, moulded tantalum).</summary>
     JBend,
+
+    /// <summary>
+    /// Straight leads running level out of the body's side at the exit height, in the air, as an
+    /// unformed ceramic flatpack's are supplied (the user forms them to the board).
+    /// </summary>
+    Straight,
 }
 
 /// <summary>How the pin-1 position is marked on the top.</summary>

@@ -213,6 +213,9 @@ public abstract record DualRowPackage : PackageTemplate
 
     private protected virtual double DefaultDraft => 8;
 
+    /// <summary>True for pressed ceramic bodies, whose edges are left unrounded by default.</summary>
+    private protected virtual bool SharpEdges => false;
+
     /// <summary>The pin-1 mark used when <see cref="Pin1"/> is not given, for the leads as placed.</summary>
     private protected virtual Pin1Mark DefaultPin1(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) => Pin1Mark.None;
 
@@ -230,10 +233,10 @@ public abstract record DualRowPackage : PackageTemplate
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), e1 = ctx.Positive("E1", E1), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
-        bool flat = Form == LeadForm.Flat, jbend = Form == LeadForm.JBend;
-        double a1 = ctx.Use("A1", A1, flat ? 0 : jbend ? 0.8 : 0.1, flat ? "flat leads: the body sits on the seating plane" : jbend ? "typical SOJ standoff" : "typical standoff");
+        bool flat = Form == LeadForm.Flat, jbend = Form == LeadForm.JBend, straight = Form == LeadForm.Straight;
+        double a1 = ctx.Use("A1", A1, flat || straight ? 0 : jbend ? 0.8 : 0.1, flat || straight ? "the body sits on the seating plane" : jbend ? "typical SOJ standoff" : "typical standoff");
         double c = ctx.Positive("c", LeadThickness), b = ctx.Positive("b", LeadWidth);
-        double l = jbend ? 0 : ctx.Positive("L", L);
+        double l = jbend || straight ? 0 : ctx.Positive("L", L);
         if (JSpan is not null && !jbend)
         {
             throw new ArgumentException($"{Family}: JSpan applies to J-bend leads only.");
@@ -246,6 +249,10 @@ public abstract record DualRowPackage : PackageTemplate
         List<(PackageSide Side, double Offset, double Width)> places = Places(ctx, b);
         double draft = ctx.Use("draft", Draft, DefaultDraft, "typical mould draft", DimensionUnit.Degree);
         double exit = flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + (0.4 * (a - a1)), "parting line 40 % up the body");
+        if (straight && (!(exit - (c / 2) > a1) || !(exit + (c / 2) < a)))
+        {
+            throw new ArgumentException($"{Family}: straight leads (thickness {c}) must leave the body's side between its underside ({a1}) and top ({a}); exit height {exit}.");
+        }
         double roundLimit = 0.05 * Math.Min(Math.Min(e1, d), 2 * (a - a1));
 
         // Rounded corners are drafted with the sides: each level's outline is the parting line's
@@ -262,7 +269,7 @@ public abstract record DualRowPackage : PackageTemplate
         double tan = Math.Tan(draft * Math.PI / 180), tanBelow = Math.Tan(draftBelow * Math.PI / 180);
         double insetTop = Math.Max(0, a - exit) * tan, insetBottom = Math.Max(0, exit - a1) * tanBelow;
         double cornerGiven = CornerRadius?.At(ctx.Options.Variant) ?? 0;
-        double topDefault = Math.Min(0.1, roundLimit), bottomDefault = flat ? 0 : topDefault / 2;
+        double topDefault = SharpEdges ? 0 : Math.Min(0.1, roundLimit), bottomDefault = flat ? 0 : topDefault / 2;
         if (cornerGiven > 0)
         {
             double least = Math.Max(insetTop, insetBottom);
@@ -355,7 +362,7 @@ public abstract record DualRowPackage : PackageTemplate
         // shoulders must clear each other along each side.
         double? shoulderWidth = ShoulderWidth is Dim sw ? ctx.Positive("b1 (shoulder)", sw) : null;
         double? leadAngle = LeadAngle is Dim la ? ctx.Use("lead angle", la, DimensionUnit.Degree) : null;
-        if ((shoulderWidth is not null && flat) || (leadAngle is not null && Form != LeadForm.GullWing))
+        if ((shoulderWidth is not null && (flat || straight)) || (leadAngle is not null && Form != LeadForm.GullWing))
         {
             throw new ArgumentException($"{Family}: a shoulder width shapes gull-wing and J-bend leads, and a lead angle gull-wing leads, only.");
         }
@@ -404,6 +411,8 @@ public abstract record DualRowPackage : PackageTemplate
             {
                 lead = flat
                     ? Shapes.FlatLead(inner, tip, c, width)
+                    : straight
+                    ? Shapes.FlatLead((e1 / 2) - Math.Min(0.1, e1 / 10), tip, c, width).Translated(new Vec3(0, 0, exit - (c / 2)))
                     : jbend
                     ? Shapes.SojLead(Family, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width, jBend, jRadius, a1, shoulderWidth)
                     : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width,
@@ -770,7 +779,7 @@ public abstract record DualRowPackage : PackageTemplate
                 continue;
             }
 
-            terminals.Add(new TerminalSpec(pin, $"pin{pin}"));
+            terminals.Add(new TerminalSpec(pin, $"pin{pin}", Seated: !straight));
         }
 
         part = TopMetal.Add(part, topPads, ctx.Palette.Tin);
@@ -891,6 +900,44 @@ public sealed record Soj : DualRowPackage
             Pitch = 1.27, LeadWidth = Dim.Range(0.41, 0.51, 0.46), ShoulderWidth = Dim.Range(0.66, 0.81, 0.74), LeadThickness = Dim.Range(0.18, 0.25, 0.22),
         };
     }
+}
+
+/// <summary>
+/// Ceramic flatpacks (CFP; TI "W", MIL-STD-1835 GDFP): a ceramic body, pressed square, with flat
+/// leads running straight out of its sides in the air, as supplied. Set
+/// <see cref="DualRowPackage.Form"/> to <see cref="LeadForm.GullWing"/>, with the formed span as E
+/// and the foot as L, for the leads as the user forms them to the board.
+/// </summary>
+public sealed record Cfp : DualRowPackage
+{
+    /// <summary>Creates the template with straight leads.</summary>
+    public Cfp()
+    {
+        Form = LeadForm.Straight;
+    }
+
+    /// <inheritdoc/>
+    public override string Family => "CFP";
+
+    private protected override double DefaultDraft => 0;
+
+    private protected override bool SharpEdges => true;
+
+    private protected override Pin1Mark DefaultPin1(IReadOnlyList<(PackageSide Side, double Offset, double Width)> places) => Pin1Mark.None;
+
+    /// <summary>
+    /// TI's 14-lead "W" (R-GDFP-F14, 4040180, MIL-STD-1835 GDFP1-F14): body 5.97–6.60 wide and
+    /// 8.51–9.91 long, 1.14–2.03 high, the leads 0.38–0.48 wide and 0.10–0.20 thick at 1.27, running
+    /// 6.35–9.14 out of each side with their centre line 0.66–1.14 up; the index a half-round notch
+    /// in the cap at the pin-1 end.
+    /// </summary>
+    public static Cfp W14() => new()
+    {
+        PinsPerSide = 7,
+        D = Dim.Range(8.51, 9.91), E1 = Dim.Range(5.97, 6.60), E = Dim.Range(5.97 + 12.70, 6.60 + 18.28, 6.285 + 15.49), A = Dim.Range(1.14, 2.03),
+        ExitHeight = Dim.Range(0.66, 1.14), Pitch = 1.27, LeadWidth = Dim.Range(0.38, 0.48), LeadThickness = Dim.Range(0.10, 0.20),
+        NotchDiameter = 0.8,
+    };
 }
 
 /// <summary>SOIC (JEDEC MS-012/MS-013): gull-wing leads at 1.27 pitch, a pin-1 dimple.</summary>
