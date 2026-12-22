@@ -282,6 +282,25 @@ internal sealed record PackageBuild(Part Part, Envelope Envelope, IReadOnlyList<
             : t with { Contact = [.. t.Contact.Select(p => new Vec2((c * p.X) - (s * p.Y), (s * p.X) + (c * p.Y)))] })];
         return this with { Part = part, Envelope = new Envelope(bounds), Terminals = terminals };
     }
+
+    /// <summary>The build moved by <paramref name="offset"/> in plan: the bodies, the envelope and the given contacts.</summary>
+    public PackageBuild Moved(Vec2 offset)
+    {
+        if (offset.X == 0 && offset.Y == 0)
+        {
+            return this;
+        }
+
+        var shift = new Vec3(offset.X, offset.Y, 0);
+        var part = new Part(Part.Name);
+        foreach (PartBody body in Part.Bodies)
+        {
+            part = part.Add(body.Name, body.Solid.Translated(shift));
+        }
+
+        TerminalSpec[] terminals = [.. Terminals.Select(t => t.Contact is null ? t : t with { Contact = [.. t.Contact.Select(p => p + offset)] })];
+        return this with { Part = part, Envelope = new Envelope(new Box3(Envelope.Bounds.Min + shift, Envelope.Bounds.Max + shift)), Terminals = terminals };
+    }
 }
 
 /// <summary>
@@ -306,11 +325,19 @@ public abstract record PackageTemplate
     /// </summary>
     public int Rotation { get; init; }
 
+    /// <summary>
+    /// How far to move the part in plan (X, Y in mm, seen from above), after
+    /// <see cref="Rotation"/>: to put its origin where a footprint has it, such as a through-hole
+    /// part's body centre instead of its lead row. The envelope and terminals move with it.
+    /// Default (0, 0).
+    /// </summary>
+    public Vec2 Offset { get; init; }
+
     /// <summary>Builds the component.</summary>
     /// <exception cref="ArgumentException">Inconsistent or out-of-range dimensions, or a rotation that is not a multiple of 90°.</exception>
     /// <exception cref="EnvelopeViolationException">The part reaches outside its envelope (a template bug or contradictory dimensions).</exception>
     /// <exception cref="ModelingException">A shape the kernel cannot build from these dimensions.</exception>
-    public ComponentModel Build(ComponentBuildOptions? options = null) => ComponentBuilder.Assemble(Family, options, ctx => Construct(ctx).Turned(Rotation));
+    public ComponentModel Build(ComponentBuildOptions? options = null) => ComponentBuilder.Assemble(Family, options, ctx => Construct(ctx).Turned(Rotation).Moved(Offset));
 
     private protected abstract PackageBuild Construct(BuildContext ctx);
 }

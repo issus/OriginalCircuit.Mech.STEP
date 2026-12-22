@@ -41,6 +41,29 @@ public sealed class RotationTests
     }
 
     [Fact]
+    public void An_offset_moves_the_part_its_envelope_and_terminals_after_turning()
+    {
+        ComponentModel plain = Soic.Narrow(8).Build(), moved = (Soic.Narrow(8) with { Offset = new Vec2(1.0, -2.0) }).Build();
+        Checks.AssertClean(moved, export: false);
+        Checks.AssertFillsEnvelope(moved);
+        Assert.True(moved.Pin("1").Position.ApproximatelyEquals(plain.Pin("1").Position + new Vec3(1.0, -2.0, 0), 1e-12));
+        Assert.Equal(plain.Envelope.Bounds.Min + new Vec3(1.0, -2.0, 0), moved.Envelope.Bounds.Min);
+        Assert.Equal(plain.ActualBounds.Max.X + 1.0, moved.ActualBounds.Max.X, 12);
+
+        // A TO-220 turned so its tab faces +X and moved so its body's plan centre is the origin:
+        // the body spans 2.54 − 4.57 to 2.54 from the lead line, turned onto X, then moved back
+        // by its middle, 2.54 − 4.57 / 2. Its given contacts move too.
+        double centre = 2.54 - (4.57 / 2);
+        ComponentModel to220 = Checks.AssertClean((To220.Standard() with { Rotation = 270, Offset = new Vec2(-centre, 0) }).Build(), export: false);
+        Checks.AssertFillsEnvelope(to220);
+        Box3 body = to220.Body("tab").Bounds.Union(to220.Body("body").Bounds);
+        Assert.Equal(0, (body.Min.X + body.Max.X) / 2, 9);
+        Assert.Equal(4.57 / 2, body.Max.X, 9);
+        Checks.AssertPinAt(to220, "1", -centre, 2.54);
+        Checks.AssertPinAt(to220, "3", -centre, -2.54);
+    }
+
+    [Fact]
     public void Quarter_turns_are_exact()
     {
         // No sin/cos rounding: the turned part's bounds are the plain part's, swapped, to the bit.

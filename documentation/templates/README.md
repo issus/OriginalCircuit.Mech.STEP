@@ -152,6 +152,9 @@ ComponentModel model = FlatNoLead.Qfn(32, 5, 0.5).Build(options);
 - **Rotation.** Every template has a `Rotation` property: degrees anticlockwise (seen from
   above) from the IPC orientation, in multiples of 90. Use it to match the part's orientation in
   its carrier tape. The envelope and terminals turn with the part.
+- **Offset.** Every template also has an `Offset` property: a move in plan (X, Y in mm), made
+  after the rotation. Use it to put the origin where a footprint has it, such as a through-hole
+  part's body centre instead of its lead row. The envelope and terminals move with the part.
 - **Pin numbering.** Pins are numbered from the top of the left side, down the left, along the
   bottom (quad packages), up the right, and back along the top. An exposed pad is numbered one
   past the last pin, with function `"pad"`. Grid arrays (LGA, BGA) name their terminals the
