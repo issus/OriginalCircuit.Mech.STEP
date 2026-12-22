@@ -499,9 +499,9 @@ public sealed record FlatNoLead : PackageTemplate
             throw new ArgumentException($"{Kind}: the top pad at ({overChamfer.X}, {overChamfer.Y}) runs into the body's {bodyChamfer} corner chamfer.");
         }
 
-        if (pins.Count == 0 && (pads.Count == 0 || TerminalRise is not null || Pin1 == Pin1Mark.Band || WettableFlankHeight is not null || WettableFlankDepth is not null))
+        if (pins.Count == 0 && (pads.Count == 0 || TerminalRise is not null || WettableFlankHeight is not null || WettableFlankDepth is not null))
         {
-            throw new ArgumentException($"{Kind}: with no edge terminals there must be exposed pads, and no terminal rise, wettable flanks or pin-1 band, which go by the terminals.");
+            throw new ArgumentException($"{Kind}: with no edge terminals there must be exposed pads, and no terminal rise or wettable flanks, which go by the terminals.");
         }
 
         // Plating up the end faces: each terminal's footprint within the plating's thickness of its
@@ -636,10 +636,13 @@ public sealed record FlatNoLead : PackageTemplate
         if (mark == Pin1Mark.Band)
         {
             // Across the whole top (the lid's, on a lidded body) at the end over pin 1's terminal.
-            double length = exits[0] is PackageSide.Left or PackageSide.Right ? 2 * mx : 2 * my;
+            // With no edge terminals, at the end nearest pad 1 (the one farther off centre for
+            // its half-size), or the −X end for a centred pad.
+            PackageSide bandSide = exits.Count > 0 ? exits[0] : PadBandSide(Pads is { Count: > 0 } placed ? placed[0] : null, mx, my);
+            double length = bandSide is PackageSide.Left or PackageSide.Right ? 2 * mx : 2 * my;
             double width = ctx.Use("pin-1 band width", Pin1BandWidth, Math.Round(0.15 * length * 100) / 100, "15 % of the body's length");
             double offset = ctx.Use("pin-1 band offset", Pin1BandOffset, Math.Min(0.1, 0.05 * length), "just in from the end");
-            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Kind, exits[0], mx, my, width, offset);
+            (Vec2 min, Vec2 max) = Shapes.Pin1BandRect(Kind, bandSide, mx, my, width, offset);
             TopMetal.CheckClearOf(Kind, TopPads, min, max);
             body = Shapes.Band(ctx, body, a, min, max, ctx.Palette.Marking, "pin-1 band");
         }
@@ -719,6 +722,19 @@ public sealed record FlatNoLead : PackageTemplate
     /// Chamfers the inner-end corner of each row's first and last terminal that faces the
     /// package's corner, where it comes closest to the next row round; a row of one has both.
     /// </summary>
+    /// <summary>The end of the top nearest an exposed pad, for a pin-1 band on a body with no edge terminals.</summary>
+    private static PackageSide PadBandSide(FlatNoLeadPad? pad, double halfX, double halfY)
+    {
+        if (pad is null || (Math.Abs(pad.X) < 1e-9 && Math.Abs(pad.Y) < 1e-9))
+        {
+            return PackageSide.Left;
+        }
+
+        return Math.Abs(pad.X) / halfX >= Math.Abs(pad.Y) / halfY
+            ? pad.X < 0 ? PackageSide.Left : PackageSide.Right
+            : pad.Y > 0 ? PackageSide.Top : PackageSide.Bottom;
+    }
+
     private void ChamferRowEnds(double size, List<(PackageSide Side, double Offset)> places, List<Solid> pins, List<Profile> outlines, double a3)
     {
         if (RoundedTerminals)

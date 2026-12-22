@@ -485,9 +485,35 @@ public sealed class NoLeadPackageTests
         Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "pin1dot");
 
         Assert.Throws<ArgumentException>(() => (p with { Pads = null }).Build());                          // nothing to be the pins
-        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Band }).Build());                 // no terminal to mark
         Assert.Throws<ArgumentException>(() => (p with { TerminalRise = 0.3 }).Build());
         Assert.Throws<ArgumentException>(() => (p with { ND = 2 }).Build());
+    }
+
+[Fact]
+    public void A_pin_1_band_with_no_edge_terminals_goes_at_pad_1s_end()
+    {
+        static FlatNoLeadPad Bar(double x, double y = 0) => new(x, y, 0.5, 1.0);
+        static (double Min, double Max) BandX(ComponentModel m)
+        {
+            Vec3[] corners = [.. m.Body("body").Faces.Where(f => f.Lineage?.Feature == "pin-1 band" && f.Appearance == Palette.Default.Marking)
+                .SelectMany(f => f.Loops.SelectMany(l => l.Coedges).Select(c => c.Edge.Start.Point))];
+            Assert.NotEmpty(corners);
+            return (corners.Min(p => p.X), corners.Max(p => p.X));
+        }
+
+        // Pad 1 at −X: the band across the −X end of the 3.0 top, 0.45 wide, 0.1 in from the end.
+        var p = new FlatNoLead { Kind = "PQFN", E = 3.0, D = 2.0, A = 0.6, Terminals = [], Pads = [Bar(-1), Bar(1)], Pin1 = Pin1Mark.Band };
+        ComponentModel m = Checks.AssertClean(p.Build());
+        (double min, double max) = BandX(m);
+        Assert.True(min < -1.0 && max < 0, $"band {min}..{max}");
+
+        // Pad 1 at +X: the +X end.
+        (min, max) = BandX(Checks.AssertClean((p with { Pads = [Bar(1), Bar(-1)] }).Build(), export: false));
+        Assert.True(min > 0 && max > 1.0, $"band {min}..{max}");
+
+        // Pad 1 off centre in Y further than in X, for its half-size: the +Y end, across X.
+        (min, max) = BandX(Checks.AssertClean((p with { E = 2.0, D = 3.0, Pads = [Bar(0, 0.8), Bar(0, -0.8)] }).Build(), export: false));
+        Assert.True(min < -0.9 && max > 0.9, $"band {min}..{max}");
     }
 
     /// <summary>The centre of the pin-1 dot's outline on <paramref name="body"/>.</summary>

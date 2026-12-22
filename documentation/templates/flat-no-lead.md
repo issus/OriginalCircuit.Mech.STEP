@@ -178,7 +178,8 @@ An empty list, `Terminals = []`, means no edge terminals at all, as on EPC's GaN
 pins are bars across the body necked down to its edges. Give each bar as a pad in `Pads`, with
 its necks as `Tabs` out to the edges. The pads are then the only pins, numbered 1, 2, … in
 `Pads` order, each with function `"pad"`. The default name is `Kind` and the number of pads,
-such as `PQFN-3`, and the pin-1 dot still goes at the top-left corner.
+such as `PQFN-3`, and the pin-1 dot still goes at the top-left corner. A pin-1 band goes at the
+end nearest pad 1 (see [A band over pin 1](#a-band-over-pin-1)).
 
 ## Wettable flanks and corner chamfers
 
@@ -303,7 +304,9 @@ ComponentModel model = qfn.Build();
 Two-terminal diodes made as DFNs, such as DSN2 parts, are often laser-marked with a band
 instead of a dot. `Pin1 = Pin1Mark.Band` marks the top with a band across the whole top, at the
 end that pin 1's terminal leaves by. With terminals in rows, that is the left end; with
-`Terminals` placed one by one, it is whichever side terminal 1 exits. The band is
+`Terminals` placed one by one, it is whichever side terminal 1 exits. With no edge terminals,
+it is the end nearest pad 1: the end of whichever axis pad 1's centre lies farther along,
+measured as a fraction of the top's half-size that way. For a centred pad it is the −X end. The band is
 `Pin1BandWidth` wide and sits `Pin1BandOffset` in from the end: by default min(0.1, 0.05 × the
 body's length that way), or 0 for a band right at the end. It is printed in the palette's
 `Marking` colour, like the dot. The band body face is named
@@ -571,8 +574,8 @@ ComponentModel model = son.Build();
 ## What the build rejects
 
 - A `Pin1At` nearer the top's edges than the corner mark, over a top pad, or with a band or no mark.
-- No edge terminals (`Terminals = []`) and no exposed pads, or with a terminal rise, wettable
-  flanks or a pin-1 band, which all go by the terminals.
+- No edge terminals (`Terminals = []`) and no exposed pads, or with a terminal rise or wettable
+  flanks, which go by the terminals.
 - A pin-1 band that reaches past the middle of the top, has no width, has a negative offset, or
   lies under a top pad, or a `Pin1BandWidth` or `Pin1BandOffset` without `Pin1Mark.Band`.
 - A terminal rise no higher than A3 or as high as A, with wettable flanks, with its plating as
