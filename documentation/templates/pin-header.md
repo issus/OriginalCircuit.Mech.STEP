@@ -181,6 +181,28 @@ var header = new PinHeader
 ComponentModel model = header.Build();
 ```
 
+### Locating pegs
+
+`Pegs` lists plastic pegs moulded under the insulator, in its colour, to go into non-plated
+holes. Each `HeaderPeg` gives its centre (X, Y) in the header's frame, its `Diameter`, the
+`Length` it reaches below the insulator's underside, and optionally a `TipChamfer` round its
+end. A peg must lie under the insulator, clear in plan of every post, leg and foot. The envelope
+reaches down to the lowest peg.
+
+![A 2 × 6 2.00 mm surface-mount header on two locating pegs](images/pin-header-pegs.png)
+
+<!-- example: PinHeaderPegs -->
+```csharp
+// A 2 × 6 2.00 mm surface-mount header located by two pegs between its rows, each ø1.0,
+// reaching 1.5 below the insulator, their ends chamfered 0.2.
+var header = new PinHeader
+{
+    Mount = HeaderMount.SurfaceMount, Rows = 2, PinsPerRow = 6, Pitch = 2.0, PinSize = 0.5,
+    Pegs = [new HeaderPeg(-4.0, 0, 1.0, 1.5, 0.2), new HeaderPeg(4.0, 0, 1.0, 1.5, 0.2)],
+};
+ComponentModel model = header.Build();
+```
+
 ### Pick-and-place cap
 
 A vertical header can carry a flat plastic cap for pick and place. The cap is `CapLength`
@@ -254,6 +276,7 @@ The defaults are the common 2.54 mm header, as on Würth's WR-PHD drawings.
 | `PinColour` | | The posts' plating | The palette's `Gold` |
 | `MatingColour` | | The plating past the insulator's top or front | `PinColour` |
 | `TailColour` | | The plating past the insulator's underside or rear: tails, feet, bends | `PinColour` |
+| `Pegs` | | Locating pegs under the insulator: `HeaderPeg(X, Y, Diameter, Length, TipChamfer)` | None |
 | `CapLength` | | Vertical: a pick-and-place cap's length along the rows | None: no cap |
 | `CapWidth` | | The cap's width across the rows | Required with a cap |
 | `CapHeight` | | The cap's top above the insulator's top | Required with a cap |
@@ -318,6 +341,8 @@ ComponentModel model = header.Build();
   down above its foot, or feet running toward an insulator on the board into it. A
   `FootDirections` entry missing or extra for a row, or given on a through-hole header. Feet that
   meet the next row's feet, posts or legs on the board.
+- A peg not wholly under the insulator, running into a post, leg or foot in plan, or chamfered
+  as far as its radius or length.
 - A pick-and-place cap on a right-angle header, without its length, width or height, with its
   top not above the posts' tips, with no stem and its plate not reaching them, or on a stem
   wider than itself.
@@ -325,6 +350,6 @@ ComponentModel model = header.Build();
 ## Not yet inputtable
 
 - Surface-mount feet on an inner row.
-- Shrouds, polarising keys and locating pegs.
+- Shrouds and polarising keys.
 - Stacked or dual insulators (spacers moved up the posts), and posts of different lengths.
 - Flattened surface-mount feet: a foot is as thick as the post.

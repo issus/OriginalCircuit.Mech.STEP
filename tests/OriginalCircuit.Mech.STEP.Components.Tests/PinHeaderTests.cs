@@ -259,4 +259,32 @@ public sealed class PinHeaderTests
         Assert.Throws<ArgumentException>(() => new PinHeader { PinsPerRow = 4, FootDirections = [HeaderFootDirection.PositiveY] }.Build());
         Assert.Throws<ArgumentException>(() => new PinHeader { Mount = HeaderMount.SurfaceMount, Rows = 2, PinsPerRow = 4, FootDirections = [HeaderFootDirection.Alternating, HeaderFootDirection.Alternating] }.Build());
     }
+
+    [Fact]
+    public void A_header_can_stand_on_locating_pegs()
+    {
+        // Two ø1.0 pegs 1.5 below the insulator, which stands on 0.5 feet: down to −1.0.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderPegs());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(-1.0, m.Body("body").Bounds.Min.Z, 9);
+        Assert.Equal(-1.0, m.Envelope.Bounds.Min.Z, 9);
+        Assert.Contains(m.Body("body").Faces, f => f.Lineage?.Feature == "peg" && f.Surface is CylinderGeom);
+        Assert.All(m.Terminals, t => Assert.True(t.ContactArea > 0));
+
+        // Without the pegs the body is lighter by two cylinders less their chamfers.
+        var plain = new PinHeader { Mount = HeaderMount.SurfaceMount, Rows = 2, PinsPerRow = 6, Pitch = 2.0, PinSize = 0.5 };
+        ComponentModel bare = plain.Build();
+        double cone = Math.PI * 0.2 / 3 * ((0.5 * 0.5) + (0.3 * 0.3) + (0.5 * 0.3));
+        double pegs = 2 * ((Math.PI * 0.25 * 1.3) + cone);
+        Assert.Equal(bare.Body("body").MassProperties.Volume + pegs, m.Body("body").MassProperties.Volume, 3);
+
+        // A right-angle header's pegs go under its insulator, behind the tails.
+        m = Checks.AssertClean(new PinHeader { Style = HeaderStyle.RightAngle, PinsPerRow = 4, Pegs = [new HeaderPeg(-3.81, 2.77, 1.0, 1.2)] }.Build(), export: false);
+        Assert.Equal(-1.2, m.Body("body").Bounds.Min.Z, 9);
+
+        // Pegs outside the insulator, into a post or foot, or chamfered past their radius.
+        Assert.Throws<ArgumentException>(() => (plain with { Pegs = [new HeaderPeg(5.8, 0, 1.0, 1.5)] }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { Pegs = [new HeaderPeg(-5.0, 0, 1.6, 1.5)] }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { Pegs = [new HeaderPeg(-4.0, 0, 1.0, 1.5, 0.5)] }).Build());
+    }
 }

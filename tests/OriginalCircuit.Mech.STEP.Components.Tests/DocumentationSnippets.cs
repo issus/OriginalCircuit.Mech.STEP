@@ -1046,6 +1046,21 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel PinHeaderPegs()
+    {
+        // example: PinHeaderPegs
+        // A 2 × 6 2.00 mm surface-mount header located by two pegs between its rows, each ø1.0,
+        // reaching 1.5 below the insulator, their ends chamfered 0.2.
+        var header = new PinHeader
+        {
+            Mount = HeaderMount.SurfaceMount, Rows = 2, PinsPerRow = 6, Pitch = 2.0, PinSize = 0.5,
+            Pegs = [new HeaderPeg(-4.0, 0, 1.0, 1.5, 0.2), new HeaderPeg(4.0, 0, 1.0, 1.5, 0.2)],
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PinHeaderMixed()
     {
         // example: PinHeaderMixed

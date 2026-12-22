@@ -37,6 +37,17 @@ public enum HeaderFootDirection
     Alternating,
 }
 
+/// <summary>
+/// A locating peg moulded under a pin header's insulator, in its colour, going into a
+/// non-plated hole in the board.
+/// </summary>
+/// <param name="X">The peg's centre along the rows, in the header's frame.</param>
+/// <param name="Y">The peg's centre across the rows, in the header's frame.</param>
+/// <param name="Diameter">The peg's diameter.</param>
+/// <param name="Length">How far the peg reaches below the insulator's underside.</param>
+/// <param name="TipChamfer">The chamfer round the peg's end (default none).</param>
+public sealed record HeaderPeg(double X, double Y, Dim Diameter, Dim Length, Dim? TipChamfer = null);
+
 /// <summary>How a pin header with several rows is numbered.</summary>
 public enum HeaderNumbering
 {
@@ -170,6 +181,9 @@ public sealed record PinHeader : PackageTemplate
     /// to −Y, away from its insulator; of several rows, the first runs to +Y and the last to −Y.
     /// </summary>
     public IReadOnlyList<HeaderFootDirection>? FootDirections { get; init; }
+
+    /// <summary>Locating pegs under the insulator (default none).</summary>
+    public IReadOnlyList<HeaderPeg>? Pegs { get; init; }
 
     /// <summary>A pick-and-place cap's length along the rows (vertical headers; with <see cref="CapWidth"/> and <see cref="CapHeight"/>).</summary>
     public Dim? CapLength { get; init; }
@@ -440,6 +454,52 @@ public sealed record PinHeader : PackageTemplate
             }
         }
 
+        // The locating pegs: cylinders down from the insulator's underside, within its outline and
+        // clear in plan of every post, leg and foot.
+        double pegBottom = 0;
+        for (int i = 0; i < (Pegs?.Count ?? 0); i++)
+        {
+            HeaderPeg peg = Pegs![i];
+            string label = $"peg {i + 1}";
+            double d = ctx.Positive($"{label} diameter", peg.Diameter), len = ctx.Positive($"{label} length", peg.Length);
+            double pc = peg.TipChamfer is Dim tc ? ctx.Use($"{label} tip chamfer", tc, DimensionUnit.Millimetre) : 0;
+            (double x0, double x1, double y0, double y1) = angled ? (-length / 2, length / 2, yBack, yFront) : (-length / 2, length / 2, -width / 2, width / 2);
+            if (pc < 0 || !(pc < Math.Min(d / 2, len)) || peg.X - (d / 2) < x0 - 1e-9 || peg.X + (d / 2) > x1 + 1e-9 || peg.Y - (d / 2) < y0 - 1e-9 || peg.Y + (d / 2) > y1 + 1e-9)
+            {
+                throw new ArgumentException($"{kind}: {label} (ø{d} at {peg.X}, {peg.Y}) must lie under the insulator, its chamfer ({pc}) under its radius and length.");
+            }
+
+            // The distance in plan from the peg's centre to a rectangle.
+            double Clearance(double ax, double ay, double bx, double by)
+            {
+                double dx = Math.Max(Math.Max(ax - peg.X, peg.X - bx), 0), dy = Math.Max(Math.Max(ay - peg.Y, peg.Y - by), 0);
+                return Math.Sqrt((dx * dx) + (dy * dy));
+            }
+
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    double px = X(c), py = Y(r), near = Clearance(px - (s / 2), py - (s / 2), px + (s / 2), py + (s / 2));
+                    if (smtRow[r])
+                    {
+                        int dir = FootDir(r, c);
+                        near = Math.Min(near, Clearance(px - (s / 2), dir > 0 ? py - (s / 2) : py - foot, px + (s / 2), dir > 0 ? py + foot : py + (s / 2)));
+                    }
+
+                    if (!(near > d / 2))
+                    {
+                        throw new ArgumentException($"{kind}: {label} (ø{d} at {peg.X}, {peg.Y}) runs into the pin at column {c + 1}, row {r + 1}.");
+                    }
+                }
+            }
+
+            Solid pegSolid = Feature.Extrude(Profile.Circle(d / 2, new Vec2(peg.X, peg.Y)), Workplane.XY.Offset(standoff - len), len,
+                new ExtrudeOptions(StartEdges: pc > 0 ? EdgeTreatment.Chamfer(pc) : null, Name: "peg"));
+            body = body.Union(pegSolid);
+            pegBottom = Math.Min(pegBottom, standoff - len);
+        }
+
         // The pick-and-place cap: a flat plate over the posts, on a stem or resting on their tips.
         Solid? cap = null;
         double capTop = 0, capHalfX = 0, capHalfY = 0;
@@ -578,6 +638,6 @@ public sealed record PinHeader : PackageTemplate
             (yMin, yMax, zMax) = (Math.Min(-halfY, reachLo), Math.Max(halfY, reachHi), Math.Max(top + mating, capTop));
         }
 
-        return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, yMin, -tail), new Vec3(halfX, yMax, zMax))), terminals);
+        return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, yMin, Math.Min(-tail, pegBottom)), new Vec3(halfX, yMax, zMax))), terminals);
     }
 }
