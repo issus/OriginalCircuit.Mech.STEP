@@ -1147,6 +1147,20 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel ChamferedLidQfn()
+    {
+        // example: ChamferedLidQfn
+        // A punched 3 × 3 QFN-12 with its corners chamfered 0.3, under a drafted lid 2.70 square
+        // at its top: the lid's corners are chamfered to keep clear of the base's.
+        FlatNoLead qfn = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with
+        {
+            A = 1.10, BaseHeight = 0.52, LidD = 2.70, LidE = 2.70, LidDraft = 10, BodyChamfer = 0.3,
+        };
+        ComponentModel model = qfn.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel MarkedChipArray()
     {
         // example: MarkedChipArray

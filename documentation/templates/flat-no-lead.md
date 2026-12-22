@@ -65,6 +65,7 @@ right and back along the top. The exposed pads are numbered on from the last, wi
 | `LidDraft` | | The lid's side draft, in degrees | 10 |
 | `TopRound` | | A radius rounding the moulding's top perimeter; on a stepped body, the base's | None: square edges |
 | `LidRound` | | A stepped body: a radius rounding the lid's top perimeter | None: square edges |
+| `LidChamfer` | | A stepped body: a 45° chamfer on the lid's corners in plan, this far along each side at its foot | With `BodyChamfer`, the base's chamfer offset in by the lid's inset; else none |
 | `BodyChamfer` | | A 45° chamfer, this far along each side, on each of the body's four corners in plan (punched packages) | None: square corners |
 | `Name` | | The part name | `{Kind}-{pins}`, with `-EP` if there is a pad |
 
@@ -295,6 +296,25 @@ the base's top, and the base takes no `TopRound`.
 FlatNoLead qfn = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with
 {
     A = 1.10, BaseHeight = 0.52, LidD = 2.70, LidE = 2.70,
+};
+ComponentModel model = qfn.Build();
+```
+
+On a punched body with `BodyChamfer`, the lid's corners are chamfered too, by `LidChamfer`
+measured along its sides at its foot. By default this is the base's chamfer offset in by the
+lid's inset from the base's sides, so the lid's foot keeps the same margin round the corner as
+along the sides. The draft shortens the chamfer toward the top. A `LidChamfer` can also be given
+on a square base.
+
+![A punched 3 × 3 QFN-12 under a lid whose corners are chamfered to clear the base's](images/lidded-qfn-chamfered.png)
+
+<!-- example: ChamferedLidQfn -->
+```csharp
+// A punched 3 × 3 QFN-12 with its corners chamfered 0.3, under a drafted lid 2.70 square
+// at its top: the lid's corners are chamfered to keep clear of the base's.
+FlatNoLead qfn = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with
+{
+    A = 1.10, BaseHeight = 0.52, LidD = 2.70, LidE = 2.70, LidDraft = 10, BodyChamfer = 0.3,
 };
 ComponentModel model = qfn.Build();
 ```
@@ -612,8 +632,10 @@ ComponentModel model = son.Build();
   foot on the round. A lid round without a lid, or of half the lid's top or its height or more.
 
 - A body chamfer of half the body's smaller side or more, or reaching a terminal, a pad, a top
-  pad or a lid's foot; a pin-1 band on a chamfered body, or a placed mark nearer the chamfer
-  than the sides.
+  pad or a lid's foot (a `LidChamfer` too small to clear it); a pin-1 band on a chamfered body
+  or lid, or a placed mark nearer the chamfer than the sides.
+- A lid chamfer without a lid, of half the lid's foot or more, or worn away by the draft before
+  the lid's top.
 
 ## Not yet inputtable
 

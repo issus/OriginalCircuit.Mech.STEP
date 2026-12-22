@@ -279,6 +279,14 @@ public sealed record FlatNoLead : PackageTemplate
     /// <summary>A radius rounding the lid's top perimeter, on a lidded body (default none: square edges).</summary>
     public Dim? LidRound { get; init; }
 
+    /// <summary>
+    /// A 45° chamfer on the lid's four corners in plan, this far along each side at its foot (the
+    /// draft shortens it toward the top). Default: with a <see cref="BodyChamfer"/>, the base's
+    /// chamfer offset in by the lid's inset from the base's sides, so the lid's foot keeps the same
+    /// margin round the corner as along the sides; without one, none.
+    /// </summary>
+    public Dim? LidChamfer { get; init; }
+
     /// <summary>How far apart two separate pieces of lead frame must be, to count as apart.</summary>
     internal const double Apart = 1e-4;
 
@@ -347,6 +355,25 @@ public sealed record FlatNoLead : PackageTemplate
         double topRound = TopRound is null ? 0 : ctx.Use("top round", TopRound, 0, "square edges");
         double lidRound = LidRound is null ? 0 : ctx.Use("lid round", LidRound, 0, "square edges");
         double lidGrow = (a - baseTop) * Math.Tan(lidDraft * Math.PI / 180);
+
+        // The lid's corner chamfer at its foot, and what the draft leaves of it at the top: an
+        // inward offset δ shortens a 45° chamfer's legs by δ(2 − √2).
+        double lidChamfer = 0, lidTopChamfer = 0;
+        if (baseTop < a)
+        {
+            double footX = lx + lidGrow, footY = ly + lidGrow, inset = Math.Min(hx - footX, hy - footY);
+            lidChamfer = LidChamfer is Dim givenLidChamfer ? ctx.Use("lid chamfer", givenLidChamfer)
+                : bodyChamfer > 0 ? ctx.Derive("lid chamfer", Math.Max(0, bodyChamfer - (inset * (2 - Math.Sqrt(2)))), "the body's chamfer offset in by the lid's inset") : 0;
+            lidTopChamfer = lidChamfer - (lidGrow * (2 - Math.Sqrt(2)));
+            if (lidChamfer < 0 || !(lidChamfer < Math.Min(footX, footY)) || (lidChamfer > 0 && !(lidTopChamfer > 1e-4)))
+            {
+                throw new ArgumentException($"{Kind}: the lid's corner chamfer ({lidChamfer}) must be under half its foot and outlast its draft to the top ({lidTopChamfer:0.####} left).");
+            }
+        }
+        else if (LidChamfer is not null)
+        {
+            throw new ArgumentException($"{Kind}: a lid chamfer needs a lidded body (BaseHeight, LidD, LidE).");
+        }
         if (topRound < 0 || !(topRound < Math.Min(hx, hy)) || (topRound > 0 && !(topRound < baseTop - a3))
             || (baseTop < a && !(lx + lidGrow <= hx - topRound + 1e-9 && ly + lidGrow <= hy - topRound + 1e-9)))
         {
@@ -489,9 +516,11 @@ public sealed record FlatNoLead : PackageTemplate
             }
         }
 
-        if (baseTop < a && !InsideChamfers(new Vec2(-lx - lidGrow, -ly - lidGrow), new Vec2(lx + lidGrow, ly + lidGrow)))
+        // The lid's foot, its own corners chamfered, must stand inside the base's chamfers.
+        double lidNeeds = (lx + lidGrow) + (ly + lidGrow) - (hx + hy) + bodyChamfer;
+        if (baseTop < a && bodyChamfer > 0 && !(lidChamfer >= lidNeeds - 1e-9))
         {
-            throw new ArgumentException($"{Kind}: the lid's foot runs over the body's {bodyChamfer} corner chamfer.");
+            throw new ArgumentException($"{Kind}: the lid's foot runs over the body's {bodyChamfer} corner chamfer: chamfer the lid at least {lidNeeds:0.####} (LidChamfer {lidChamfer:0.####}).");
         }
 
         if (TopPads is { } chamferedTop && chamferedTop.FirstOrDefault(t => !InsideChamfers(new Vec2(t.X - (t.Width / 2), t.Y - (t.Length / 2)), new Vec2(t.X + (t.Width / 2), t.Y + (t.Length / 2)), topRound)) is TopPad overChamfer)
@@ -582,7 +611,10 @@ public sealed record FlatNoLead : PackageTemplate
         body = Shapes.Round(ctx, body, Edges.Of(Faces.Of("body").Normal(Vec3.UnitZ)), topRound, "top round");
         if (baseTop < a)
         {
-            Solid lid = Feature.Extrude(Profile.Rect(2 * (lx + lidGrow), 2 * (ly + lidGrow)), Workplane.XY.Offset(baseTop), a - baseTop,
+            Profile foot = lidChamfer > 0
+                ? Profile.Rect(2 * (lx + lidGrow), 2 * (ly + lidGrow), CornerSpec.All(EdgeTreatment.Chamfer(lidChamfer)))
+                : Profile.Rect(2 * (lx + lidGrow), 2 * (ly + lidGrow));
+            Solid lid = Feature.Extrude(foot, Workplane.XY.Offset(baseTop), a - baseTop,
                 new ExtrudeOptions(Draft: Angle.Deg(lidDraft), Name: "lid"));
             body = body.Union(Shapes.Round(ctx, lid, Edges.Of(Faces.Of("lid").Role(FaceRole.EndCap)), lidRound, "lid round"));
         }
@@ -628,9 +660,9 @@ public sealed record FlatNoLead : PackageTemplate
         }
 
         Pin1Mark mark = Pin1 ?? Pin1Mark.Dot;
-        if (mark == Pin1Mark.Band && bodyChamfer > 0 && baseTop >= a)
+        if (mark == Pin1Mark.Band && ((bodyChamfer > 0 && baseTop >= a) || lidChamfer > 0))
         {
-            throw new ArgumentException($"{Kind}: a pin-1 band runs across the whole top, into the body's corner chamfers; mark pin 1 with a dot, dimple or square.");
+            throw new ArgumentException($"{Kind}: a pin-1 band runs across the whole top, into its corner chamfers; mark pin 1 with a dot, dimple or square.");
         }
 
         if (mark == Pin1Mark.Band)
@@ -665,15 +697,17 @@ public sealed record FlatNoLead : PackageTemplate
 
             // On a chamfered top, the corner mark moves in along the diagonal to keep its margin
             // from the chamfer as from the sides; a placed mark must keep it.
+            // The top's chamfer: the body's, or on a lidded body what the draft leaves of the lid's.
             double chamferClear = Math.Sqrt(2) * ((dia / 2) + edge + Math.Min(0.3, 0.08 * top));
-            if (bodyChamfer > 0 && baseTop >= a && !InsideChamfers(at, at, chamferClear))
+            (double tx, double ty, double topChamfer) = baseTop < a ? (lx, ly, lidChamfer > 0 ? lidTopChamfer : 0) : (hx, hy, bodyChamfer);
+            if (topChamfer > 0 && (tx - Math.Abs(at.X)) + (ty - Math.Abs(at.Y)) < topChamfer + chamferClear - 1e-9)
             {
                 if (Pin1At is not null)
                 {
-                    throw new ArgumentException($"{Kind}: the pin-1 mark at ({at.X}, {at.Y}) runs into the body's {bodyChamfer} corner chamfer, or comes nearer it than the sides.");
+                    throw new ArgumentException($"{Kind}: the pin-1 mark at ({at.X}, {at.Y}) runs into the top's {topChamfer:0.####} corner chamfer, or comes nearer it than the sides.");
                 }
 
-                double shortBy = bodyChamfer + chamferClear - ((hx - Math.Abs(at.X)) + (hy - Math.Abs(at.Y)));
+                double shortBy = topChamfer + chamferClear - ((tx - Math.Abs(at.X)) + (ty - Math.Abs(at.Y)));
                 at = new Vec2(at.X + (Math.Sign(-at.X) * shortBy / 2), at.Y + (Math.Sign(-at.Y) * shortBy / 2));
             }
             if (Pin1At is not null)

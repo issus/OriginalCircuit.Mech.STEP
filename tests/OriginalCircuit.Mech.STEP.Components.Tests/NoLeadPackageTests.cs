@@ -489,7 +489,34 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (p with { ND = 2 }).Build());
     }
 
-[Fact]
+    [Fact]
+    public void A_lid_on_a_chamfered_body_is_chamfered_to_clear_it()
+    {
+        // 3 × 3, chamfered 0.3; the lid 2.70 at its top, drafted 10° over 0.58, so its foot is
+        // 1.4523 from the centre, 0.0477 in from the base's sides. Its chamfer is the base's offset
+        // in by that inset: 0.3 − 0.0477 × (2 − √2).
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.ChamferedLidQfn());
+        Checks.AssertFillsEnvelope(m);
+        double grow = 0.58 * Math.Tan(10 * Math.PI / 180), inset = 1.5 - (1.35 + grow);
+        UsedDimension used = Assert.Single(m.Report.Dimensions, u => u.Name == "lid chamfer");
+        Assert.Equal(0.3 - (inset * (2 - Math.Sqrt(2))), used.Used, 9);
+
+        // Four diagonal faces on the lid, above the base's top (0.52): its corners are cut.
+        Assert.Equal(4, m.Body("body").Faces.Count(f => f.Surface is PlaneGeom p && Math.Abs(Math.Abs(p.Frame.Z.X) - Math.Abs(p.Frame.Z.Y)) < 1e-6 && Math.Abs(p.Frame.Z.X) > 0.4
+            && f.Loops.SelectMany(l => l.Coedges).All(c => c.Edge.Start.Point.Z >= 0.52 - 1e-9)));
+
+        // Too small a lid chamfer, a lid chamfer with no lid, or a band across the chamfered lid.
+        FlatNoLead p = FlatNoLead.Qfn(12, 3.0, 0.5, pad: 1.5) with { A = 1.10, BaseHeight = 0.52, LidD = 2.70, LidE = 2.70, BodyChamfer = 0.3 };
+        Assert.Throws<ArgumentException>(() => (p with { LidChamfer = 0.1 }).Build());
+        Assert.Throws<ArgumentException>(() => (FlatNoLead.Qfn(12, 3.0, 0.5) with { LidChamfer = 0.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { BodyChamfer = null, LidChamfer = 0.05 }).Build());   // worn away by the draft
+        Assert.Throws<ArgumentException>(() => (p with { Pin1 = Pin1Mark.Band }).Build());
+
+        // A lid chamfer is allowed on a square base too.
+        Checks.AssertClean((p with { BodyChamfer = null, LidChamfer = 0.2 }).Build(), export: false);
+    }
+
+    [Fact]
     public void A_pin_1_band_with_no_edge_terminals_goes_at_pad_1s_end()
     {
         static FlatNoLeadPad Bar(double x, double y = 0) => new(x, y, 0.5, 1.0);
@@ -575,7 +602,7 @@ public sealed class NoLeadPackageTests
         Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 1.0 }).Build());
         Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 0.3, Pin1 = Pin1Mark.Band }).Build());
         Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 0.3, Pin1At = new Vec2(-1.55, 1.55) }).Build());
-        Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 0.3, BaseHeight = 0.4, LidD = 3.9, LidE = 3.9, LidDraft = 0 }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { BodyChamfer = 0.3, BaseHeight = 0.4, LidD = 3.9, LidE = 3.9, LidDraft = 0, LidChamfer = 0.1 }).Build());
 
         // A large chamfer moves the default corner mark in along the diagonal.
         FlatNoLead big = FlatNoLead.Qfn(16, 5.0, 0.5) with { BodyChamfer = 1.0 };
