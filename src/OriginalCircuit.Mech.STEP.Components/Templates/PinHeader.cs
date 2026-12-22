@@ -133,6 +133,18 @@ public sealed record PinHeader : PackageTemplate
     public Appearance? PinColour { get; init; }
 
     /// <summary>
+    /// The plating where the posts mate: above the insulator's top, or out of a right-angle header's
+    /// front (default <see cref="PinColour"/>). Gold here with tin on the tails is the usual split.
+    /// </summary>
+    public Appearance? MatingColour { get; init; }
+
+    /// <summary>
+    /// The plating on the tails: below the insulator's underside (feet included), or behind a
+    /// right-angle header's rear (bends, legs and feet included) (default <see cref="PinColour"/>).
+    /// </summary>
+    public Appearance? TailColour { get; init; }
+
+    /// <summary>
     /// Each row's mount, first row first, in place of <see cref="Mount"/>: a mixed header with feet
     /// on some rows and tails on others (Samtec -MT, TSM -TM). Only the outer rows of a header
     /// with several may be surface mount.
@@ -443,6 +455,25 @@ public sealed record PinHeader : PackageTemplate
 
         var pins = new List<(int Number, Solid Solid, TerminalSpec Spec)>();
         Appearance plating = PinColour ?? ctx.Palette.Gold;
+
+        // Two finishes: each row's pin cut where it leaves the insulator, the pieces painted and
+        // joined again. CutPlane keeps the side away from the normal.
+        if (MatingColour is not null || TailColour is not null)
+        {
+            Appearance matingFinish = MatingColour ?? plating, tailFinish = TailColour ?? plating;
+            (Vec3 Out, Vec3 Back, Vec3 Along) cuts = angled
+                ? (new Vec3(0, yFront, 0), new Vec3(0, yBack, 0), Vec3.UnitY)
+                : (new Vec3(0, 0, top), new Vec3(0, 0, standoff), Vec3.UnitZ);
+            for (int r = 0; r < rows; r++)
+            {
+                Solid whole = rowPins[r];
+                Solid matingPart = whole.CutPlane(cuts.Out, -cuts.Along).Paint(Faces.All, matingFinish);
+                Solid inside = whole.CutPlane(cuts.Out, cuts.Along);
+                Solid tailPart = inside.CutPlane(cuts.Back, cuts.Along).Paint(Faces.All, tailFinish);
+                Solid held = inside.CutPlane(cuts.Back, -cuts.Along).Paint(Faces.All, plating);
+                rowPins[r] = held.Union(matingPart).Union(tailPart);
+            }
+        }
         for (int r = 0; r < rows; r++)
         {
             for (int c = 0; c < cols; c++)

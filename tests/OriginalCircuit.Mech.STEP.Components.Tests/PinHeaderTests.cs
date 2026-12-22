@@ -196,4 +196,35 @@ public sealed class PinHeaderTests
         Assert.Equal(2.54 + 6.0, m.Body("cap").Bounds.Min.Z, 9);
         Assert.Equal(6.0 * 5.08 * 1.0, m.Body("cap").MassProperties.Volume, 6);
     }
+
+    [Fact]
+    public void A_header_can_be_gold_where_it_mates_and_tin_on_its_tails()
+    {
+        static IEnumerable<Vec3> Corners(Face f) => f.Loops.SelectMany(l => l.Coedges).Select(c => c.Edge.Start.Point);
+
+        // Vertical: tin below the insulator's underside (0), gold above it (the hidden part inside
+        // the insulator keeps PinColour, gold by default).
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderTwoFinish());
+        Checks.AssertFillsEnvelope(m);
+        IReadOnlyList<Face> faces = m.Body("pin1").Faces;
+        Face[] gold = [.. faces.Where(f => f.Appearance == Palette.Default.Gold)], tin = [.. faces.Where(f => f.Appearance == Palette.Default.Tin)];
+        Assert.NotEmpty(gold);
+        Assert.NotEmpty(tin);
+        Assert.All(gold.SelectMany(Corners), p => Assert.True(p.Z >= -1e-9));
+        Assert.Contains(gold, f => Corners(f).All(p => p.Z >= 8.54 - 1e-9));
+        Assert.All(tin.SelectMany(Corners), p => Assert.True(p.Z <= 1e-9));
+        Assert.Equal(-3.0, m.Body("pin1").Bounds.Min.Z, 9);
+
+        // Right angle: gold out of the front, tin from the rear (bend and tail).
+        m = Checks.AssertClean(new PinHeader { Style = HeaderStyle.RightAngle, Rows = 2, PinsPerRow = 3, MatingColour = Palette.Default.Gold, TailColour = Palette.Default.Tin }.Build(), export: false);
+        faces = m.Body("pin2").Faces;
+        Assert.All(faces.Where(f => f.Appearance == Palette.Default.Gold).SelectMany(Corners), p => Assert.True(p.Y >= 1.27 + 1.5 - 1e-9));
+        Assert.Contains(faces, f => f.Appearance == Palette.Default.Tin && f.Surface is not PlaneGeom);
+
+        // Surface mount: the feet are tin; only the tail colour given, the mating part keeps PinColour.
+        m = Checks.AssertClean(new PinHeader { Mount = HeaderMount.SurfaceMount, PinsPerRow = 4, TailColour = Palette.Default.Tin }.Build(), export: false);
+        faces = m.Body("pin1").Faces;
+        Assert.Contains(faces, f => f.Appearance == Palette.Default.Tin && Corners(f).All(p => p.Z <= 1e-9));
+        Assert.Contains(faces, f => f.Appearance == Palette.Default.Gold && Corners(f).All(p => p.Z >= 3.18 - 1e-9));
+    }
 }

@@ -992,6 +992,20 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel PinHeaderTwoFinish()
+    {
+        // example: PinHeaderTwoFinish
+        // A 2 × 5 header plated gold where it mates and tin on its tails, as Harwin's are.
+        var header = new PinHeader
+        {
+            Rows = 2, PinsPerRow = 5,
+            MatingColour = Palette.Default.Gold, TailColour = Palette.Default.Tin,
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PinHeaderMixed()
     {
         // example: PinHeaderMixed

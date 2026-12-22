@@ -24,7 +24,7 @@ it takes. A surface-mount terminal's is its foot's underside.
 | Body | Contents |
 | --- | --- |
 | `body` | The insulator, black |
-| `pin1`, `pin2`, … | The posts, gold by default (`PinColour`) |
+| `pin1`, `pin2`, … | The posts, gold by default (`PinColour`; see [Two finishes](#two-finishes)) |
 | `cap` | The pick-and-place cap, where there is one |
 
 ### Vertical
@@ -115,6 +115,27 @@ var header = new PinHeader
 ComponentModel model = header.Build();
 ```
 
+### Two finishes
+
+Headers are often plated gold where they mate and tin on the tails. `MatingColour` paints each
+post from where it leaves the insulator's top, or a right-angle header's front, to its tip.
+`TailColour` paints it from the insulator's underside, or a right-angle header's rear, to its
+other end: the tail, the foot, or the bend, leg and foot. Each falls back to `PinColour`, and so
+does the part of the post inside the insulator.
+
+![A 2 × 5 header, gold where it mates and tin on its tails](images/pin-header-two-finish.png)
+
+<!-- example: PinHeaderTwoFinish -->
+```csharp
+// A 2 × 5 header plated gold where it mates and tin on its tails, as Harwin's are.
+var header = new PinHeader
+{
+    Rows = 2, PinsPerRow = 5,
+    MatingColour = Palette.Default.Gold, TailColour = Palette.Default.Tin,
+};
+ComponentModel model = header.Build();
+```
+
 ### Pick-and-place cap
 
 A vertical header can carry a flat plastic cap for pick and place. The cap is `CapLength`
@@ -185,6 +206,8 @@ The defaults are the common 2.54 mm header, as on Würth's WR-PHD drawings.
 | `NotchDepth` | | The depth of the V-shaped breakaway notches between columns (0 for none) | 0.25 |
 | `Numbering` | | `HeaderNumbering.AcrossRows` or `AlongRows` | `AcrossRows` |
 | `PinColour` | | The posts' plating | The palette's `Gold` |
+| `MatingColour` | | The plating past the insulator's top or front | `PinColour` |
+| `TailColour` | | The plating past the insulator's underside or rear: tails, feet, bends | `PinColour` |
 | `CapLength` | | Vertical: a pick-and-place cap's length along the rows | None: no cap |
 | `CapWidth` | | The cap's width across the rows | Required with a cap |
 | `CapHeight` | | The cap's top above the insulator's top | Required with a cap |
