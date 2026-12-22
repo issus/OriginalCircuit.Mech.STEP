@@ -41,6 +41,7 @@ the leads across X, D (or the outermost shoulder, if longer) along Y, and from t
 | `SplayedRowSpacing` | | The rows' spacing at the board when the leads are formed out wider than `RowSpacing` (see below) | None: straight leads |
 | `LeadWidth` | b | Width of the tail, below the seating plane | Required |
 | `ShoulderWidth` | b2 (b1 on some drawings) | Width of the shoulder, from the body down to the seating plane | Required |
+| `EndShoulderWidth` | b3 | Shoulder width of each row's first and last lead (the end places) | `ShoulderWidth` |
 | `LeadThickness` | c | Lead thickness | Required |
 | `L` | L | The tail's length, from the seating plane to the tip | Required |
 | `PinsPerSide` | | Lead places in each row | Required |
@@ -111,6 +112,28 @@ Dip dip = Dip.Standard(8) with { PinsPerSide = 2, D = 4.58, Pin1Bevel = 0.4, Not
 ComponentModel model = dip.Build();
 ```
 
+## End leads
+
+Some drawings give the leads at the ends of each row a narrower shoulder (JEDEC b3, the "half
+leads"). `EndShoulderWidth` gives it to the leads in each row's end places, pins 1, N, N + 1
+and 2N for N places a row. An omitted end place leaves its neighbour the ordinary
+`ShoulderWidth`. It must be wider than the tail and keep clear of the next lead's shoulder.
+
+![TI's NFG0016E PDIP-16 with narrower end leads, from six views](images/pdip16-end-leads.png)
+
+<!-- example: TiNfgPdip16 -->
+```csharp
+// TI's NFG0016E PDIP-16 (National N16E), inches converted: shoulders .060 wide, but the
+// four end leads' .039 (a vendor option on the drawing).
+Dip dip = Dip.Standard(16) with
+{
+    D = Dim.Range(18.92, 19.18, 19.05), E1 = Dim.Range(6.10, 6.60, 6.35), A2 = 3.30, A1 = 0.38,
+    LeadWidth = Dim.Range(0.38, 0.56, 0.46), ShoulderWidth = 1.52, EndShoulderWidth = 0.99,
+    LeadThickness = Dim.Range(0.20, 0.30, 0.25), L = Dim.Range(3.18, 3.43, 3.30),
+};
+ComponentModel model = dip.Build();
+```
+
 ## Presets
 
 | Call | Gives |
@@ -173,7 +196,8 @@ has room for the bend between the body and the rows.
 
 - Rows that do not stand clear of the body: (eA − E1)/2 not more than c/2.
 - A bend radius not more than c/2, or larger than the room outside the body or the exit height.
-- A shoulder no wider than the tail, or as wide as the pitch.
+- A shoulder (or an end lead's) no wider than the tail, or not clear of its neighbour's at the
+  pitch.
 - An exit height that puts the lead's thickness outside the body's side.
 - A notch half the body's width or more, or deeper than the body above the parting line.
 - Omitted places out of range, every place omitted, or no `PinsPerSide`.
@@ -182,7 +206,6 @@ has room for the bend between the body and the rows.
 
 ## Not yet inputtable
 
-- Half-width shoulders on the end leads (JEDEC b3).
 - Leads sprung out to eB, as they come from the tube: the model has them straight, at eA (or
   formed out to `SplayedRowSpacing`, straight below the dogleg).
 - Tapered tail tips.

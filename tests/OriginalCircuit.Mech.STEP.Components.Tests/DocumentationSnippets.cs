@@ -539,6 +539,22 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel TiNfgPdip16()
+    {
+        // example: TiNfgPdip16
+        // TI's NFG0016E PDIP-16 (National N16E), inches converted: shoulders .060 wide, but the
+        // four end leads' .039 (a vendor option on the drawing).
+        Dip dip = Dip.Standard(16) with
+        {
+            D = Dim.Range(18.92, 19.18, 19.05), E1 = Dim.Range(6.10, 6.60, 6.35), A2 = 3.30, A1 = 0.38,
+            LeadWidth = Dim.Range(0.38, 0.56, 0.46), ShoulderWidth = 1.52, EndShoulderWidth = 0.99,
+            LeadThickness = Dim.Range(0.20, 0.30, 0.25), L = Dim.Range(3.18, 3.43, 3.30),
+        };
+        ComponentModel model = dip.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel MaximTsoc6()
     {
         // example: MaximTsoc6

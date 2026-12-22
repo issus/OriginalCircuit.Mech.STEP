@@ -69,6 +69,14 @@ public sealed record Dip : PackageTemplate
     /// <summary>b2 (b1 on some drawings): the width of the lead's shoulder, from the body down to the seating plane.</summary>
     public Dim ShoulderWidth { get; init; }
 
+    /// <summary>
+    /// The shoulder width of each row's first and last lead, where it differs from the rest (the
+    /// half leads at a DIP's ends on some drawings, as TI's NFG0016E) (default
+    /// <see cref="ShoulderWidth"/>). It goes to the leads in the end places of each row; an
+    /// omitted end place leaves its neighbour the ordinary width.
+    /// </summary>
+    public Dim? EndShoulderWidth { get; init; }
+
     /// <summary>c: the lead thickness.</summary>
     public Dim LeadThickness { get; init; }
 
@@ -145,9 +153,10 @@ public sealed record Dip : PackageTemplate
             throw new ArgumentException($"{kind}: A1 ({a1}) must not be negative.");
         }
 
-        if (!(b < b2))
+        double endB2 = EndShoulderWidth is Dim givenEnd ? ctx.Positive("b2 (end leads)", givenEnd) : b2;
+        if (!(b < b2) || !(b < endB2))
         {
-            throw new ArgumentException($"{kind}: the tail (b {b}) must be narrower than the shoulder (b2 {b2}).");
+            throw new ArgumentException($"{kind}: the tail (b {b}) must be narrower than the shoulders (b2 {b2}, end leads {endB2}).");
         }
 
         // The leads stand outside the body: the room between its side and the tails' centre lines.
@@ -182,19 +191,21 @@ public sealed record Dip : PackageTemplate
             throw new ArgumentException($"{kind}: omitted places must be between 1 and {2 * PinsPerSide}.");
         }
 
-        if (!(b2 < pitch))
+        if (!(b2 < pitch) || (PinsPerSide > 1 && !((b2 + endB2) / 2 < pitch)) || (PinsPerSide == 2 && !(endB2 < pitch)))
         {
-            throw new ArgumentException($"{kind}: the shoulders (b2 {b2}) must be narrower than the pitch ({pitch}).");
+            throw new ArgumentException($"{kind}: the shoulders (b2 {b2}, end leads {endB2}) must stay clear of their neighbours at the pitch ({pitch}).");
         }
 
         bool byPlace = NumberByPlace ?? true;
-        var places = new List<(PackageSide Side, double Offset, int Number)>();
+        // Each place's shoulder width: the end leads' at the ends of each row (places 1, N, N + 1, 2N).
+        var places = new List<(PackageSide Side, double Offset, int Number, double Shoulder)>();
         int place = 0;
         foreach ((PackageSide side, double offset) in Shapes.DualPlaces(PinsPerSide, pitch))
         {
             if (!omit.Contains(++place))
             {
-                places.Add((side, offset, byPlace ? place : places.Count + 1));
+                bool end = place is 1 || place == PinsPerSide || place == PinsPerSide + 1 || place == 2 * PinsPerSide;
+                places.Add((side, offset, byPlace ? place : places.Count + 1, end ? endB2 : b2));
             }
         }
 
@@ -305,25 +316,26 @@ public sealed record Dip : PackageTemplate
             path = path.Line(exit - r);
         }
 
-        Solid shoulder = Feature.Sweep(Profile.Rect(c, b2), path, "shoulder");
         Solid tail = Primitives.Box(new Vec3(xw - (c / 2), -b / 2, -l), new Vec3(xw + (c / 2), b / 2, 0), name: "tail");
-        Solid lead = shoulder.Union(tail);
+        var leads = new Dictionary<double, Solid>();
+        Solid Lead(double width) => leads.TryGetValue(width, out Solid? made) ? made
+            : leads[width] = Feature.Sweep(Profile.Rect(c, width), path, "shoulder").Union(tail);
 
         string name = Name ?? string.Create(CultureInfo.InvariantCulture,
             $"{kind}-{places.Count}{(Math.Abs(ea - 7.62) < 0.05 ? "" : $"-{Math.Round(ea / 0.0254):0}MIL")}");
         var part = new Part(name).Add("body", body, ctx.Palette.Epoxy);
         var terminals = new List<TerminalSpec>();
-        foreach ((PackageSide side, double offset, int number) in places)
+        foreach ((PackageSide side, double offset, int number, double shoulderWidth) in places)
         {
             string pin = number.ToString(CultureInfo.InvariantCulture);
-            part = part.Add($"pin{pin}", Shapes.Place(lead, side, offset), ctx.Palette.Tin);
+            part = part.Add($"pin{pin}", Shapes.Place(Lead(shoulderWidth), side, offset), ctx.Palette.Tin);
             double x = side == PackageSide.Left ? -xw : xw;
             terminals.Add(new TerminalSpec(pin, $"pin{pin}", Contact:
                 [new(x - (c / 2), offset - (b / 2)), new(x + (c / 2), offset - (b / 2)), new(x + (c / 2), offset + (b / 2)), new(x - (c / 2), offset + (b / 2))]));
         }
 
         double halfX = Math.Max(e1 / 2, xw + (c / 2));
-        double halfY = Math.Max(d / 2, places.Max(p => Math.Abs(p.Offset)) + (b2 / 2));
+        double halfY = Math.Max(d / 2, places.Max(p => Math.Abs(p.Offset) + (p.Shoulder / 2)));
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, -halfY, -l), new Vec3(halfX, halfY, top))), terminals);
     }
 

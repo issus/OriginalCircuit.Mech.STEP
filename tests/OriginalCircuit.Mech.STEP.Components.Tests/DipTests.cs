@@ -133,4 +133,31 @@ public sealed class DipTests
         // With the default notch too: the bevel is cut before the top is rounded.
         _ = Checks.AssertClean((Dip.Standard(8) with { D = 9.59, A1 = 0.51, A2 = 3.3, Pin1Bevel = 0.3 }).Build(), export: false);
     }
+
+    [Fact]
+    public void A_dips_end_leads_can_have_their_own_shoulder_width()
+    {
+        // Pins 1, 8, 9 and 16 (the ends of each row) 0.99 wide at the shoulder; the rest 1.52.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.TiNfgPdip16());
+        Checks.AssertFillsEnvelope(m);
+        foreach (int pin in new[] { 1, 8, 9, 16 })
+        {
+            Assert.Equal(0.99, m.Body($"pin{pin}").Bounds.Size.Y, 6);
+        }
+
+        foreach (int pin in new[] { 2, 7, 10, 15 })
+        {
+            Assert.Equal(1.52, m.Body($"pin{pin}").Bounds.Size.Y, 6);
+        }
+
+        // Unset, nothing changes; an omitted end place leaves its neighbour the ordinary width.
+        Dip plain = Dip.Standard(16);
+        Assert.Equal(plain.Build().ToStep().ToText(), (plain with { EndShoulderWidth = plain.ShoulderWidth }).Build().ToStep().ToText());
+        ComponentModel omitted = (plain with { EndShoulderWidth = 0.99, Omit = [1] }).Build();
+        Assert.Equal(plain.ShoulderWidth.Nominal, omitted.Body("pin2").Bounds.Size.Y, 6);
+
+        // No narrower than the tail, and clear of the next lead.
+        Assert.Throws<ArgumentException>(() => (plain with { EndShoulderWidth = 0.4 }).Build());
+        Assert.Throws<ArgumentException>(() => (plain with { EndShoulderWidth = 3.6 }).Build());
+    }
 }
