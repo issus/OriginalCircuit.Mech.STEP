@@ -24,6 +24,19 @@ public enum HeaderStyle
     RightAngle,
 }
 
+/// <summary>Which way a surface-mount row's feet run, in the pin header's frame.</summary>
+public enum HeaderFootDirection
+{
+    /// <summary>Toward +Y: the first row's side, and a right-angle header's insulator.</summary>
+    PositiveY,
+
+    /// <summary>Toward −Y.</summary>
+    NegativeY,
+
+    /// <summary>Alternating column by column, the first column's toward +Y.</summary>
+    Alternating,
+}
+
 /// <summary>How a pin header with several rows is numbered.</summary>
 public enum HeaderNumbering
 {
@@ -151,6 +164,13 @@ public sealed record PinHeader : PackageTemplate
     /// </summary>
     public IReadOnlyList<HeaderMount>? RowMounts { get; init; }
 
+    /// <summary>
+    /// Each row's foot direction, first row first (entries for through-hole rows are not used).
+    /// By default one row of a vertical header alternates and one row of a right-angle header runs
+    /// to −Y, away from its insulator; of several rows, the first runs to +Y and the last to −Y.
+    /// </summary>
+    public IReadOnlyList<HeaderFootDirection>? FootDirections { get; init; }
+
     /// <summary>A pick-and-place cap's length along the rows (vertical headers; with <see cref="CapWidth"/> and <see cref="CapHeight"/>).</summary>
     public Dim? CapLength { get; init; }
 
@@ -188,10 +208,24 @@ public sealed record PinHeader : PackageTemplate
             throw new ArgumentException($"{kind}: only the outer rows can be surface mount, their feet running outward.");
         }
 
-        // A surface-mount row's feet: +1 toward +Y, −1 toward −Y. One row of a vertical header
-        // alternates (pin 1's toward +Y); one row of a right-angle header runs away from the body.
-        // Of several rows the first runs toward +Y and the last toward −Y.
-        int FootDir(int r) => rows == 1 ? (angled ? -1 : 1) : (r == 0 ? 1 : -1);
+        if (FootDirections is not null && (!anySmt || FootDirections.Count != rows))
+        {
+            throw new ArgumentException($"{kind}: give a foot direction for each of the {rows} rows of a surface-mount header ({FootDirections.Count} given).");
+        }
+
+        // A surface-mount row's feet. One row of a vertical header alternates (pin 1's toward +Y);
+        // one row of a right-angle header runs away from the body. Of several rows the first runs
+        // toward +Y and the last toward −Y.
+        HeaderFootDirection FootWay(int r) => FootDirections?[r]
+            ?? (rows == 1 ? (angled ? HeaderFootDirection.NegativeY : HeaderFootDirection.Alternating) : r == 0 ? HeaderFootDirection.PositiveY : HeaderFootDirection.NegativeY);
+
+        // The foot of row r, column c: +1 toward +Y, −1 toward −Y.
+        int FootDir(int r, int c) => FootWay(r) switch
+        {
+            HeaderFootDirection.PositiveY => 1,
+            HeaderFootDirection.NegativeY => -1,
+            _ => c % 2 == 0 ? 1 : -1,
+        };
 
         double pitch = ctx.Use("pitch", Pitch, 2.54, "0.1 in");
         double rowPitch = rows > 1 ? ctx.Use("row pitch", RowPitch, pitch, "the pitch") : pitch;
@@ -277,15 +311,35 @@ public sealed record PinHeader : PackageTemplate
                 throw new ArgumentException($"{kind}: a surface-mount header's insulator ({standoff} up) must clear its feet ({s} thick).");
             }
 
-            if (angled && rows > 1 && smtRow[0] && standoff < s - 1e-9 && !(foot + (s / 2) <= offset + 1e-9))
-            {
-                throw new ArgumentException($"{kind}: the first row's feet ({foot}) run toward the body, and must stop short of it ({offset} behind the legs) or run under it raised on them.");
-            }
         }
 
         // The grid: column c at x, row r at y (row 0 at +Y).
         double X(int c) => (c - ((cols - 1) / 2.0)) * pitch;
         double Y(int r) => (((rows - 1) / 2.0) - r) * rowPitch;
+
+        // Each row's reach across Y on the board: its feet, or its posts' section.
+        (double Lo, double Hi) Reach(int r) => !smtRow[r] ? (Y(r) - (s / 2), Y(r) + (s / 2)) : FootWay(r) switch
+        {
+            HeaderFootDirection.PositiveY => (Y(r) - (s / 2), Y(r) + foot),
+            HeaderFootDirection.NegativeY => (Y(r) - foot, Y(r) + (s / 2)),
+            _ => cols > 1 ? (Y(r) - foot, Y(r) + foot) : (Y(r) - (s / 2), Y(r) + foot),
+        };
+
+        for (int r = 0; r + 1 < rows; r++)
+        {
+            if (!(Reach(r + 1).Hi < Reach(r).Lo))
+            {
+                throw new ArgumentException($"{kind}: row {r + 1}'s and row {r + 2}'s feet or posts meet on the board: turn the feet apart or shorten them ({foot}).");
+            }
+        }
+
+        for (int r = 0; r < rows; r++)
+        {
+            if (angled && smtRow[r] && FootWay(r) != HeaderFootDirection.NegativeY && standoff < s - 1e-9 && !(Reach(r).Hi + (s / 2) <= Y(0) + offset + 1e-9))
+            {
+                throw new ArgumentException($"{kind}: row {r + 1}'s feet ({foot}) run toward the body, and must stop short of it ({offset} behind the first row's legs) or run under it raised on them.");
+            }
+        }
 
         // The insulator: its outline across the posts with a hole for each and the notches between
         // columns on both long sides. Built in (u, v): u along the rows, v across them.
@@ -324,6 +378,7 @@ public sealed record PinHeader : PackageTemplate
 
         var tip = EdgeTreatment.Chamfer(chamfer);
         Solid body;
+        // Each row's pin without its foot: built at the origin, a right-angle one at its row.
         var rowPins = new Solid[rows];
         double yBack = 0, yFront = 0, top;
         if (!angled)
@@ -339,10 +394,9 @@ public sealed record PinHeader : PackageTemplate
                     continue;
                 }
 
-                // A post down to the foot, the foot running out from under it.
-                Solid post = Feature.Extrude(Profile.Rect(s, s), Workplane.XY.Offset(s), top + mating - s,
+                // A post down to the foot; the foot is added for each direction it runs.
+                rowPins[r] = Feature.Extrude(Profile.Rect(s, s), Workplane.XY.Offset(s), top + mating - s,
                     new ExtrudeOptions(EndEdges: chamfer > 0 ? tip : null, Name: "pin"));
-                rowPins[r] = post.Union(Foot(0, FootDir(r)));
             }
         }
         else
@@ -381,7 +435,7 @@ public sealed record PinHeader : PackageTemplate
                                   .Chamfer(Edges.Of(Faces.Of("pin").Role(FaceRole.EndCap)), chamfer, "tip chamfer"));
                 }
 
-                rowPins[r] = smtRow[r] ? pin.Union(Foot(yt, FootDir(r))) : pin;
+                rowPins[r] = pin;
                 top = Math.Max(top, h + (s / 2));
             }
         }
@@ -456,24 +510,39 @@ public sealed record PinHeader : PackageTemplate
         var pins = new List<(int Number, Solid Solid, TerminalSpec Spec)>();
         Appearance plating = PinColour ?? ctx.Palette.Gold;
 
-        // Two finishes: each row's pin cut where it leaves the insulator, the pieces painted and
-        // joined again. CutPlane keeps the side away from the normal.
-        if (MatingColour is not null || TailColour is not null)
+        // Two finishes: each pin cut where it leaves the insulator, the pieces painted and joined
+        // again. CutPlane keeps the side away from the normal.
+        Solid Finish(Solid whole)
         {
-            Appearance matingFinish = MatingColour ?? plating, tailFinish = TailColour ?? plating;
+            if (MatingColour is null && TailColour is null)
+            {
+                return whole;
+            }
+
             (Vec3 Out, Vec3 Back, Vec3 Along) cuts = angled
                 ? (new Vec3(0, yFront, 0), new Vec3(0, yBack, 0), Vec3.UnitY)
                 : (new Vec3(0, 0, top), new Vec3(0, 0, standoff), Vec3.UnitZ);
-            for (int r = 0; r < rows; r++)
-            {
-                Solid whole = rowPins[r];
-                Solid matingPart = whole.CutPlane(cuts.Out, -cuts.Along).Paint(Faces.All, matingFinish);
-                Solid inside = whole.CutPlane(cuts.Out, cuts.Along);
-                Solid tailPart = inside.CutPlane(cuts.Back, cuts.Along).Paint(Faces.All, tailFinish);
-                Solid held = inside.CutPlane(cuts.Back, -cuts.Along).Paint(Faces.All, plating);
-                rowPins[r] = held.Union(matingPart).Union(tailPart);
-            }
+            Solid matingPart = whole.CutPlane(cuts.Out, -cuts.Along).Paint(Faces.All, MatingColour ?? plating);
+            Solid inside = whole.CutPlane(cuts.Out, cuts.Along);
+            Solid tailPart = inside.CutPlane(cuts.Back, cuts.Along).Paint(Faces.All, TailColour ?? plating);
+            Solid held = inside.CutPlane(cuts.Back, -cuts.Along).Paint(Faces.All, plating);
+            return held.Union(matingPart).Union(tailPart);
         }
+
+        // Row r's whole pin with its foot running along dir (0 for a through-hole row), finished;
+        // made once for each row and direction.
+        var leads = new Dictionary<(int Row, int Dir), Solid>();
+        Solid Lead(int r, int dir)
+        {
+            if (!leads.TryGetValue((r, dir), out Solid? lead))
+            {
+                lead = Finish(smtRow[r] ? rowPins[r].Union(Foot(angled ? Y(r) : 0, dir)) : rowPins[r]);
+                leads[(r, dir)] = lead;
+            }
+
+            return lead;
+        }
+
         for (int r = 0; r < rows; r++)
         {
             for (int c = 0; c < cols; c++)
@@ -481,14 +550,9 @@ public sealed record PinHeader : PackageTemplate
                 int number = Numbering == HeaderNumbering.AlongRows ? (r * cols) + c + 1 : (c * rows) + r + 1;
                 string pin = number.ToString(CultureInfo.InvariantCulture);
                 double x = X(c), y = Y(r);
-                Solid solid = rowPins[r];
-                if (smtRow[r] && rows == 1 && !angled && c % 2 == 1)
-                {
-                    solid = solid.Mirrored(Vec3.Zero, Vec3.UnitY);
-                }
 
                 // A right-angle pin is built at its row; the others at the origin.
-                solid = solid.Translated(new Vec3(x, angled ? 0 : y, 0));
+                Solid solid = Lead(r, smtRow[r] ? FootDir(r, c) : 0).Translated(new Vec3(x, angled ? 0 : y, 0));
                 IReadOnlyList<Vec2>? contact = smtRow[r] ? null : [new(x - (s / 2), y - (s / 2)), new(x + (s / 2), y - (s / 2)), new(x + (s / 2), y + (s / 2)), new(x - (s / 2), y + (s / 2))];
                 pins.Add((number, solid, new TerminalSpec(pin, $"pin{pin}", Contact: contact)));
             }
@@ -503,18 +567,15 @@ public sealed record PinHeader : PackageTemplate
 
         double halfX = Math.Max(Math.Max(length, spanX) / 2, capHalfX);
         double yMin, yMax, zMax;
+        double reachLo = Enumerable.Range(0, rows).Min(r => Reach(r).Lo), reachHi = Enumerable.Range(0, rows).Max(r => Reach(r).Hi);
         if (angled)
         {
-            yMin = Y(rows - 1) - (smtRow[rows - 1] && FootDir(rows - 1) < 0 ? foot : s / 2);
-            (yMax, zMax) = (yFront + mating, top);
+            (yMin, yMax, zMax) = (reachLo, Math.Max(yFront + mating, reachHi), top);
         }
         else
         {
             double halfY = Math.Max(Math.Max(width, spanY) / 2, capHalfY);
-            double outer = (rows - 1) * rowPitch / 2;
-            yMax = smtRow[0] ? Math.Max(halfY, outer + foot) : halfY;
-            yMin = smtRow[rows - 1] ? -Math.Max(halfY, outer + foot) : -halfY;
-            zMax = Math.Max(top + mating, capTop);
+            (yMin, yMax, zMax) = (Math.Min(-halfY, reachLo), Math.Max(halfY, reachHi), Math.Max(top + mating, capTop));
         }
 
         return new PackageBuild(part, new Envelope(new Box3(new Vec3(-halfX, yMin, -tail), new Vec3(halfX, yMax, zMax))), terminals);

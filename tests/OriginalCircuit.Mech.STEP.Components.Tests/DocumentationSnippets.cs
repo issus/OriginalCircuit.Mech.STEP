@@ -1006,6 +1006,46 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel PinHeaderFeetAway()
+    {
+        // example: PinHeaderFeetAway
+        // A 2 × 5 2.00 mm right-angle surface-mount header with both rows' feet running away from
+        // the insulator (as Harwin M22-543).
+        var header = new PinHeader
+        {
+            Mount = HeaderMount.SurfaceMount, Style = HeaderStyle.RightAngle, Rows = 2, PinsPerRow = 5,
+            Pitch = 2.0, PinSize = 0.5, FootLength = 1.0,
+            FootDirections = [HeaderFootDirection.NegativeY, HeaderFootDirection.NegativeY],
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel PinHeaderOneSidedFeet()
+    {
+        // example: PinHeaderOneSidedFeet
+        // A 1 × 6 vertical surface-mount header with all its feet on one side.
+        var header = new PinHeader
+        {
+            Mount = HeaderMount.SurfaceMount, PinsPerRow = 6,
+            FootDirections = [HeaderFootDirection.NegativeY],
+        };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel PinHeaderSmdRightAngleSingle()
+    {
+        // example: PinHeaderSmdRightAngleSingle
+        // A 1 × 4 right-angle surface-mount header: its feet run away from the insulator.
+        var header = new PinHeader { Mount = HeaderMount.SurfaceMount, Style = HeaderStyle.RightAngle, PinsPerRow = 4 };
+        ComponentModel model = header.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PinHeaderMixed()
     {
         // example: PinHeaderMixed

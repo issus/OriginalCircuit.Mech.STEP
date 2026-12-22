@@ -227,4 +227,36 @@ public sealed class PinHeaderTests
         Assert.Contains(faces, f => f.Appearance == Palette.Default.Tin && Corners(f).All(p => p.Z <= 1e-9));
         Assert.Contains(faces, f => f.Appearance == Palette.Default.Gold && Corners(f).All(p => p.Z >= 3.18 - 1e-9));
     }
+
+    [Fact]
+    public void A_surface_mount_rows_feet_can_be_turned_either_way()
+    {
+        // Two right-angle rows 2.00 apart, both feet running 1.0 to −Y from legs at 1.0 and −1.0.
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.PinHeaderFeetAway());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(0, m.Pin("1").ContactBounds.Min.Y, 9);
+        Assert.Equal(1.25, m.Pin("1").ContactBounds.Max.Y, 9);
+        Assert.Equal(-2.0, m.Pin("2").ContactBounds.Min.Y, 9);
+        Assert.Equal(-2.0, m.Envelope.Bounds.Min.Y, 9);
+
+        // One vertical row, every foot to −Y.
+        m = Checks.AssertClean(DocumentationSnippets.PinHeaderOneSidedFeet());
+        Checks.AssertFillsEnvelope(m);
+        Assert.All(m.Terminals, t => Assert.Equal(-2.27, t.ContactBounds.Min.Y, 9));
+        Assert.All(m.Terminals, t => Assert.Equal(0.32, t.ContactBounds.Max.Y, 9));
+        Assert.Equal(1.27, m.Envelope.Bounds.Max.Y, 9);
+
+        // One right-angle row: the feet run away from the insulator.
+        m = Checks.AssertClean(DocumentationSnippets.PinHeaderSmdRightAngleSingle());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(-1.0, m.Pin("1").ContactBounds.Min.Y, 9);
+        Assert.Equal(0, m.Body("pin1").Bounds.Min.Z, 9);
+
+        // Feet that meet the next row, a direction missing, or directions on a through-hole header.
+        var p = new PinHeader { Mount = HeaderMount.SurfaceMount, Style = HeaderStyle.RightAngle, Rows = 2, PinsPerRow = 5, Pitch = 2.0, PinSize = 0.5, FootDirections = [HeaderFootDirection.NegativeY, HeaderFootDirection.NegativeY] };
+        Assert.Throws<ArgumentException>(() => (p with { FootLength = 1.9 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { FootDirections = [HeaderFootDirection.NegativeY] }).Build());
+        Assert.Throws<ArgumentException>(() => new PinHeader { PinsPerRow = 4, FootDirections = [HeaderFootDirection.PositiveY] }.Build());
+        Assert.Throws<ArgumentException>(() => new PinHeader { Mount = HeaderMount.SurfaceMount, Rows = 2, PinsPerRow = 4, FootDirections = [HeaderFootDirection.Alternating, HeaderFootDirection.Alternating] }.Build());
+    }
 }
