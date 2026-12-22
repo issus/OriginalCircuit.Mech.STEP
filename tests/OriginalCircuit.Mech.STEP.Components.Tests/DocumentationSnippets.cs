@@ -1072,6 +1072,53 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel To220Standard()
+    {
+        // example: To220Standard
+        // A plain three-lead TO-220 (JEDEC TO-220AB) at typical sizes, its leads straight down.
+        To220 to220 = To220.Standard();
+        ComponentModel model = to220.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel TiNdhTo220()
+    {
+        // example: TiNdhTo220
+        // TI's NDH0005D (LM2596T): pins 1, 3 and 5 jogged forward to a row 8.24–8.70 from the
+        // tab's back, pins 2 and 4 to one 4.47 from it.
+        To220 to220 = To220.TiNdh();
+        ComponentModel model = to220.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel StaggeredTo220()
+    {
+        // example: StaggeredTo220
+        // A five-lead TO-220 at 1.70: the odd pins jogged 5.0 forward over a 2.0 drop starting
+        // 3.0 below the body, the even pins straight down.
+        var to220 = new To220
+        {
+            Places = 5, Pitch = 1.70, LeadOffset = 2.5, JogStart = 3.0, JogLength = 2.0, BendRadius = 0.5,
+            Rows = [new TabLeadRow { Offset = 7.5 }, new TabLeadRow()],
+        };
+        ComponentModel model = to220.Build();
+        // end example
+        return model;
+    }
+
+    public static ComponentModel TiNebTo220()
+    {
+        // example: TiNebTo220
+        // TI's NEB0005E lying on its tab: pins 1, 3 and 5 bent down 2.36 from the body, pins 2
+        // and 4 6.48 from it, 4.70–5.46 through the board.
+        To220 to220 = To220.TiNebE();
+        ComponentModel model = to220.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PinHeaderMixed()
     {
         // example: PinHeaderMixed
