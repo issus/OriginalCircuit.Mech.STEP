@@ -158,6 +158,11 @@ public sealed record Sod : PackageTemplate
     {
         double e1 = ctx.Positive("E1", E1), d = ctx.Positive("D", D), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
         double c = ctx.Positive("c", LeadThickness);
+        if (Form is not (LeadForm.GullWing or LeadForm.Flat or LeadForm.JBend))
+        {
+            throw new ArgumentException($"{Kind}: the leads are gull-wing, flat or J-bend (folded under the body).");
+        }
+
         double a1 = ctx.Use("A1", A1, Form switch { LeadForm.JBend => c, LeadForm.Flat => 0, _ => 0.05 },
             Form == LeadForm.JBend ? "the leads fold under the body" : "typical standoff");
         double exit = Form == LeadForm.Flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + ((Form == LeadForm.JBend ? 0.35 : 0.4) * (a - a1)), "typical lead exit");

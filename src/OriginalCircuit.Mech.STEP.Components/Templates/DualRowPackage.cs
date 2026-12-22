@@ -39,7 +39,8 @@ public abstract record DualRowPackage : PackageTemplate
 
     /// <summary>
     /// Gull-wing leads: JEDEC L, the foot, from the tip to where the lead's underside crosses the
-    /// 0.25 gauge plane, so it includes the foot of the lower bend. Flat leads: how far the lead
+    /// 0.25 gauge plane, so it includes the foot of the lower bend. Formed-under leads: the foot
+    /// on the board, from the lead's outer face (at E/2) inwards. Flat leads: how far the lead
     /// runs in under the body (at most E1/4), so a drawing's underside length from the tip, less
     /// the stand-out (E − E1) / 2.
     /// </summary>
@@ -233,8 +234,10 @@ public abstract record DualRowPackage : PackageTemplate
     private protected override PackageBuild Construct(BuildContext ctx)
     {
         double d = ctx.Positive("D", D), e1 = ctx.Positive("E1", E1), e = ctx.Positive("E", E), a = ctx.Positive("A", A);
-        bool flat = Form == LeadForm.Flat, jbend = Form == LeadForm.JBend, straight = Form == LeadForm.Straight;
-        double a1 = ctx.Use("A1", A1, flat || straight ? 0 : jbend ? 0.8 : 0.1, flat || straight ? "the body sits on the seating plane" : jbend ? "typical SOJ standoff" : "typical standoff");
+        bool flat = Form == LeadForm.Flat, jbend = Form == LeadForm.JBend, straight = Form == LeadForm.Straight, under = Form == LeadForm.FormedUnder;
+        double c0 = LeadThickness.At(ctx.Options.Variant);
+        double a1 = ctx.Use("A1", A1, flat || straight ? 0 : jbend ? 0.8 : under ? Math.Round((c0 + 0.05) * 1000) / 1000 : 0.1,
+            flat || straight ? "the body sits on the seating plane" : jbend ? "typical SOJ standoff" : under ? "clear of the feet formed under it" : "typical standoff");
         double c = ctx.Positive("c", LeadThickness), b = ctx.Positive("b", LeadWidth);
         double l = jbend || straight ? 0 : ctx.Positive("L", L);
         if (JSpan is not null && !jbend)
@@ -249,9 +252,20 @@ public abstract record DualRowPackage : PackageTemplate
         List<(PackageSide Side, double Offset, double Width)> places = Places(ctx, b);
         double draft = ctx.Use("draft", Draft, DefaultDraft, "typical mould draft", DimensionUnit.Degree);
         double exit = flat ? c / 2 : ctx.Use("exit height", ExitHeight, a1 + (0.4 * (a - a1)), "parting line 40 % up the body");
-        if (straight && (!(exit - (c / 2) > a1) || !(exit + (c / 2) < a)))
+        if ((straight || under) && (!(exit - (c / 2) > a1) || !(exit + (c / 2) < a)))
         {
-            throw new ArgumentException($"{Family}: straight leads (thickness {c}) must leave the body's side between its underside ({a1}) and top ({a}); exit height {exit}.");
+            throw new ArgumentException($"{Family}: {(straight ? "straight" : "formed-under")} leads (thickness {c}) must leave the body's side between its underside ({a1}) and top ({a}); exit height {exit}.");
+        }
+
+        // Formed-under feet tuck in under the body, which must stand above them.
+        if (under && (e / 2) - l < e1 / 2 && !(a1 > c))
+        {
+            throw new ArgumentException($"{Family}: the formed-under feet run in under the body (to {(e / 2) - l:0.###} from the centre), so its underside (A1 {a1}) must be above the lead thickness ({c}).");
+        }
+
+        if (under && !((e / 2) - l > 0))
+        {
+            throw new ArgumentException($"{Family}: the formed-under feet (L {l}) reach past the body's centre line from E/2 ({e / 2}).");
         }
         double roundLimit = 0.05 * Math.Min(Math.Min(e1, d), 2 * (a - a1));
 
@@ -362,7 +376,7 @@ public abstract record DualRowPackage : PackageTemplate
         // shoulders must clear each other along each side.
         double? shoulderWidth = ShoulderWidth is Dim sw ? ctx.Positive("b1 (shoulder)", sw) : null;
         double? leadAngle = LeadAngle is Dim la ? ctx.Use("lead angle", la, DimensionUnit.Degree) : null;
-        if ((shoulderWidth is not null && (flat || straight)) || (leadAngle is not null && Form != LeadForm.GullWing))
+        if ((shoulderWidth is not null && (flat || straight || under)) || (leadAngle is not null && Form != LeadForm.GullWing))
         {
             throw new ArgumentException($"{Family}: a shoulder width shapes gull-wing and J-bend leads, and a lead angle gull-wing leads, only.");
         }
@@ -370,13 +384,13 @@ public abstract record DualRowPackage : PackageTemplate
         // J-bend (SOJ) leads: out of the side, down outside it with the outer face at E/2, and
         // curled in under the body, the J's inner leg at JSpan / 2 (its centre line).
         double jRadius = 0, jBend = 0;
+        if ((jbend || under) && places.Any(p => p.Side is not (PackageSide.Left or PackageSide.Right)))
+        {
+            throw new ArgumentException($"{Family}: {(jbend ? "J-bend" : "formed-under")} leads run along the left and right sides only.");
+        }
+
         if (jbend)
         {
-            if (places.Any(p => p.Side is not (PackageSide.Left or PackageSide.Right)))
-            {
-                throw new ArgumentException($"{Family}: J-bend leads run along the left and right sides only.");
-            }
-
             double outerLeg = (e / 2) - (c / 2);
             double span = ctx.Use("J span", JSpan, Math.Round((e - c - 1.6) * 100) / 100, "J curls 0.4 in radius to the centre line");
             jRadius = (outerLeg - (span / 2)) / 2;
@@ -413,6 +427,9 @@ public abstract record DualRowPackage : PackageTemplate
                     ? Shapes.FlatLead(inner, tip, c, width)
                     : straight
                     ? Shapes.FlatLead((e1 / 2) - Math.Min(0.1, e1 / 10), tip, c, width).Translated(new Vec3(0, 0, exit - (c / 2)))
+                    : under
+                    ? Shapes.FormedUnderLead(Family, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width,
+                        ctx.Use("bend radius", BendRadius, Math.Max(c, 0.1), "about the lead thickness"), l)
                     : jbend
                     ? Shapes.SojLead(Family, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width, jBend, jRadius, a1, shoulderWidth)
                     : Shapes.GullWingLead(ctx, (e1 / 2) - Math.Min(0.1, e1 / 10), e1 / 2, exit, e / 2, c, width,

@@ -50,7 +50,7 @@ height.
 | `PinWidths` | | Lead widths that differ from `LeadWidth`, by pin number | None |
 | `NumberByPlace` | | Leads keep their places' numbers when places are omitted (not with `Leads`) | `false`: numbered in order |
 | `Leads` | | Every lead placed explicitly (see below) | None |
-| `Form` | | `LeadForm.GullWing`, `Flat`, `JBend` (SOJ) or `Straight` (flatpacks), see below | Per template |
+| `Form` | | `LeadForm.GullWing`, `Flat`, `JBend` (SOJ), `FormedUnder` (low-standoff TSOC) or `Straight` (flatpacks), see below | Per template |
 | `Draft` | | Draft of the body's sides, degrees, both ways from the parting line; with `DraftBelow`, above it | Per template |
 | `DraftBelow` | | Draft of the body's sides below the parting line, degrees, where it differs from above | `Draft` |
 | `ExitHeight` | | Height of the parting line, where gull-wing leads leave the body (their centre line). Ignored for flat leads. | A1 + 0.4 (A − A1) |
@@ -176,6 +176,33 @@ Soj soj = Soj.Standard(28) with
     LeadThickness = Dim.Range(0.18, 0.25),
 };
 ComponentModel model = soj.Build();
+```
+
+### Formed-under leads
+
+Low-standoff packages such as Maxim's TSOC have leads formed under the body without a J's curl:
+`Form = LeadForm.FormedUnder`. Each lead leaves the side level at `ExitHeight` (its centre
+line) and bends down with its outer face at E/2. It runs down the outside and bends in under
+the body to a flat foot on the board, L long from the lead's outer face. Both bends take
+`BendRadius` on the centre line, tightened if needed so the top bend starts outside the body.
+The foot's underside is the terminal's seating contact. A1 defaults to c + 0.05, clear of the
+feet, and must be above c when the feet reach under the body. `ShoulderWidth` and `JSpan` are
+not used. The leads run along the left and right sides only.
+
+![ADI (Maxim)'s TSOC-6 with formed-under leads, from six views](images/tsoc6-formed-under.png)
+
+<!-- example: MaximTsoc6 -->
+```csharp
+// ADI (Maxim) 6L TSOC, 21-0382 Rev E variation A: the leads leave the sides level, bend
+// down at the 4.29 span and in under the body to 0.81 feet. The lead's top leaves the
+// body 1.016 up (0.889-1.143), so its centre line 0.09 lower.
+Soj tsoc = new Soj
+{
+    Form = LeadForm.FormedUnder, PinsPerSide = 3, Pitch = 1.27,
+    D = 3.94, E1 = 3.76, A = 1.40, E = 4.29, L = 0.81, LeadWidth = 0.43, LeadThickness = 0.18,
+    A1 = 0.192, ExitHeight = 0.926, BendRadius = 0.20, CornerRadius = 0.25,
+};
+ComponentModel model = tsoc.Build();
 ```
 
 ## Ceramic flatpacks: straight leads

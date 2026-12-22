@@ -681,4 +681,38 @@ public sealed class DualRowPackageTests
         Assert.Throws<ArgumentException>(() => (Cfp.W14() with { ExitHeight = 0.05 }).Build());
         Assert.Throws<ArgumentException>(() => (Cfp.W14() with { ShoulderWidth = 0.6 }).Build());
     }
+
+    [Fact]
+    public void A_formed_under_lead_bends_in_under_the_body_to_a_flat_foot()
+    {
+        ComponentModel m = Checks.AssertClean(DocumentationSnippets.MaximTsoc6());
+        Checks.AssertFillsEnvelope(m);
+        Assert.Equal(6, m.Terminals.Count);
+
+        // Pin 4 on the right: outer face at E/2 = 2.145; the foot on the board from
+        // 2.145 − 0.81 = 1.335 out to where the lower bend lifts. The 0.20 bend is tightened to
+        // 0.175 to start outside the body's side (1.88), so that is 2.145 − 0.09 − 0.175 = 1.88.
+        Box3 lead = m.Body("pin4").Bounds;
+        Assert.Equal(2.145, lead.Max.X, 6);
+        Assert.Equal(1.335, lead.Min.X, 6);
+        Assert.Equal(0, lead.Min.Z, 6);
+        (Vec2 min, Vec2 max) = m.Pin("4").ContactBounds;
+        Assert.Equal(1.335, min.X, 6);
+        Assert.Equal(1.88, max.X, 6);
+        Assert.Equal(0.43, max.Y - min.Y, 6);
+
+        // The feet are under the body, which stands clear of them.
+        Assert.Equal(0.192, m.Body("body").Bounds.Min.Z, 6);
+
+        // A body down on its feet, a foot too short to pass the lower bend or reaching past the
+        // centre, a shoulder: rejected. Two-terminal mouldings do not take the form.
+        Soj p = new() { Form = LeadForm.FormedUnder, PinsPerSide = 3, Pitch = 1.27, D = 3.94, E1 = 3.76, A = 1.40, E = 4.29, L = 0.81, LeadWidth = 0.43, LeadThickness = 0.18, ExitHeight = 0.926 };
+        Checks.AssertClean(p.Build(), export: false);
+        Assert.Throws<ArgumentException>(() => (p with { A1 = 0.15 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { L = 0.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { L = 2.2 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { ShoulderWidth = 0.6 }).Build());
+        Assert.Throws<ArgumentException>(() => (p with { ExitHeight = 1.4 }).Build());
+        Assert.Throws<ArgumentException>(() => (Sod.Sma() with { Form = LeadForm.FormedUnder }).Build());
+    }
 }

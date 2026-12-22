@@ -539,6 +539,23 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel MaximTsoc6()
+    {
+        // example: MaximTsoc6
+        // ADI (Maxim) 6L TSOC, 21-0382 Rev E variation A: the leads leave the sides level, bend
+        // down at the 4.29 span and in under the body to 0.81 feet. The lead's top leaves the
+        // body 1.016 up (0.889-1.143), so its centre line 0.09 lower.
+        Soj tsoc = new Soj
+        {
+            Form = LeadForm.FormedUnder, PinsPerSide = 3, Pitch = 1.27,
+            D = 3.94, E1 = 3.76, A = 1.40, E = 4.29, L = 0.81, LeadWidth = 0.43, LeadThickness = 0.18,
+            A1 = 0.192, ExitHeight = 0.926, BendRadius = 0.20, CornerRadius = 0.25,
+        };
+        ComponentModel model = tsoc.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5

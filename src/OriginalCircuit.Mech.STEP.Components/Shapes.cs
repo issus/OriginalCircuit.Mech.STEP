@@ -52,6 +52,12 @@ public enum LeadForm
     /// unformed ceramic flatpack's are supplied (the user forms them to the board).
     /// </summary>
     Straight,
+
+    /// <summary>
+    /// Leads leave the body's side level, bend down outside it and bend in under the body to a
+    /// flat foot on the seating plane (low-standoff TSOC): formed under, without a J's curl.
+    /// </summary>
+    FormedUnder,
 }
 
 /// <summary>How the pin-1 position is marked on the top.</summary>
@@ -344,6 +350,42 @@ internal static class Shapes
         }
 
         return Feature.Sweep(Profile.Rect(thickness, width), path.Arc(r, Angle.Deg(-90)).Line(foot), "lead");
+    }
+
+    /// <summary>
+    /// A formed-under lead on the right (+X) at y = 0: from x = <paramref name="x0"/> inside the
+    /// body at height <paramref name="zExit"/> (its centre line), level out of the side at
+    /// <paramref name="xEdge"/>, bent down (radius <paramref name="bendRadius"/> on the centre line,
+    /// tightened to start outside the side) with its outer face at <paramref name="xOuter"/>, down
+    /// the outside, and bent in under the body (the same radius) to a flat foot on Z = 0 that
+    /// reaches <paramref name="foot"/> in from the outer face.
+    /// </summary>
+    public static Solid FormedUnderLead(string family, double x0, double xEdge, double zExit, double xOuter, double thickness, double width,
+        double bendRadius, double foot)
+    {
+        // Centre lines: the outer leg at xOuter − c/2; the upper bend ends heading down at
+        // zExit − r, the lower one starts at c/2 + r and ends level at c/2, where the foot runs in
+        // to xOuter − foot.
+        double c = thickness, outerLeg = xOuter - (c / 2);
+        double r = Math.Min(bendRadius, outerLeg - xEdge);
+        double drop = zExit - (2 * r) - (c / 2), run = foot - (c / 2) - r;
+        if (!(r >= 0.55 * c) || !(drop >= -1e-9))
+        {
+            throw new ArgumentException($"{family}: the formed-under leads do not fit: they bend down {outerLeg - xEdge:0.###} outside the body (at least {0.55 * c:0.###} needed) and drop {drop:0.###} between their bends from the exit height ({zExit}).");
+        }
+
+        if (!(run > 1e-6))
+        {
+            throw new ArgumentException($"{family}: the formed-under foot (L {foot}) must reach further in than the lower bend ({(c / 2) + r:0.###} from the outer face).");
+        }
+
+        PlanarPath path = PlanarPath.Begin(Workplane.XZ, new Vec2(x0, zExit), Vec2.UnitX).Line(outerLeg - r - x0).Arc(r, Angle.Deg(-90));
+        if (drop > 1e-6)
+        {
+            path = path.Line(drop);
+        }
+
+        return Feature.Sweep(Profile.Rect(c, width), path.Arc(r, Angle.Deg(-90)).Line(run), "lead");
     }
 
     /// <summary>
