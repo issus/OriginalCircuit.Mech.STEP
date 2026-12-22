@@ -507,6 +507,17 @@ internal static class DocumentationSnippets
         return model;
     }
 
+    public static ComponentModel TiFk20()
+    {
+        // example: TiFk20
+        // TI's 20-terminal "FK" leadless ceramic chip carrier (JEDEC MS-004): 8.89 square, 2.03
+        // high at most, five castellated terminals a side at 1.27, under a gold lid.
+        Lccc fk = Lccc.Standard(20) with { Name = "FK0020A" };
+        ComponentModel model = fk.Build();
+        // end example
+        return model;
+    }
+
     public static ComponentModel PowerDi5()
     {
         // example: PowerDi5
